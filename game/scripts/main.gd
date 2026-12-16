@@ -682,6 +682,17 @@ func _broker(stake: int) -> void:
 	Game.broker_decide(stake)
 
 
+func _marks_text() -> String:
+	var m: Dictionary = Game.behavior_marks()
+	var yes := Loc.p("tinha caixa para cobrir", "had cash to cover it")
+	var no := Loc.p("vendeu estoque às pressas", "sold stock in a hurry")
+	var lines: Array = [Loc.p("Seu espelho (sem nota, só para você olhar):", "Your mirror (no score, just for you to look at):")]
+	lines.append(Loc.p("• Imprevisto do dia 3: %s. Dia 5: %s.", "• Day 3 surprise: %s. Day 5: %s.") % [yes if m["reserve_3"] else no, yes if m["reserve_5"] else no])
+	lines.append(Loc.p("• Cofre: começou no dia %d.", "• Vault: started on day %d.") % m["vault_day"] if m["vault_day"] > 0 else Loc.p("• Cofre: não usou.", "• Vault: not used."))
+	lines.append(Loc.p("• Corretor da Maré: entregou moedas.", "• Tide Broker: handed over coins.") if m["scam"] else Loc.p("• Corretor da Maré: recusou.", "• Tide Broker: declined."))
+	return "\n".join(lines)
+
+
 func _vault_panel(with_chart: bool) -> Control:
 	var box := _vbox(4)
 	var row := _hbox(8)
@@ -739,6 +750,7 @@ func _screen_epilogue() -> void:
 	left.add_child(_label(Loc.p("Moedas finais: %d   Confiança: %d/10", "Final coins: %d   Trust: %d/10") % [Game.s["cash"], Game.s["trust"]], 16, MUTED))
 	left.add_child(_label(Loc.p("Caderno do Farol: %d de %d ideias vividas, %d vistas. É um registro do que você viu, separado das moedas.",
 		"Lighthouse Notebook: %d of %d ideas lived, %d seen. It records what you met, apart from your coins.") % [Game.concepts_lived(), Content.CONCEPTS.size(), Game.concepts_seen()], 15, INK))
+	left.add_child(_label(_marks_text(), 14, INK))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED

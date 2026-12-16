@@ -706,6 +706,8 @@ func vault_whole() -> int:
 func vault_deposit(amount: int) -> bool:
 	if amount <= 0 or amount > s["cash"]:
 		return false
+	if not s["marks"].has("vault_day"):
+		s["marks"]["vault_day"] = s["day"]
 	s["cash"] -= amount
 	s["vault"] += amount
 	s["vault_in"] += amount
@@ -739,6 +741,29 @@ func _record_vault(day: int = -1) -> void:
 			s["vault_hist"][i] = point
 			return
 	s["vault_hist"].append(point)
+
+
+# ---------- behavior marks (a mirror for the player; INV-12) ----------
+
+## Four marks: reserve before each unexpected cost, the day of the first vault deposit (0 = never), and the scam.
+func behavior_marks() -> Dictionary:
+	return {
+		"reserve_3": bool(s["marks"].get("reserve_3", false)),
+		"reserve_5": bool(s["marks"].get("reserve_5", false)),
+		"vault_day": int(s["marks"].get("vault_day", 0)),
+		"scam": bool(s["marks"].get("scam", false)),
+	}
+
+
+## Shares the marks anonymously. Only after the player asks, only at the epilogue, only once per
+## season, and only on the testnet backend. The on-chain write arrives with T-008 and T-009.
+func share_marks() -> bool:
+	if s["phase"] != "epilogue" or s.get("marks_shared", false) or Chain.backend != "testnet" or not Chain.has_method("record_marks"):
+		return false
+	Chain.record_marks(behavior_marks())
+	s["marks_shared"] = true
+	_commit()
+	return true
 
 
 func concepts_lived() -> int:
