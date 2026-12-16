@@ -490,6 +490,7 @@ func _screen_morning() -> void:
 	banner.add_child(brow)
 	v.add_child(banner)
 	v.add_child(_works_panel())
+	v.add_child(_term_panel())
 	if Game.s["day"] == 1:
 		v.add_child(_label(Loc.p("Como jogar: de manhã compre no fornecedor e escolha a vitrine; à tarde atenda os clientes; à noite decida. Cada escolha custa algo.",
 			"How to play: in the morning buy from the supplier and pick the display; in the afternoon serve customers; at night decide. Every choice costs something."), 15, PAPER))
@@ -900,6 +901,36 @@ func _works_panel() -> Control:
 				row.add_child(b)
 		v.add_child(row)
 	return p
+
+
+func _term_panel() -> Control:
+	var p := _panel()
+	p.add_theme_stylebox_override("panel", _box(Color(PAPER, 0.95), EDGE, 12, 2, 8))
+	var v := _vbox(4)
+	p.add_child(v)
+	v.add_child(_label(Loc.p("Cofre a prazo (%d dias, %.1f%% ao dia; sair antes devolve o principal e manda o rendimento para as obras)",
+		"Term vault (%d days, %.1f%% a day; leaving early returns the principal and sends the yield to the works)") % [Content.TERM_DAYS, Content.TERM_RATE * 100.0], 15, INK))
+	var row := _flow(8)
+	for a in [10, 25]:
+		var b := _button(Loc.p("Trancar %d", "Lock %d") % a, _term_put.bind(a), false, 0)
+		b.disabled = Game.s["cash"] < a
+		row.add_child(b)
+	v.add_child(row)
+	for i in Game.s["terms"].size():
+		var tm: Dictionary = Game.s["terms"][i]
+		var r := _flow(8)
+		r.add_child(_label(Loc.p("%d moedas, dia %d de %d, valendo %.1f", "%d coins, day %d of %d, worth %.1f") % [tm["principal"], tm["age"] + 1, Content.TERM_DAYS, tm["value"]], 14, INK, false))
+		r.add_child(_button(Loc.p("Sair antes", "Leave early"), _term_out.bind(i), false, 0))
+		v.add_child(r)
+	return p
+
+
+func _term_put(a: int) -> void:
+	Game.term_deposit(a)
+
+
+func _term_out(i: int) -> void:
+	Game.term_withdraw(i)
 
 
 func _donate(id: String, a: int) -> void:

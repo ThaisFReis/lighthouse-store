@@ -465,6 +465,10 @@ const EXPENSES := {
 ## Free vault: compound interest per world day, no penalty (DEC-006). One world day stands for one month in the text.
 const VAULT_RATE := 0.02
 
+## Term vault: locked for TERM_DAYS world days at TERM_RATE a day (compound). Leaving early forfeits the yield to the village works.
+const TERM_RATE := 0.035
+const TERM_DAYS := 3
+
 ## Inflation per world day (DEC-006): what the supplier charges rises faster than what customers pay.
 const SUPPLIER_INFLATION := 0.015
 const CUSTOMER_INFLATION := 0.005
@@ -548,6 +552,45 @@ const NOTEBOOK_VAULT := {
 			"en": ["Whoever saved early earned more than whoever saved late, with the same amount.",
 				"The earlier the money goes in, the more times interest earns on interest.",
 				"To try: next season, save on day 1 and compare."],
+		},
+	},
+}
+
+const NOTEBOOK_TERM := {
+	"liquidity_first": {
+		"concept": "liquidity",
+		"title": {"pt": "Caderno: dinheiro preso rende mais", "en": "Notebook: locked money earns more"},
+		"lines": {
+			"pt": ["Você trancou moedas no cofre a prazo: 3 dias a 3,5% ao dia, contra 2% do cofre livre.",
+				"Liquidez é a facilidade de transformar o dinheiro em moedas na mão sem perder valor. Quem aceita abrir mão dela costuma ganhar mais.",
+				"Para tentar: só tranque o que você não vai precisar nos próximos 3 dias."],
+			"en": ["You locked coins in the term vault: 3 days at 3.5% a day, against 2% for the free vault.",
+				"Liquidity is how easily money becomes cash in hand without losing value. Those who give it up usually earn more.",
+				"To try: only lock what you will not need in the next 3 days."],
+		},
+	},
+	"liquidity_early": {
+		"concept": "liquidity",
+		"title": {"pt": "Caderno: sair antes custou o rendimento", "en": "Notebook: leaving early cost the yield"},
+		"lines": {
+			"pt": ["Você tirou o dinheiro antes do prazo: o principal voltou inteiro, mas o rendimento foi para as obras da vila.",
+				"Esse é o preço da liquidez: precisar do dinheiro antes da hora tira o ganho que o prazo prometia.",
+				"Para tentar: deixe uma parte no cofre livre para imprevistos e tranque só o resto."],
+			"en": ["You took the money out before the term: the principal came back whole, but the yield went to the village works.",
+				"That is the price of liquidity: needing money early removes the gain the term promised.",
+				"To try: keep part in the free vault for surprises and lock only the rest."],
+		},
+	},
+	"liquidity_matured": {
+		"concept": "liquidity",
+		"title": {"pt": "Caderno: a paciência foi paga", "en": "Notebook: patience paid"},
+		"lines": {
+			"pt": ["O prazo acabou e você recebeu o principal mais o rendimento inteiro.",
+				"Esperar tem retorno quando você não precisa do dinheiro no meio do caminho.",
+				"Para tentar: compare com o cofre livre, que rende menos mas libera a qualquer hora."],
+			"en": ["The term ended and you received the principal plus the whole yield.",
+				"Waiting pays when you do not need the money in between.",
+				"To try: compare with the free vault, which earns less but lets you out at any time."],
 		},
 	},
 }
