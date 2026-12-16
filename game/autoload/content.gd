@@ -595,6 +595,61 @@ const NOTEBOOK_TERM := {
 	},
 }
 
+## Group pot "Vaquinha do farol" (T-013): coins locked in a work until the last day.
+const POT_DIVIDEND := 0.05
+const POT_EXIT_FEE := 0.2
+
+const NOTEBOOK_POT := {
+	"coop_first": {
+		"concept": "cooperation",
+		"title": {"pt": "Caderno: a vaquinha do farol", "en": "Notebook: the lighthouse pot"},
+		"lines": {
+			"pt": ["Você colocou moedas numa obra da vila e elas ficam trancadas até o último dia.",
+				"Poupar em grupo funciona quando todos esperam: se a meta for batida, cada um recebe seu dinheiro mais um dividendo.",
+				"Para tentar: veja se os moradores sozinhos conseguiriam. Quem espera os outros pagarem sem contribuir está pegando carona."],
+			"en": ["You put coins into a village work and they stay locked until the last day.",
+				"Saving together works when everyone waits: if the goal is met, each person gets their money back plus a dividend.",
+				"To try: see whether the villagers could do it alone. Waiting for others to pay without contributing is free riding."],
+		},
+	},
+	"coop_met": {
+		"concept": "cooperation",
+		"title": {"pt": "Caderno: a meta foi batida", "en": "Notebook: the goal was met"},
+		"lines": {
+			"pt": ["A obra ficou pronta e você recebeu seu dinheiro de volta com o dividendo.",
+				"Quanto mais cedo você entrou, mais tempo o dinheiro ficou trabalhando e maior o dividendo.",
+				"Para tentar: na próxima temporada entre mais cedo, ou convença mais gente, mesmo que simulada, a entrar."],
+			"en": ["The work was finished and you got your money back with the dividend.",
+				"The earlier you joined, the longer the money worked and the bigger the dividend.",
+				"To try: next season join earlier, or get more people, even simulated ones, to join."],
+		},
+	},
+	"coop_missed": {
+		"concept": "cooperation",
+		"title": {"pt": "Caderno: a meta não foi batida", "en": "Notebook: the goal was missed"},
+		"lines": {
+			"pt": ["A obra não ficou pronta, então você recebeu só o seu dinheiro de volta, sem dividendo.",
+				"Em grupo, o resultado depende dos outros: uma meta grande demais para o grupo não paga ninguém.",
+				"Para tentar: escolha uma obra que o grupo consegue terminar, ou contribua com mais."],
+			"en": ["The work was not finished, so you got only your money back, with no dividend.",
+				"In a group, the result depends on the others: a goal too big for the group pays no one.",
+				"To try: pick a work the group can finish, or contribute more."],
+		},
+	},
+	"coop_early": {
+		"concept": "cooperation",
+		"title": {"pt": "Caderno: sair do grupo custou caro", "en": "Notebook: leaving the group was costly"},
+		"lines": {
+			"pt": ["Você saiu antes do fim e perdeu 20% da sua parte, que foram para as obras da vila.",
+				"Quem sai cedo enfraquece o grupo e paga por isso; quem fica fortalece a meta de todos.",
+				"Para tentar: só entre com o que você consegue deixar parado até o último dia."],
+			"en": ["You left before the end and lost 20% of your share, which went to the village works.",
+				"Leaving early weakens the group and costs you; staying strengthens everyone's goal.",
+				"To try: only join with what you can leave untouched until the last day."],
+		},
+	},
+}
+
 const NOTEBOOK_INFLATION := {
 	"inflation_first": {
 		"concept": "inflation",
