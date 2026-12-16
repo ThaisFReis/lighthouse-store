@@ -4,7 +4,7 @@ extends Node
 signal changed
 
 const SAVE_PATH := "user://save.json"
-const SAVE_VERSION := 3
+const SAVE_VERSION := 4
 const SUPPLIER_STOCK := 6
 const SCARCE_SUPPLIER_STOCK := 2
 const CUSTOMERS_PER_DAY := 4
@@ -29,7 +29,7 @@ func reset(season_seed: int = 0) -> void:
 		"log": [], "cash_at_dawn": Content.START_CASH, "trust_at_dawn": Content.START_TRUST,
 		"bought": {}, "customers": [], "cust_idx": 0, "market": [],
 		"night_choice": "", "night_extra": [], "gift_trust_given": false,
-		"save_version": SAVE_VERSION, "marks": {}, "concepts": {}, "notebook": [], "liquidated_loss": 0, "vault": 0.0, "vault_in": 0.0, "vault_hist": [],
+		"save_version": SAVE_VERSION, "marks": {}, "concepts": {}, "notebook": [], "liquidated_loss": 0, "vault": 0.0, "vault_in": 0.0, "vault_hist": [], "broker_stake": 0,
 		"season_id": randi() if season_seed == 0 else hash(["season", season_seed]), "done_days": 0,
 	}
 
@@ -68,6 +68,7 @@ func load_game() -> bool:
 	if typeof(s.get("notebook")) != TYPE_ARRAY:
 		s["notebook"] = []
 	s["liquidated_loss"] = int(s.get("liquidated_loss", 0))
+	s["broker_stake"] = int(s.get("broker_stake", 0))
 	s["vault"] = float(s.get("vault", 0.0))
 	s["vault_in"] = float(s.get("vault_in", 0.0))
 	if typeof(s.get("vault_hist")) != TYPE_ARRAY:
@@ -421,7 +422,11 @@ func take_offer(i: int) -> void:
 
 
 func end_afternoon() -> void:
-	s["phase"] = "night"
+	if s["day"] == Content.BROKER["day"] and not s["marks"].has("scam"):
+		s["phase"] = "broker"
+		_see_concept("scam", "seen")
+	else:
+		s["phase"] = "night"
 	_commit()
 
 
@@ -585,6 +590,7 @@ func _condition_holds_for_record(c: Dictionary) -> bool:
 
 func to_summary() -> void:
 	_charge_expense()
+	_resolve_broker()
 	if s["day"] == 4:
 		_notebook_add("inflation_first")
 	if s["day"] == Content.DAYS:
@@ -606,7 +612,7 @@ func _see_concept(id: String, level: String) -> void:
 
 
 func _notebook_def(id: String) -> Dictionary:
-	for table in [Content.NOTEBOOK, Content.NOTEBOOK_VAULT, Content.NOTEBOOK_INFLATION]:
+	for table in [Content.NOTEBOOK, Content.NOTEBOOK_VAULT, Content.NOTEBOOK_INFLATION, Content.NOTEBOOK_SCAM]:
 		if table.has(id):
 			return table[id]
 	return {}
@@ -629,6 +635,35 @@ func notebook_today() -> Array:
 
 
 ## Pays the day's unexpected cost, selling stock at half the sell price if cash is short.
+func broker_marta_warns() -> bool:
+	return int(s["rel"].get("marta", 0)) >= 3
+
+
+## Stake 0 declines. The stake is lost on day 6 (never paid back). No trust penalty.
+func broker_decide(stake: int) -> bool:
+	if s["phase"] != "broker" or stake < 0 or stake > Content.BROKER["max_stake"] or stake > s["cash"]:
+		return false
+	s["cash"] -= stake
+	s["broker_stake"] = stake
+	s["marks"]["scam"] = stake > 0
+	_see_concept("scam", "lived")
+	if stake > 0:
+		add_log("Você deu %d moedas ao Corretor da Maré." % stake, "You gave %d coins to the Tide Broker." % stake)
+	else:
+		add_log("Você recusou o Corretor da Maré.", "You turned the Tide Broker away.")
+	_notebook_add("scam_flags")
+	s["phase"] = "night"
+	_commit()
+	return true
+
+
+func _resolve_broker() -> void:
+	if s["day"] == Content.BROKER["loss_day"] and s["broker_stake"] > 0:
+		add_log("O Corretor sumiu com as suas %d moedas." % s["broker_stake"], "The Broker vanished with your %d coins." % s["broker_stake"])
+		s["broker_stake"] = 0
+		_notebook_add("scam_loss")
+
+
 func _charge_expense() -> void:
 	var ex: Dictionary = Content.EXPENSES.get(s["day"], {})
 	if ex.is_empty() or s["marks"].has("reserve_%d" % s["day"]):

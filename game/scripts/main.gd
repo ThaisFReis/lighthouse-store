@@ -241,7 +241,7 @@ func _refresh_chrome() -> void:
 	scene_view.set_phase(ph)
 	top_left.text = Loc.p("Armazém do Farol", "The Lighthouse Store") + ("" if ph == "title" else "  ·  " + Chain.backend_label())
 	var phase_names := {
-		"title": "", "morning": Loc.p("Manhã", "Morning"), "afternoon": Loc.p("Tarde", "Afternoon"),
+		"title": "", "morning": Loc.p("Manhã", "Morning"), "afternoon": Loc.p("Tarde", "Afternoon"), "broker": Loc.p("Entardecer", "Dusk"),
 		"night": Loc.p("Noite", "Night"), "summary": Loc.p("Balanço", "Summary"),
 		"waiting": Loc.p("Espera", "Waiting"), "epilogue": Loc.p("Epílogo", "Epilogue"),
 	}
@@ -257,7 +257,7 @@ func _refresh_chrome() -> void:
 	if home:
 		home.text = Loc.p("Início", "Home")
 		home.visible = ph != "title"
-	stock_strip.visible = ph in ["morning", "afternoon", "night", "summary"]
+	stock_strip.visible = ph in ["morning", "afternoon", "broker", "night", "summary"]
 	_clear(stock_row)
 	stock_row.add_child(_label(Loc.p("Estoque:", "Stock:"), 16, MUTED, false))
 	for g in Content.GOODS:
@@ -280,6 +280,7 @@ func _render() -> void:
 		"title": _screen_title()
 		"morning": _screen_morning()
 		"afternoon": _screen_afternoon()
+		"broker": _screen_broker()
 		"night": _screen_night()
 		"summary": _screen_summary()
 		"waiting": _screen_waiting()
@@ -635,6 +636,9 @@ func _screen_summary() -> void:
 		nv.add_child(_label(Loc.s(entry["title"]), 15, ACCENT_DARK))
 		for line in entry["lines"][Loc.lang]:
 			nv.add_child(_label(line, 14, INK))
+		if entry == Content.NOTEBOOK_SCAM["scam_flags"]:
+			for fl in Content.BROKER["flags"]:
+				nv.add_child(_label("• " + Loc.s(fl), 13, ACCENT_DARK))
 		info.add_child(nb)
 	if not Game.is_last_day() and show_details:
 		var tomorrow: int = Game.s["day"] + 1
@@ -650,6 +654,32 @@ func _screen_summary() -> void:
 		right.add_child(_button(Loc.p("Seguir e esperar", "Continue and wait"), Game.next_day, true, 240))
 		if Chain.backend == "local":
 			right.add_child(_button(Loc.p("Pular a espera (só demo)", "Skip the wait (demo only)"), _skip_wait, false, 240))
+
+
+func _screen_broker() -> void:
+	var p := _panel()
+	var v := _vbox(10)
+	p.add_child(v)
+	v.add_child(_label(Loc.s(Content.BROKER["name"]), 28, ACCENT_DARK))
+	v.add_child(_label(Loc.s(Content.BROKER["offer"]), 18, INK))
+	if Game.broker_marta_warns():
+		var w := _panel()
+		w.add_theme_stylebox_override("panel", _box(Color("fbe9c6"), ACCENT, 10, 2, 8))
+		w.add_child(_label(Loc.s(Content.BROKER["marta_warns"]), 16, INK))
+		v.add_child(w)
+	v.add_child(_label(Loc.p("Você tem %d moedas. Pode entregar até %d.", "You have %d coins. You can hand over up to %d.") % [Game.s["cash"], Content.BROKER["max_stake"]], 15, MUTED))
+	var row := _hbox(8)
+	for a in [10, 20, 30]:
+		var b := _button(Loc.p("Entregar %d", "Hand over %d") % a, _broker.bind(a), false, 0)
+		b.disabled = Game.s["cash"] < a
+		row.add_child(b)
+	row.add_child(_button(Loc.p("Recusar", "Decline"), _broker.bind(0), true, 160))
+	v.add_child(row)
+	_center(p, 820)
+
+
+func _broker(stake: int) -> void:
+	Game.broker_decide(stake)
 
 
 func _vault_panel(with_chart: bool) -> Control:
