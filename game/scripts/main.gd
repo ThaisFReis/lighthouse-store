@@ -1,0 +1,673 @@
+extends Control
+## UI controller. Rebuilds the content area from Game.s whenever the state changes.
+
+const INK := Color("3a2c24")
+const PAPER := Color("f5ecd9")
+const PAPER_DARK := Color("e8d3a8")
+const EDGE := Color("c9a96b")
+const ACCENT := Color("d9893b")
+const ACCENT_DARK := Color("a85f1f")
+const MUTED := Color("7a6a5c")
+const GOOD_GREEN := Color("5d8a5a")
+const WARN_RED := Color("b4533a")
+
+var scene_view: SceneView
+var top_left: Label
+var top_mid: Label
+var top_right: Label
+var stock_strip: PanelContainer
+var stock_row: HBoxContainer
+var content: Control
+var wait_label: Label
+var day_len_choice := 120
+var use_testnet_choice := false
+var _tick := 0.0
+
+
+func _ready() -> void:
+	theme = _make_theme()
+	RenderingServer.set_default_clear_color(Color("3a2f2c"))
+	scene_view = SceneView.new()
+	add_child(scene_view)
+	scene_view.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	scene_view.offset_bottom = 230
+	_build_top_bar()
+	_build_stock_strip()
+	content = Control.new()
+	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	content.offset_top = 286
+	content.offset_left = 36
+	content.offset_right = -36
+	content.offset_bottom = -16
+	add_child(content)
+	Game.changed.connect(_render)
+	Loc.language_changed.connect(_render)
+	Chain.updated.connect(_on_chain_updated)
+	if OS.has_feature("web"):
+		use_testnet_choice = false
+	_render()
+	scene_view.snap()
+
+
+func _process(delta: float) -> void:
+	_tick += delta
+	if _tick < 0.5:
+		return
+	_tick = 0.0
+	if Game.s["phase"] == "waiting" or Game.s["phase"] == "summary":
+		if Game.s["phase"] == "waiting":
+			Game.check_waiting()
+		if is_instance_valid(wait_label):
+			wait_label.text = _wait_text()
+
+
+func _on_chain_updated() -> void:
+	if Game.s["phase"] in ["title", "waiting"]:
+		_render()
+
+
+# ---------- theme and small builders ----------
+
+func _box(bg: Color, border: Color = Color.TRANSPARENT, radius: int = 12, bw: int = 0, pad: int = 10) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_corner_radius_all(radius)
+	sb.set_border_width_all(bw)
+	sb.set_content_margin_all(pad)
+	return sb
+
+
+func _make_theme() -> Theme:
+	var th := Theme.new()
+	th.default_font_size = 18
+	th.set_color("font_color", "Label", INK)
+	th.set_stylebox("panel", "PanelContainer", _box(Color(PAPER, 0.97), EDGE, 14, 2, 16))
+	th.set_stylebox("normal", "Button", _box(PAPER_DARK, EDGE, 10, 2, 10))
+	th.set_stylebox("hover", "Button", _box(Color("f0dcae"), ACCENT, 10, 2, 10))
+	th.set_stylebox("pressed", "Button", _box(Color("d9c08a"), ACCENT_DARK, 10, 2, 10))
+	th.set_stylebox("disabled", "Button", _box(Color("e4dccb"), Color("d3c8b2"), 10, 2, 10))
+	th.set_stylebox("focus", "Button", _box(Color.TRANSPARENT, ACCENT, 10, 2, 10))
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		th.set_color(c, "Button", INK)
+	th.set_color("font_disabled_color", "Button", Color("9a8d7c"))
+	th.set_constant("separation", "VBoxContainer", 10)
+	th.set_constant("separation", "HBoxContainer", 10)
+	return th
+
+
+func _fmt(x: float) -> String:
+	var s := "%.1f" % x
+	return s.replace(".", ",") if Loc.lang == "pt" else s
+
+
+func _verdict_text(good: String, unit: float) -> String:
+	var base := Game.avg_cost(good) if Game.s["stock"][good] > 0 else float(Content.BUY_PRICE[good])
+	var v := Game.price_verdict(good, unit)
+	var head := Loc.p("Seu custo médio: %s por unidade. ", "Your average cost: %s per unit. ") % _fmt(base) if Game.s["stock"][good] > 0 \
+		else Loc.p("Sem estoque; preço do fornecedor: %s. ", "No stock; supplier price: %s. ") % _fmt(base)
+	match v:
+		"bad": return head + Loc.p("Esse preço (%s/un.) dá prejuízo.", "This price (%s/unit) loses money.") % _fmt(unit)
+		"ok": return head + Loc.p("Esse preço (%s/un.) é razoável, margem pequena.", "This price (%s/unit) is fair, thin margin.") % _fmt(unit)
+	return head + Loc.p("Esse preço (%s/un.) é bom.", "This price (%s/unit) is good.") % _fmt(unit)
+
+
+func _verdict_word(good: String, unit: float) -> String:
+	match Game.price_verdict(good, unit):
+		"bad": return Loc.p("prejuízo", "loss")
+		"ok": return Loc.p("razoável", "fair")
+	return Loc.p("bom", "good")
+
+
+func _verdict_color(good: String, unit: float) -> Color:
+	match Game.price_verdict(good, unit):
+		"bad": return WARN_RED
+		"ok": return Color("9a7b2a")
+	return GOOD_GREEN
+
+
+func _label(text: String, size: int = 18, color: Color = INK, wrap: bool = true) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	if wrap:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return l
+
+
+func _button(text: String, cb: Callable, primary: bool = false, min_w: int = 0) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.pressed.connect(cb)
+	b.custom_minimum_size = Vector2(min_w, 44)
+	if primary:
+		b.add_theme_stylebox_override("normal", _box(ACCENT, ACCENT_DARK, 10, 2, 10))
+		b.add_theme_stylebox_override("hover", _box(Color("e79a4e"), ACCENT_DARK, 10, 2, 10))
+		b.add_theme_stylebox_override("pressed", _box(ACCENT_DARK, ACCENT_DARK, 10, 2, 10))
+		for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			b.add_theme_color_override(c, Color.WHITE)
+	return b
+
+
+func _panel(min_size: Vector2 = Vector2.ZERO) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.custom_minimum_size = min_size
+	return p
+
+
+func _vbox(sep: int = 10) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", sep)
+	return v
+
+
+func _hbox(sep: int = 10) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", sep)
+	return h
+
+
+func _spacer() -> Control:
+	var c := Control.new()
+	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	c.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	return c
+
+
+func _clear(node: Node) -> void:
+	for c in node.get_children():
+		node.remove_child(c)
+		c.queue_free()
+
+
+func _outlined(l: Label, size: int = 20) -> Label:
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", Color.WHITE)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+	l.add_theme_constant_override("outline_size", 5)
+	return l
+
+
+# ---------- fixed chrome ----------
+
+func _build_top_bar() -> void:
+	var bar := HBoxContainer.new()
+	bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	bar.offset_left = 24
+	bar.offset_right = -24
+	bar.offset_top = 10
+	bar.offset_bottom = 54
+	add_child(bar)
+	top_left = _outlined(Label.new(), 18)
+	top_mid = _outlined(Label.new(), 20)
+	top_mid.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	top_mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_right = _outlined(Label.new(), 20)
+	top_right.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var lang := _button("EN" if Loc.lang == "pt" else "PT", func(): Loc.set_lang("en" if Loc.lang == "pt" else "pt"))
+	lang.custom_minimum_size = Vector2(56, 36)
+	lang.name = "LangButton"
+	var home := _button(Loc.p("Início", "Home"), Game.go_title)
+	home.custom_minimum_size = Vector2(90, 36)
+	home.name = "HomeButton"
+	bar.add_child(top_left)
+	bar.add_child(top_mid)
+	bar.add_child(top_right)
+	bar.add_child(home)
+	bar.add_child(lang)
+
+
+func _build_stock_strip() -> void:
+	stock_strip = PanelContainer.new()
+	stock_strip.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	stock_strip.offset_left = 36
+	stock_strip.offset_right = -36
+	stock_strip.offset_top = 238
+	stock_strip.offset_bottom = 278
+	stock_strip.add_theme_stylebox_override("panel", _box(Color(PAPER, 0.92), EDGE, 12, 2, 6))
+	stock_row = HBoxContainer.new()
+	stock_row.add_theme_constant_override("separation", 14)
+	stock_strip.add_child(stock_row)
+	add_child(stock_strip)
+
+
+func _refresh_chrome() -> void:
+	var ph: String = Game.s["phase"]
+	scene_view.set_phase(ph)
+	top_left.text = Loc.p("Armazém do Farol", "The Lighthouse Store") + ("" if ph == "title" else "  ·  " + Chain.backend_label())
+	var phase_names := {
+		"title": "", "morning": Loc.p("Manhã", "Morning"), "afternoon": Loc.p("Tarde", "Afternoon"),
+		"night": Loc.p("Noite", "Night"), "summary": Loc.p("Balanço", "Summary"),
+		"waiting": Loc.p("Espera", "Waiting"), "epilogue": Loc.p("Epílogo", "Epilogue"),
+	}
+	if ph in ["title", "epilogue"]:
+		top_mid.text = ""
+	else:
+		top_mid.text = Loc.p("Dia %d de %d", "Day %d of %d") % [Game.s["day"], Content.DAYS] + "  ·  " + phase_names[ph]
+	top_right.text = "" if ph == "title" else Loc.p("Moedas %d   Confiança %d/10", "Coins %d   Trust %d/10") % [Game.s["cash"], Game.s["trust"]]
+	var lang: Button = find_child("LangButton", true, false)
+	if lang:
+		lang.text = "EN" if Loc.lang == "pt" else "PT"
+	var home: Button = find_child("HomeButton", true, false)
+	if home:
+		home.text = Loc.p("Início", "Home")
+		home.visible = ph != "title"
+	stock_strip.visible = ph in ["morning", "afternoon", "night", "summary"]
+	_clear(stock_row)
+	stock_row.add_child(_label(Loc.p("Estoque:", "Stock:"), 16, MUTED, false))
+	for g in Content.GOODS:
+		var item := _hbox(4)
+		item.add_child(GoodIcon.new(g, 26))
+		item.add_child(_label("%s ×%d" % [_cap(Content.good_name(g, 2)), Game.s["stock"][g]], 16, INK, false))
+		if Game.s["stock"][g] > 0:
+			item.add_child(_label(Loc.p("(custo médio %s)", "(avg cost %s)") % _fmt(Game.avg_cost(g)), 13, MUTED, false))
+		stock_row.add_child(item)
+
+
+
+# ---------- screen routing ----------
+
+func _render() -> void:
+	_refresh_chrome()
+	_clear(content)
+	wait_label = null
+	match Game.s["phase"]:
+		"title": _screen_title()
+		"morning": _screen_morning()
+		"afternoon": _screen_afternoon()
+		"night": _screen_night()
+		"summary": _screen_summary()
+		"waiting": _screen_waiting()
+		"epilogue": _screen_epilogue()
+
+
+func _center(panel: Control, width: int) -> void:
+	var box := CenterContainer.new()
+	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	panel.custom_minimum_size.x = width
+	box.add_child(panel)
+	content.add_child(box)
+
+
+# ---------- title ----------
+
+func _screen_title() -> void:
+	var p := _panel()
+	var v := _vbox(12)
+	p.add_child(v)
+	v.add_child(_label(Loc.p("Armazém do Farol", "The Lighthouse Store"), 38, INK))
+	v.add_child(_label(Loc.p("Uma lojinha cozy numa costa isolada. De dia você vende; de noite, escolhe o que perder.",
+		"A cozy little shop on a remote coast. By day you sell; by night you choose what to lose."), 18, MUTED))
+	v.add_child(_label(Loc.p("Protótipo para o Stellar Hacks: Full Orbit. Há decisões difíceis à noite, mas nada é cruel sem motivo.",
+		"Prototype for Stellar Hacks: Full Orbit. There are hard choices at night, but nothing is cruel for its own sake."), 15, MUTED))
+	var row := _hbox()
+	row.add_child(_label(Loc.p("Duração do dia do mundo:", "World day length:"), 16, INK, false))
+	for opt in [[60, Loc.p("1 min (demo)", "1 min (demo)")], [120, Loc.p("2 min (demo)", "2 min (demo)")], [86400, Loc.p("24 h (real)", "24 h (real)")]]:
+		row.add_child(_button(opt[1], _set_len.bind(opt[0]), day_len_choice == opt[0]))
+	v.add_child(row)
+	var src := _hbox()
+	src.add_child(_label(Loc.p("Relógio do mundo:", "World clock:"), 16, INK, false))
+	src.add_child(_button(Loc.p("Local (simulado)", "Local (simulated)"), _set_source.bind(false), not use_testnet_choice))
+	var tb := _button("Stellar testnet", _set_source.bind(true), use_testnet_choice)
+	tb.disabled = not Chain.web_ready
+	src.add_child(tb)
+	if not Chain.web_ready:
+		src.add_child(_label(Loc.p("(só na versão web, com o contrato publicado)", "(web build only, with the contract published)"), 14, MUTED, false))
+	v.add_child(src)
+	if use_testnet_choice:
+		var err := Chain.web_error()
+		var info := Loc.p("Contrato: ", "Contract: ") + str(Chain.web.get("contract", "?")) + "  ·  " + Loc.p("dia do mundo ", "world day ") + str(Chain.world_day())
+		v.add_child(_label(info + ("\n" + err if err != "" else ""), 13, WARN_RED if err != "" else MUTED))
+	var go := _hbox()
+	go.add_child(_button(Loc.p("Nova temporada", "New season"), _new_season, true, 200))
+	if Game.has_save() and not use_testnet_choice:
+		go.add_child(_button(Loc.p("Continuar", "Continue"), Game.resume, false, 160))
+	v.add_child(go)
+	_center(p, 860)
+
+
+func _set_len(n: int) -> void:
+	day_len_choice = n
+	_render()
+
+
+func _set_source(testnet: bool) -> void:
+	if testnet:
+		use_testnet_choice = Chain.use_testnet()
+	else:
+		use_testnet_choice = false
+		Chain.use_local()
+	_render()
+
+
+func _skip_wait() -> void:
+	Chain.skip_wait()
+	Game.check_waiting()
+	_render()
+
+
+func _cap(text: String) -> String:
+	return text.substr(0, 1).to_upper() + text.substr(1)
+
+
+func _new_season() -> void:
+	if use_testnet_choice and Chain.backend == "testnet":
+		Game.start_testnet_season()
+	else:
+		Chain.use_local()
+		Game.start_season(day_len_choice)
+
+
+# ---------- morning ----------
+
+func _omen_line() -> String:
+	var sc := Game.scarce_good()
+	var day: int = Game.s["day"]
+	var c := Chain.commitment(day)
+	var short := c.substr(0, 10) + "…" if c != "" else "?"
+	return Loc.p("O mar anda inquieto: hoje falta %s no cais.", "The sea is restless: %s is short at the quay today.") % Content.scarce_name(sc) \
+		+ "\n" + Loc.p("Sorteio do dia %d ", "Day %d draw ") % day + (Loc.p("revelado e verificado", "revealed and verified") if Chain.is_verified(day) else Loc.p("revelado", "revealed")) \
+		+ Loc.p(" (compromisso ", " (commitment ") + short + ")"
+
+
+func _screen_morning() -> void:
+	var v := _vbox(8)
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	content.add_child(v)
+	var banner := _panel()
+	banner.add_theme_stylebox_override("panel", _box(Color("fbe9c6"), ACCENT, 12, 2, 10))
+	banner.add_child(_label(_omen_line(), 16, INK))
+	v.add_child(banner)
+	var cols := _hbox(12)
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(cols)
+	# supplier
+	var sup := _panel()
+	sup.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var sv := _vbox(6)
+	sup.add_child(sv)
+	sv.add_child(_label(Loc.p("Fornecedor", "Supplier"), 22))
+	for g in Content.GOODS:
+		var row := _hbox(8)
+		row.add_child(GoodIcon.new(g, 34))
+		var nm := _label(_cap(Content.good_name(g, 2)), 17, INK, false)
+		nm.custom_minimum_size.x = 150
+		row.add_child(nm)
+		var scarce: bool = g == Game.scarce_good()
+		row.add_child(_label(Loc.p("%d moedas · restam %d", "%d coins · %d left") % [Game.supplier_price(g), Game.supplier_left(g)], 15, WARN_RED if scarce else MUTED, false))
+		row.add_child(_spacer())
+		for n in [1, 3]:
+			var b := _button("+%d" % n, Game.buy.bind(g, n))
+			b.custom_minimum_size = Vector2(52, 36)
+			b.disabled = Game.supplier_left(g) < n or Game.supplier_price(g) * n > Game.s["cash"]
+			row.add_child(b)
+		sv.add_child(row)
+	cols.add_child(sup)
+	# window display
+	var win := _panel()
+	win.custom_minimum_size.x = 380
+	var wv := _vbox(8)
+	win.add_child(wv)
+	wv.add_child(_label(Loc.p("Vitrine (escolha 2)", "Window display (pick 2)"), 22))
+	wv.add_child(_label(Loc.p("Quem passa olha a vitrine: os clientes tendem a pedir o que está nela.", "Passers-by look at the window: customers tend to ask for what is in it."), 14, MUTED))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	for g in Content.GOODS:
+		var on: bool = g in Game.s["display"]
+		var b := _button(_cap(Content.good_name(g, 2)), _toggle_display.bind(g), on, 170)
+		b.icon = null
+		grid.add_child(b)
+	wv.add_child(grid)
+	cols.add_child(win)
+	var foot := _hbox()
+	foot.add_child(_spacer())
+	foot.add_child(_button(Loc.p("Abrir a loja", "Open the shop"), Game.open_shop, true, 220))
+	v.add_child(foot)
+
+
+func _toggle_display(g: String) -> void:
+	var d: Array = Game.s["display"].duplicate()
+	if g in d:
+		if d.size() > 1:
+			d.erase(g)
+	else:
+		d.append(g)
+		if d.size() > 2:
+			d.pop_front()
+	Game.set_display(d)
+
+
+# ---------- afternoon ----------
+
+func _screen_afternoon() -> void:
+	var v := _vbox(8)
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	content.add_child(v)
+	if Game.customers_left():
+		_customer_card(v)
+	else:
+		_market_card(v)
+
+
+func _customer_card(v: VBoxContainer) -> void:
+	var c: Dictionary = Game.current_customer()
+	var vil: Dictionary = Content.VILLAGERS[c["v"]]
+	var rel: int = Game.s["rel"][c["v"]]
+	var p := _panel()
+	var h := _hbox(18)
+	p.add_child(h)
+	h.add_child(Portrait.new(vil["color"], 2 if rel >= 4 else (0 if rel <= 1 else 1), 150))
+	var col := _vbox(8)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(col)
+	col.add_child(_label(Loc.p("Cliente %d de %d", "Customer %d of %d") % [Game.s["cust_idx"] + 1, Game.s["customers"].size()], 14, MUTED))
+	col.add_child(_label(Loc.s(vil["name"]) + "   " + Loc.p("Amizade %d/5", "Friendship %d/5") % rel, 22))
+	col.add_child(_label("\"" + Game.customer_line(c) + "\"", 19))
+	var req := _hbox(8)
+	req.add_child(GoodIcon.new(c["good"], 34))
+	req.add_child(_label(Loc.p("Pede %s e oferece %d moedas.", "Asks for %s and offers %d coins.") % [Content.good_qty(c["good"], c["qty"]), c["price"]], 17, INK, false))
+	col.add_child(req)
+	var can := Game.can_serve(c)
+	if not can:
+		col.add_child(_label(Loc.p("Você não tem estoque suficiente para este pedido.", "You don't have enough stock for this order."), 15, WARN_RED))
+	var btns := _hbox(10)
+	var friend_price := int(round(c["price"] * Game.FRIEND_PRICE))
+	var b1 := _button(Loc.p("Vender (%d)", "Sell (%d)") % c["price"], Game.serve.bind("sell"), true, 180)
+	b1.disabled = not can
+	var b2 := _button(Loc.p("Preço de amigo (%d)", "Friend's price (%d)") % friend_price, Game.serve.bind("friend"), false, 220)
+	b2.disabled = not can
+	btns.add_child(b1)
+	btns.add_child(b2)
+	btns.add_child(_button(Loc.p("Recusar", "Decline"), Game.serve.bind("decline"), false, 130))
+	col.add_child(btns)
+	v.add_child(p)
+
+
+func _market_card(v: VBoxContainer) -> void:
+	var p := _panel()
+	p.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var pv := _vbox(8)
+	p.add_child(pv)
+	pv.add_child(_label(Loc.p("Mercado: outras lojas", "Market: other shops"), 22))
+	pv.add_child(_label(Loc.p("Ofertas simuladas. Na versão com contrato, elas vêm de outros jogadores pelo order book da Stellar.", "Simulated offers. With the contract version, these come from other players through the Stellar order book."), 14, MUTED))
+	for i in Game.s["market"].size():
+		var o: Dictionary = Game.s["market"][i]
+		var peer: String = Loc.s(Content.PEERS[o["peer"]])
+		var row := _hbox(10)
+		row.add_child(GoodIcon.new(o["good"], 32))
+		var total: int = o["unit"] * o["qty"]
+		var text := ""
+		if o["kind"] == "sell":
+			text = Loc.p("%s vende %s por %d moedas.", "%s sells %s for %d coins.") % [peer, Content.good_qty(o["good"], o["qty"]), total]
+		else:
+			text = Loc.p("%s compra %s por %d moedas.", "%s buys %s for %d coins.") % [peer, Content.good_qty(o["good"], o["qty"]), total]
+		if o["good"] == Game.scarce_good():
+			text += "  " + Loc.p("(falta no cais)", "(short at the quay)")
+		if o["kind"] == "buy":
+			text += "  [" + Loc.p("custo médio %s, %s/un.: %s", "avg cost %s, %s/unit: %s") % [_fmt(Game.avg_cost(o["good"])), _fmt(o["unit"]), _verdict_word(o["good"], o["unit"])] + "]"
+		else:
+			text += "  [" + Loc.p("%s/un. (fornecedor cobra %s)", "%s/unit (supplier asks %s)") % [_fmt(o["unit"]), _fmt(Game.supplier_price(o["good"]))] + "]"
+		row.add_child(_label(text, 16, MUTED if o["done"] else INK))
+		var lbl := Loc.p("Aceitar", "Accept") if not o["done"] else Loc.p("Feito", "Done")
+		var b := _button(lbl, Game.take_offer.bind(i), false, 110)
+		b.disabled = not Game.can_take_offer(o)
+		row.add_child(b)
+		pv.add_child(row)
+	pv.add_child(_spacer())
+	var foot := _hbox()
+	foot.add_child(_spacer())
+	foot.add_child(_button(Loc.p("Esperar a noite", "Wait for night"), Game.end_afternoon, true, 220))
+	pv.add_child(foot)
+	v.add_child(p)
+
+
+# ---------- night ----------
+
+func _screen_night() -> void:
+	var n: Dictionary = Game.night_def()
+	var p := _panel()
+	p.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	p.add_theme_stylebox_override("panel", _box(Color(0.12, 0.13, 0.22, 0.94), Color("6b78a8"), 14, 2, 16))
+	content.add_child(p)
+	var v := _vbox(8)
+	p.add_child(v)
+	var cream := Color("f3ead6")
+	v.add_child(_label(Loc.s(n["title"]), 26, Color("ffd9a0")))
+	v.add_child(_label(Game.night_text(), 17, cream))
+	if Game.s["night_choice"] == "":
+		for c in Game.night_choices():
+			var b := _button(c["label"] + "\n" + c["hint"], Game.choose.bind(c["id"]), false, 0)
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.custom_minimum_size = Vector2(0, 52)
+			b.disabled = not c["enabled"]
+			v.add_child(b)
+	else:
+		var res := _panel()
+		res.add_theme_stylebox_override("panel", _box(Color(1, 1, 1, 0.08), Color("6b78a8"), 10, 1, 12))
+		res.add_child(_label(Game.night_result(), 17, cream))
+		v.add_child(res)
+		v.add_child(_spacer())
+		var foot := _hbox()
+		foot.add_child(_spacer())
+		foot.add_child(_button(Loc.p("Ver o balanço", "See the summary"), Game.to_summary, true, 220))
+		v.add_child(foot)
+
+
+# ---------- summary ----------
+
+func _wait_text() -> String:
+	var secs := Chain.seconds_to_next_day()
+	var nxt: int = Game.s["day"] + 1
+	if Game.s["phase"] == "waiting":
+		nxt = Game.s["day"]
+	if Chain.world_day() >= nxt:
+		return Loc.p("O dia %d do mundo já começou.", "World day %d has begun.") % nxt
+	var m := secs / 60
+	var h := m / 60
+	var when := "%dh %02dmin" % [h, m % 60] if h > 0 else "%d:%02d" % [m, secs % 60]
+	return Loc.p("O dia %d do mundo começa em %s.", "World day %d begins in %s.") % [nxt, when]
+
+
+func _screen_summary() -> void:
+	var p := _panel()
+	p.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	content.add_child(p)
+	var h := _hbox(16)
+	p.add_child(h)
+	var left := _vbox(6)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(left)
+	left.add_child(_label(Loc.p("Balanço do dia %d", "Day %d summary") % Game.s["day"], 24))
+	var dc: int = Game.s["cash"] - Game.s["cash_at_dawn"]
+	var dt: int = Game.s["trust"] - Game.s["trust_at_dawn"]
+	left.add_child(_label(Loc.p("Moedas: %d → %d (%+d)", "Coins: %d → %d (%+d)") % [Game.s["cash_at_dawn"], Game.s["cash"], dc], 18))
+	left.add_child(_label(Loc.p("Confiança: %d → %d (%+d)", "Trust: %d → %d (%+d)") % [Game.s["trust_at_dawn"], Game.s["trust"], dt], 18))
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var lv := _vbox(3)
+	lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(lv)
+	for e in Game.s["log"]:
+		lv.add_child(_label("• " + Loc.s(e), 15, MUTED))
+	left.add_child(scroll)
+	var right := _vbox(8)
+	right.custom_minimum_size.x = 420
+	h.add_child(right)
+	var mem := Game.memory_of_tonight()
+	right.add_child(_label(Loc.p("A loja lembra", "The shop remembers"), 20))
+	right.add_child(_label(Loc.s(mem) if not mem.is_empty() else "…", 17))
+	if not Game.is_last_day():
+		var tomorrow: int = Game.s["day"] + 1
+		var c := Chain.commitment(tomorrow)
+		right.add_child(_label(Loc.p("O sorteio de amanhã já está selado: ", "Tomorrow's draw is already sealed: ") + (c.substr(0, 14) + "…" if c != "" else "?"), 14, MUTED))
+	right.add_child(_spacer())
+	if Game.is_last_day():
+		right.add_child(_button(Loc.p("Ver o epílogo", "See the epilogue"), Game.next_day, true, 240))
+	elif Game.can_start_next_day():
+		right.add_child(_button(Loc.p("Amanhã", "Tomorrow"), Game.next_day, true, 240))
+	else:
+		wait_label = _label(_wait_text(), 16, INK)
+		right.add_child(wait_label)
+		right.add_child(_button(Loc.p("Seguir e esperar", "Continue and wait"), Game.next_day, true, 240))
+		if Chain.backend == "local":
+			right.add_child(_button(Loc.p("Pular a espera (só demo)", "Skip the wait (demo only)"), _skip_wait, false, 240))
+
+
+func _screen_waiting() -> void:
+	var p := _panel()
+	var v := _vbox(12)
+	p.add_child(v)
+	v.add_child(_label(Loc.p("O mar descansa.", "The sea rests."), 28))
+	wait_label = _label(_wait_text(), 20)
+	v.add_child(wait_label)
+	v.add_child(_label(Loc.p("O jogo só avança até o dia atual do mundo. Quem espera encontra o sorteio do dia já revelado.", "You can only play up to the current world day. Those who wait find the day's draw already revealed."), 15, MUTED))
+	if Chain.backend == "local":
+		v.add_child(_button(Loc.p("Pular a espera (só demo)", "Skip the wait (demo only)"), _skip_wait, false, 260))
+	_center(p, 760)
+
+
+# ---------- epilogue ----------
+
+func _screen_epilogue() -> void:
+	var end: Dictionary = Content.ENDINGS[Game.ending_key()]
+	var p := _panel()
+	p.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	content.add_child(p)
+	var h := _hbox(16)
+	p.add_child(h)
+	var left := _vbox(8)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(left)
+	left.add_child(_label(Loc.s(end["title"]), 30, ACCENT_DARK))
+	left.add_child(_label(Loc.s(end["text"]), 17))
+	left.add_child(_label(Loc.p("Moedas finais: %d   Confiança: %d/10", "Final coins: %d   Trust: %d/10") % [Game.s["cash"], Game.s["trust"]], 16, MUTED))
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var mv := _vbox(3)
+	mv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(mv)
+	mv.add_child(_label(Loc.p("O que a loja lembra", "What the shop remembers"), 18))
+	for m in Game.memories():
+		mv.add_child(_label("• " + m, 15, MUTED))
+	left.add_child(scroll)
+	var right := _vbox(6)
+	right.custom_minimum_size.x = 470
+	h.add_child(right)
+	right.add_child(_label(Loc.p("A vila", "The village"), 18))
+	for vid in Content.VILLAGERS:
+		var row := _hbox(8)
+		var rel: int = Game.s["rel"][vid]
+		row.add_child(Portrait.new(Content.VILLAGERS[vid]["color"], 2 if rel >= 4 else (0 if rel <= 1 else 1), 54))
+		row.add_child(_label(Game.villager_fate(vid), 14))
+		right.add_child(row)
+	right.add_child(_spacer())
+	var foot := _hbox()
+	foot.add_child(_button(Loc.p("Nova temporada", "New season"), _new_season, true, 200))
+	foot.add_child(_button(Loc.p("Início", "Home"), Game.go_title, false, 120))
+	right.add_child(foot)

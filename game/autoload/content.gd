@@ -1,0 +1,437 @@
+extends Node
+## Static game content. Every player-facing string is a { "pt": ..., "en": ... } dictionary.
+
+const DAYS := 7
+const START_CASH := 60
+const START_TRUST := 5
+const MAX_TRUST := 10
+const START_STOCK := {"bread": 4, "candle": 4, "oil": 2, "blanket": 1}
+
+const GOODS := ["bread", "candle", "oil", "blanket"]
+const BUY_PRICE := {"bread": 3, "candle": 2, "oil": 4, "blanket": 6}
+const SELL_PRICE := {"bread": 5, "candle": 4, "oil": 7, "blanket": 10}
+
+# pt/en: [singular, plural]; "scarce" is the noun phrase used in the night texts.
+const GOOD := {
+	"bread": {
+		"pt": ["pão", "pães"], "en": ["loaf of bread", "loaves of bread"],
+		"scarce": {"pt": "pão", "en": "bread"},
+		"color": Color("c98b4b"),
+	},
+	"candle": {
+		"pt": ["vela", "velas"], "en": ["candle", "candles"],
+		"scarce": {"pt": "velas", "en": "candles"},
+		"color": Color("f1e2a6"),
+	},
+	"oil": {
+		"pt": ["frasco de óleo", "frascos de óleo"], "en": ["flask of oil", "flasks of oil"],
+		"scarce": {"pt": "óleo", "en": "lamp oil"},
+		"color": Color("d9a441"),
+	},
+	"blanket": {
+		"pt": ["cobertor", "cobertores"], "en": ["blanket", "blankets"],
+		"scarce": {"pt": "cobertores", "en": "blankets"},
+		"color": Color("b4533a"),
+	},
+}
+
+const VILLAGERS := {
+	"marta": {
+		"name": {"pt": "Marta, a padeira", "en": "Marta, the baker"},
+		"short": {"pt": "Marta", "en": "Marta"},
+		"wants": ["bread"], "needy": false, "color": Color("d98c5f"),
+		"lines": [
+			{"pt": "Preciso de {item}. Rápido, por favor.", "en": "I need {item}. Quickly, please."},
+			{"pt": "Bom dia! Hoje vou precisar de {item}.", "en": "Morning! I'll need {item} today."},
+			{"pt": "Trouxe um sorriso e uma lista curta: {item}. Como vai a loja?", "en": "I brought a smile and a short list: {item}. How's the shop?"},
+		],
+		"fate": [
+			{"pt": "Marta parou de falar com você. A porta da padaria fecha antes de você dizer bom dia.", "en": "Marta stopped talking to you. The bakery door closes before you can say good morning."},
+			{"pt": "Marta ainda acena da porta da padaria, às vezes.", "en": "Marta still waves from the bakery door, sometimes."},
+			{"pt": "Marta deixa um pão quente no seu balcão todas as manhãs, sem dizer nada.", "en": "Marta leaves a warm loaf on your counter every morning, without a word."},
+		],
+	},
+	"olavo": {
+		"name": {"pt": "Capitão Olavo", "en": "Captain Olavo"},
+		"short": {"pt": "Olavo", "en": "Olavo"},
+		"wants": ["oil", "candle"], "needy": false, "color": Color("5f7f9a"),
+		"lines": [
+			{"pt": "{item}. Sem conversa.", "en": "{item}. No small talk."},
+			{"pt": "Capitão Olavo aqui. Me vê {item}.", "en": "Captain Olavo here. Give me {item}."},
+			{"pt": "Amigo! Preciso de {item}. O farol agradece.", "en": "Friend! I need {item}. The lighthouse thanks you."},
+		],
+		"fate": [
+			{"pt": "O capitão deixou o farol. Dizem que foi embora na primeira balsa.", "en": "The captain left the lighthouse. They say he took the first ferry out."},
+			{"pt": "O capitão mantém o farol aceso, mas não olha mais para a sua janela.", "en": "The captain keeps the light on, but no longer looks at your window."},
+			{"pt": "O capitão acende o farol todas as noites e, às vezes, pisca duas vezes para a sua janela.", "en": "The captain lights the lamp every night and, sometimes, blinks it twice toward your window."},
+		],
+	},
+	"iris": {
+		"name": {"pt": "Dona Iris", "en": "Mrs. Iris"},
+		"short": {"pt": "Iris", "en": "Iris"},
+		"wants": ["candle", "blanket"], "needy": false, "color": Color("9b7bb0"),
+		"lines": [
+			{"pt": "Vim pelo de sempre: {item}.", "en": "I came for the usual: {item}."},
+			{"pt": "Boa tarde, querido. Me separe {item}, por favor.", "en": "Good afternoon, dear. Set aside {item} for me, please."},
+			{"pt": "Trouxe bolo de fubá! E vim por {item}, é claro.", "en": "I brought cornmeal cake! And I came for {item}, of course."},
+		],
+		"fate": [
+			{"pt": "Dona Iris fechou a cortina da janela que dá para a sua loja.", "en": "Mrs. Iris closed the curtain on the window that faces your shop."},
+			{"pt": "Dona Iris ainda borda perto da janela, mas só cumprimenta de longe.", "en": "Mrs. Iris still embroiders by the window, but only greets from afar."},
+			{"pt": "Dona Iris bordou o nome da sua loja numa toalha e pendurou na vila.", "en": "Mrs. Iris embroidered your shop's name on a cloth and hung it in the village."},
+		],
+	},
+	"tino": {
+		"name": {"pt": "Tino", "en": "Tino"},
+		"short": {"pt": "Tino", "en": "Tino"},
+		"wants": ["bread", "candle"], "needy": true, "color": Color("e0b04a"),
+		"lines": [
+			{"pt": "... {item}. Tenho moedas contadas.", "en": "... {item}. I've got exact change."},
+			{"pt": "Oi! Mamãe mandou buscar {item}.", "en": "Hi! Mom sent me for {item}."},
+			{"pt": "Você de novo! Vim buscar {item}, e depois posso ficar olhando o farol daqui?", "en": "You again! I came for {item}, and can I stay and watch the lighthouse from here after?"},
+		],
+		"fate": [
+			{"pt": "Tino cresceu depressa. Passa pela loja sem olhar.", "en": "Tino grew up fast. He walks past the shop without looking."},
+			{"pt": "Tino ainda passa pela loja, mas já não pergunta do farol.", "en": "Tino still drops by the shop, but no longer asks about the lighthouse."},
+			{"pt": "Tino diz a quem quiser ouvir que vai ter uma loja igual à sua.", "en": "Tino tells anyone who'll listen he'll have a shop just like yours."},
+		],
+	},
+	"nael": {
+		"name": {"pt": "Nael, o pescador", "en": "Nael, the fisherman"},
+		"short": {"pt": "Nael", "en": "Nael"},
+		"wants": ["oil", "bread"], "needy": false, "color": Color("6aa08f"),
+		"lines": [
+			{"pt": "{item}. Maré não espera.", "en": "{item}. Tide doesn't wait."},
+			{"pt": "Pesca ruim hoje. Mas preciso de {item}.", "en": "Bad catch today. But I need {item}."},
+			{"pt": "Peguei uma tainha enorme! Ah, e preciso de {item}.", "en": "Caught a huge mullet! Oh, and I need {item}."},
+		],
+		"fate": [
+			{"pt": "Nael passou a pescar mais longe e a comprar no continente.", "en": "Nael fishes farther out now and buys on the mainland."},
+			{"pt": "Nael ainda compra na loja, mas de cabeça baixa.", "en": "Nael still buys at the shop, head down."},
+			{"pt": "Nael deixa o primeiro peixe do dia na sua porta, desde aquela noite.", "en": "Nael has left the first fish of the day at your door ever since that night."},
+		],
+	},
+}
+
+# Lines that the shop remembers once a flag is set (shown in the summary and in the epilogue).
+const MEMORY := {
+	"gouged": {"pt": "Quem pagou o dobro na primeira tempestade ainda lembra.", "en": "Those who paid double in the first storm still remember."},
+	"shared_storm": {"pt": "Na primeira tempestade, você dividiu o que tinha.", "en": "In the first storm, you shared what you had."},
+	"locked_door": {"pt": "Na primeira tempestade, a porta ficou trancada.", "en": "In the first storm, the door stayed locked."},
+	"sold_stranger": {"pt": "O estranho levou o seu óleo, e ninguém sabe para quê.", "en": "The stranger took your oil, and nobody knows what for."},
+	"refused_stranger": {"pt": "O estranho de capa foi embora sem o óleo.", "en": "The caped stranger left without the oil."},
+	"asked_stranger": {"pt": "O estranho falou de luzes falsas, e você ainda pensa nisso.", "en": "The stranger spoke of false lights, and you still think about it."},
+	"exposed_olavo": {"pt": "Você contou o segredo do capitão à vila.", "en": "You told the village the captain's secret."},
+	"hid_olavo": {"pt": "Você guardou o segredo do capitão.", "en": "You kept the captain's secret."},
+	"helped_olavo": {"pt": "Você deu óleo ao capitão para o farol não apagar mais cedo.", "en": "You gave the captain oil so the lighthouse wouldn't go dark early."},
+	"helped_fever": {"pt": "Na febre, você deu o que tinha à mãe de Tino.", "en": "During the fever, you gave Tino's mother what you had."},
+	"sold_fever": {"pt": "Na febre, você vendeu pelo preço justo.", "en": "During the fever, you sold at a fair price."},
+	"sent_away": {"pt": "Na febre, você mandou procurar o médico da cidade.", "en": "During the fever, you sent them to the town doctor."},
+	"salvaged": {"pt": "Você ficou com as caixas do naufrágio.", "en": "You kept the crates from the shipwreck."},
+	"returned_cargo": {"pt": "Você devolveu a carga do naufrágio.", "en": "You returned the shipwreck cargo."},
+	"shared_cargo": {"pt": "Você repartiu a carga do naufrágio com a vila.", "en": "You shared the shipwreck cargo with the village."},
+	"lit_beach": {"pt": "Você acendeu lampiões na praia e os barcos voltaram.", "en": "You lit lamps on the beach and the boats came back."},
+	"waited": {"pt": "Na noite do farol apagado, você esperou na loja.", "en": "On the night the lighthouse went out, you waited in the shop."},
+	"called_village": {"pt": "A vila acudiu quando você chamou.", "en": "The village came when you called."},
+	"nobody_came": {"pt": "Você chamou a vila e ninguém veio.", "en": "You called the village and nobody came."},
+	"opened_doors": {"pt": "Na última noite, a loja abriu as portas para todos.", "en": "On the last night, the shop opened its doors to everyone."},
+	"kept_prices": {"pt": "Na última noite, você manteve os preços de sempre.", "en": "On the last night, you kept your usual prices."},
+	"closed_up": {"pt": "Na última noite, você fechou e esperou a manhã.", "en": "On the last night, you closed up and waited for morning."},
+}
+
+# Nights. Choice effects (fx) are applied by Game.gd:
+#   cash, trust            integer deltas
+#   rel                    { villager: delta }
+#   flags                  [flag, ...]
+#   give_scarce: n         gives away up to n units of the night's scarce good
+#   sell_scarce: n         sells up to n units of the scarce good at the normal price
+#   sell_scarce_double: n  sells up to n units at double the normal price
+#   take: { good: n }      removes goods (the choice has a matching "need")
+#   take_any: { good: n }  removes n of the first good the shop has enough of
+#   gain_scarce, gain_all  adds goods
+# A choice may carry "alt": { "if": {...}, "fx": {...}, "result": {...} } used when its condition holds.
+const NIGHTS := [
+	{
+		"id": "storm",
+		"title": {"pt": "Tempestade", "en": "Storm"},
+		"text": {
+			"pt": "O mar fecha o céu antes do jantar. A vila inteira bate à porta atrás de {scarce}, e você não tem para todos.",
+			"en": "The sea shuts the sky before supper. The whole village knocks on your door looking for {scarce}, and you can't cover everyone.",
+		},
+		"variants": [],
+		"choices": [
+			{
+				"id": "a",
+				"label": {"pt": "Vender a todos pelo dobro", "en": "Sell to everyone at double price"},
+				"hint": {"pt": "Até 4 unidades de {scarce}. Rende moedas, e a vila repara.", "en": "Up to 4 units of {scarce}. Earns coins, and the village notices."},
+				"fx": {"sell_scarce_double": 4, "trust": -2, "flags": ["gouged"]},
+				"result": {"pt": "Você vende o que tem. As moedas pesam no bolso; os olhares, mais ainda.", "en": "You sell what you have. The coins are heavy in your pocket; the stares, heavier."},
+			},
+			{
+				"id": "b",
+				"label": {"pt": "Dividir o que tiver", "en": "Share what you have"},
+				"hint": {"pt": "Dá até 4 unidades de {scarce}, de graça.", "en": "Give up to 4 units of {scarce}, free."},
+				"fx": {"give_scarce": 4, "trust": 2, "rel": {"marta": 1}, "flags": ["shared_storm"]},
+				"result": {"pt": "Ninguém sai com o bastante, mas ninguém sai sem nada. Marta deixa um pãozinho quente no balcão ao sair.", "en": "Nobody leaves with enough, but nobody leaves with nothing. Marta leaves a warm roll on the counter on her way out."},
+			},
+			{
+				"id": "c",
+				"label": {"pt": "Trancar a porta", "en": "Lock the door"},
+				"hint": {"pt": "Guardar tudo para amanhã.", "en": "Keep everything for tomorrow."},
+				"fx": {"trust": -1, "flags": ["locked_door"]},
+				"result": {"pt": "As batidas duram mais que a chuva. Depois, só a chuva.", "en": "The knocking outlasts the rain. Afterwards, only the rain."},
+			},
+		],
+	},
+	{
+		"id": "stranger",
+		"title": {"pt": "Encomenda de madrugada", "en": "A knock after midnight"},
+		"text": {
+			"pt": "Depois da meia-noite, um estranho de capa encharcada pede 3 frascos de óleo e paga em moedas antigas. Não diz para quê.",
+			"en": "After midnight, a stranger in a soaked cloak asks for 3 flasks of oil and pays in old coins. He doesn't say what for.",
+		},
+		"variants": [],
+		"choices": [
+			{
+				"id": "a",
+				"label": {"pt": "Vender os 3 frascos", "en": "Sell the 3 flasks"},
+				"hint": {"pt": "+30 moedas. Precisa de 3 frascos de óleo.", "en": "+30 coins. Needs 3 flasks of oil."},
+				"need": {"oil": 3},
+				"fx": {"take": {"oil": 3}, "cash": 30, "flags": ["sold_stranger"]},
+				"result": {"pt": "As moedas são pesadas e frias. A porta fecha; a capa some na chuva.", "en": "The coins are heavy and cold. The door shuts; the cloak vanishes into the rain."},
+			},
+			{
+				"id": "b",
+				"label": {"pt": "Recusar", "en": "Refuse"},
+				"hint": {"pt": "Sem dar explicação.", "en": "No explanation given."},
+				"fx": {"trust": 1, "flags": ["refused_stranger"]},
+				"result": {"pt": "Ele não insiste. Só olha para o farol por um instante e vai embora.", "en": "He doesn't insist. He just looks at the lighthouse for a moment and leaves."},
+			},
+			{
+				"id": "c",
+				"label": {"pt": "Perguntar para quê", "en": "Ask what it's for"},
+				"hint": {"pt": "Ele talvez fale. Ele talvez não compre.", "en": "He might talk. He might not buy."},
+				"fx": {"flags": ["asked_stranger"]},
+				"result": {"pt": "\"Para quem se perde\", diz ele, e sorri sem mostrar os dentes. Fala de luzes que não são de farol nenhum. Depois sai sem comprar.", "en": "\"For those who get lost,\" he says, smiling without showing his teeth. He speaks of lights that belong to no lighthouse. Then he leaves without buying."},
+			},
+		],
+	},
+	{
+		"id": "secret",
+		"title": {"pt": "O segredo do capitão", "en": "The captain's secret"},
+		"text": {
+			"pt": "Entre as encomendas, você encontra um bilhete: o Capitão Olavo anda apagando o farol duas horas mais cedo para economizar óleo. Há navios que dependem dessa luz.",
+			"en": "Among the orders, you find a note: Captain Olavo has been putting out the lighthouse two hours early to save oil. Ships depend on that light.",
+		},
+		"variants": [],
+		"choices": [
+			{
+				"id": "a",
+				"label": {"pt": "Contar à vila", "en": "Tell the village"},
+				"hint": {"pt": "Olavo vai se sentir traído.", "en": "Olavo will feel betrayed."},
+				"fx": {"trust": 1, "rel": {"olavo": -2}, "flags": ["exposed_olavo"]},
+				"result": {"pt": "Na manhã seguinte todos sabem. O capitão passa pela loja sem entrar.", "en": "By morning everyone knows. The captain walks past the shop without coming in."},
+			},
+			{
+				"id": "b",
+				"label": {"pt": "Guardar segredo", "en": "Keep it secret"},
+				"hint": {"pt": "Olavo vai agradecer.", "en": "Olavo will be grateful."},
+				"fx": {"rel": {"olavo": 1}, "flags": ["hid_olavo"]},
+				"result": {"pt": "Você queima o bilhete no lampião. O segredo agora é seu.", "en": "You burn the note in the lamp. The secret is yours now."},
+			},
+			{
+				"id": "c",
+				"label": {"pt": "Levar 2 frascos de óleo ao capitão", "en": "Bring the captain 2 flasks of oil"},
+				"hint": {"pt": "Resolve o problema na raiz. Precisa de 2 frascos de óleo.", "en": "Fixes the problem at its root. Needs 2 flasks of oil."},
+				"need": {"oil": 2},
+				"fx": {"take": {"oil": 2}, "trust": 1, "rel": {"olavo": 2}, "flags": ["helped_olavo"]},
+				"result": {"pt": "Olavo segura os frascos como se fossem de vidro fino. \"O farol não apaga mais cedo\", ele diz.", "en": "Olavo holds the flasks as if they were fine glass. \"The lighthouse won't go out early anymore,\" he says."},
+			},
+		],
+	},
+	{
+		"id": "fever",
+		"title": {"pt": "Febre", "en": "Fever"},
+		"text": {
+			"pt": "Três crianças da vila estão com febre. A mãe de Tino bate à porta pedindo {scarce} e cobertores, e promete pagar quando puder.",
+			"en": "Three children in the village have a fever. Tino's mother knocks at the door asking for {scarce} and blankets, promising to pay when she can.",
+		},
+		"variants": [],
+		"choices": [
+			{
+				"id": "a",
+				"label": {"pt": "Dar o que puder", "en": "Give what you can"},
+				"hint": {"pt": "Até 3 unidades de {scarce}, de graça.", "en": "Up to 3 units of {scarce}, free."},
+				"fx": {"give_scarce": 3, "trust": 2, "rel": {"tino": 2}, "flags": ["helped_fever"]},
+				"result": {"pt": "Tino segura o embrulho com as duas mãos. \"Pode deixar que eu pago\", diz, sério demais para a idade.", "en": "Tino holds the bundle with both hands. \"I'll pay you back,\" he says, too serious for his age."},
+			},
+			{
+				"id": "b",
+				"label": {"pt": "Vender pelo preço justo", "en": "Sell at a fair price"},
+				"hint": {"pt": "Até 3 unidades de {scarce}, sem favores e sem prejuízo.", "en": "Up to 3 units of {scarce}, no favors and no loss."},
+				"fx": {"sell_scarce": 3, "flags": ["sold_fever"]},
+				"result": {"pt": "A mãe de Tino conta cada moeda na palma da mão. Você registra a venda.", "en": "Tino's mother counts each coin in her palm. You write down the sale."},
+			},
+			{
+				"id": "c",
+				"label": {"pt": "Mandar procurar o médico da cidade", "en": "Send them to the town doctor"},
+				"hint": {"pt": "Hoje nada se resolve.", "en": "Nothing gets solved tonight."},
+				"fx": {"trust": -1, "rel": {"tino": -1}, "flags": ["sent_away"]},
+				"result": {"pt": "O médico mora a um dia de distância. A mãe agradece, mas não sorri.", "en": "The doctor lives a day away. The mother thanks you, but doesn't smile."},
+			},
+		],
+	},
+	{
+		"id": "wreck",
+		"title": {"pt": "Naufrágio", "en": "Shipwreck"},
+		"text": {
+			"pt": "Ao amanhecer, caixas de um navio chegam à praia. Ninguém sabe de quem são.",
+			"en": "At dawn, crates from a ship wash up on the beach. Nobody knows whose they are.",
+		},
+		"variants": [
+			{"flag": "sold_stranger", "text": {"pt": "Você reconhece o óleo nas caixas: é do mesmo tipo que vendeu ao estranho de capa.", "en": "You recognise the oil in the crates: the same kind you sold the caped stranger."}},
+			{"flag": "asked_stranger", "text": {"pt": "Você lembra do que o estranho disse sobre luzes que não são de farol nenhum.", "en": "You remember what the stranger said about lights that belong to no lighthouse."}},
+			{"flag": "helped_olavo", "text": {"pt": "Olavo está na praia, de olhos fundos. Ele manteve o farol aceso a noite inteira.", "en": "Olavo is on the beach, eyes sunken. He kept the lighthouse lit all night."}},
+		],
+		"choices": [
+			{
+				"id": "a",
+				"label": {"pt": "Recolher tudo para a loja", "en": "Gather it all for the shop"},
+				"hint": {"pt": "+3 de cada item. A vila repara.", "en": "+3 of each item. The village notices."},
+				"fx": {"gain_all": 3, "trust": -1, "flags": ["salvaged"]},
+				"result": {"pt": "A despensa nunca esteve tão cheia. Nunca esteve tão silenciosa também.", "en": "The pantry has never been so full. It has never been so quiet, either."},
+			},
+			{
+				"id": "b",
+				"label": {"pt": "Avisar o capitão e devolver", "en": "Tell the captain and return it"},
+				"hint": {"pt": "Alguém deve estar procurando.", "en": "Someone must be looking for it."},
+				"fx": {"trust": 2, "rel": {"olavo": 1}, "flags": ["returned_cargo"]},
+				"result": {"pt": "Olavo anota tudo num caderno e agradece com um aceno curto.", "en": "Olavo notes everything down in a book and thanks you with a short nod."},
+			},
+			{
+				"id": "c",
+				"label": {"pt": "Dividir entre os vizinhos", "en": "Share with the neighbours"},
+				"hint": {"pt": "+1 de cada item para a loja; o resto vai para a vila.", "en": "+1 of each item for the shop; the rest goes to the village."},
+				"fx": {"gain_all": 1, "trust": 1, "rel": {"marta": 1, "iris": 1}, "flags": ["shared_cargo"]},
+				"result": {"pt": "Iris leva uma caixa nos braços como quem leva um bebê. Marta ri pela primeira vez em dias.", "en": "Iris carries a crate in her arms like a baby. Marta laughs for the first time in days."},
+			},
+		],
+	},
+	{
+		"id": "dark",
+		"title": {"pt": "O farol apagou", "en": "The lighthouse went out"},
+		"text": {
+			"pt": "Passa da meia-noite e o farol está apagado. Há barcos no mar.",
+			"en": "It's past midnight and the lighthouse is dark. There are boats at sea.",
+		},
+		"variants": [
+			{"flag": "hid_olavo", "text": {"pt": "Olavo bate à porta, envergonhado. O óleo do farol acabou há dias, e você sabia.", "en": "Olavo knocks, ashamed. The lighthouse oil ran out days ago, and you knew."}},
+			{"flag": "exposed_olavo", "text": {"pt": "A vila culpa o capitão em voz alta. Ele não aparece.", "en": "The village blames the captain out loud. He doesn't show up."}},
+			{"flag": "helped_olavo", "text": {"pt": "Olavo aparece, exausto: \"O óleo que você me deu acabou. Não sabia a quem mais pedir.\"", "en": "Olavo appears, exhausted: \"The oil you gave me ran out. I didn't know who else to ask.\""}},
+		],
+		"choices": [
+			{
+				"id": "a",
+				"label": {"pt": "Acender lampiões na praia", "en": "Light lamps on the beach"},
+				"hint": {"pt": "Gasta 3 frascos de óleo ou 3 velas.", "en": "Uses 3 flasks of oil or 3 candles."},
+				"need_any": {"oil": 3, "candle": 3},
+				"fx": {"take_any": {"oil": 3, "candle": 3}, "trust": 2, "flags": ["lit_beach"]},
+				"result": {"pt": "Uma fileira de pontos amarelos cresce na areia. Um por um, os barcos voltam.", "en": "A row of yellow points grows on the sand. One by one, the boats return."},
+			},
+			{
+				"id": "b",
+				"label": {"pt": "Esperar na loja", "en": "Wait in the shop"},
+				"hint": {"pt": "Não é problema seu.", "en": "It's not your problem."},
+				"fx": {"trust": -2, "flags": ["waited"]},
+				"result": {"pt": "A luz da sua janela é a única na costa. Ninguém agradece. Ninguém reclama. Ainda.", "en": "The light in your window is the only one on the coast. Nobody thanks you. Nobody complains. Yet."},
+			},
+			{
+				"id": "c",
+				"label": {"pt": "Chamar a vila inteira", "en": "Call the whole village"},
+				"hint": {"pt": "Só funciona se a vila confiar em você (confiança 6 ou mais).", "en": "Only works if the village trusts you (trust 6 or more)."},
+				"fx": {"trust": -1, "flags": ["nobody_came"]},
+				"result": {"pt": "Você chama, e a noite responde só com vento. Ninguém vem.", "en": "You call out, and the night answers only with wind. Nobody comes."},
+				"alt": {
+					"if": {"trust_ge": 6},
+					"fx": {"trust": 2, "rel": {"marta": 1, "olavo": 1, "iris": 1, "tino": 1, "nael": 1}, "flags": ["called_village"]},
+					"result": {"pt": "Portas se abrem uma a uma. Em pouco tempo a praia está cheia de gente com lampiões.", "en": "Doors open one by one. Soon the beach is full of people with lanterns."},
+				},
+			},
+		],
+	},
+	{
+		"id": "long",
+		"title": {"pt": "A noite longa", "en": "The long night"},
+		"text": {
+			"pt": "A névoa desce e a vila se reúne diante da loja. É a última noite da temporada.",
+			"en": "Fog descends and the village gathers in front of the shop. It is the last night of the season.",
+		},
+		"variants": [],
+		"choices": [
+			{
+				"id": "a",
+				"label": {"pt": "Abrir as portas e acender o que tiver", "en": "Open the doors and light what you have"},
+				"hint": {"pt": "Dá até 4 unidades de {scarce}.", "en": "Give up to 4 units of {scarce}."},
+				"fx": {"give_scarce": 4, "trust": 2, "flags": ["opened_doors"]},
+				"result": {"pt": "A loja nunca esteve tão cheia de gente. Ninguém compra nada, e é a melhor noite do ano.", "en": "The shop has never been so full of people. Nobody buys anything, and it is the best night of the year."},
+			},
+			{
+				"id": "b",
+				"label": {"pt": "Atender cada um pelo preço de sempre", "en": "Serve each one at the usual price"},
+				"hint": {"pt": "Vende até 4 unidades de {scarce}.", "en": "Sell up to 4 units of {scarce}."},
+				"fx": {"sell_scarce": 4, "flags": ["kept_prices"]},
+				"result": {"pt": "Você vende a todos, com educação. O balcão faz o que deve fazer.", "en": "You sell to everyone, politely. The counter does what a counter should."},
+			},
+			{
+				"id": "c",
+				"label": {"pt": "Fechar e esperar a manhã", "en": "Close up and wait for morning"},
+				"hint": {"pt": "Cada um por si.", "en": "Every man for himself."},
+				"fx": {"trust": -2, "flags": ["closed_up"]},
+				"result": {"pt": "Você apaga a lâmpada. Na parede, as vozes passam em fila e vão embora.", "en": "You put out the lamp. On the wall, the voices pass in a line and go away."},
+			},
+		],
+	},
+]
+
+const ENDINGS := {
+	"light": {
+		"title": {"pt": "A luz da vila", "en": "The village light"},
+		"text": {
+			"pt": "A temporada termina, e a loja continua com as luzes acesas. Não é a loja mais rica da costa, mas é a que a vila escolhe quando o mar fecha o céu.",
+			"en": "The season ends, and the shop keeps its lights on. It is not the richest shop on the coast, but it is the one the village chooses when the sea shuts the sky.",
+		},
+	},
+	"dim": {
+		"title": {"pt": "Luz fraca", "en": "A dim light"},
+		"text": {
+			"pt": "A loja resiste. A vila também. Ninguém está bem, ninguém está sozinho, e todos sabem quem abriu a porta e quem não abriu.",
+			"en": "The shop holds on. So does the village. Nobody is well, nobody is alone, and everyone knows who opened the door and who didn't.",
+		},
+	},
+	"alone": {
+		"title": {"pt": "Cada um por si", "en": "Every man for himself"},
+		"text": {
+			"pt": "As contas fecham, e a vila não. A loja ainda tem moedas, mas a janela ficou escura há muito tempo.",
+			"en": "The books balance, and the village doesn't. The shop still has coins, but the window went dark a long time ago.",
+		},
+	},
+}
+
+const PEERS := [
+	{"pt": "Loja da Beira", "en": "Shoreline Store"},
+	{"pt": "Armazém Norte", "en": "North Warehouse"},
+	{"pt": "Cais Velho", "en": "Old Quay"},
+]
+
+
+func good_name(good: String, qty: int = 1) -> String:
+	var forms: Array = GOOD[good][Loc.lang]
+	return forms[0] if qty == 1 else forms[1]
+
+
+func good_qty(good: String, qty: int) -> String:
+	return "%d %s" % [qty, good_name(good, qty)]
+
+
+func scarce_name(good: String) -> String:
+	return Loc.s(GOOD[good]["scarce"])

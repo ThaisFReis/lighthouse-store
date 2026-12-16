@@ -1,0 +1,17 @@
+# internal planning material stays out of the repository
+docs/
+
+# Godot
+game/.godot/
+game/*.import.bak
+
+# generated web export (rebuild with the command in README); the bridge files are tracked
+web/index.*
+
+# Rust
+contracts/world/target/
+
+# operator secrets and runtime state
+ops/.stellar/
+ops/season.json
+ops/node_modules/

@@ -1,0 +1,573 @@
+extends Node
+## Game rules and state. The UI reads `s` and calls the methods below; every change emits `changed`.
+
+signal changed
+
+const SAVE_PATH := "user://save.json"
+const SUPPLIER_STOCK := 6
+const SCARCE_SUPPLIER_STOCK := 2
+const CUSTOMERS_PER_DAY := 4
+const FRIEND_PRICE := 0.6
+
+var s: Dictionary = {}
+
+
+func _ready() -> void:
+	if not load_game():
+		reset()
+
+
+func reset() -> void:
+	var rel := {}
+	for v in Content.VILLAGERS:
+		rel[v] = 2
+	s = {
+		"phase": "title", "day": 1, "cash": Content.START_CASH, "trust": Content.START_TRUST,
+		"stock": Content.START_STOCK.duplicate(), "value": _start_value(), "display": ["bread", "candle"],
+		"rel": rel, "flags": {}, "flag_order": [],
+		"log": [], "cash_at_dawn": Content.START_CASH, "trust_at_dawn": Content.START_TRUST,
+		"bought": {}, "customers": [], "cust_idx": 0, "market": [],
+		"night_choice": "", "night_extra": [], "gift_trust_given": false,
+		"season_id": randi(), "done_days": 0,
+	}
+
+
+# ---------- persistence ----------
+
+func save_game() -> void:
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(s))
+
+
+func has_save() -> bool:
+	return FileAccess.file_exists(SAVE_PATH) and Chain.has_season()
+
+
+func load_game() -> bool:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return false
+	var data = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+	if typeof(data) != TYPE_DICTIONARY or not data.has("stock"):
+		return false
+	s = data
+	for k in ["day", "cash", "trust", "cust_idx", "season_id", "done_days", "cash_at_dawn", "trust_at_dawn"]:
+		s[k] = int(s.get(k, 0))
+	for k in s["stock"]:
+		s["stock"][k] = int(s["stock"][k])
+	if not s.has("value"):
+		s["value"] = {}
+		for k in s["stock"]:
+			s["value"][k] = float(s["stock"][k] * Content.BUY_PRICE[k])
+	for k in s["rel"]:
+		s["rel"][k] = int(s["rel"][k])
+	for k in s["bought"]:
+		s["bought"][k] = int(s["bought"][k])
+	for c in s["customers"]:
+		c["qty"] = int(c["qty"])
+		c["price"] = int(c["price"])
+	for o in s["market"]:
+		o["qty"] = int(o["qty"])
+		o["unit"] = int(o["unit"])
+	return true
+
+
+func _commit() -> void:
+	save_game()
+	changed.emit()
+
+
+# ---------- seasons and days ----------
+
+func start_season(day_len: int, rng_seed: int = 0) -> void:
+	Chain.new_local_season(day_len, rng_seed)
+	reset()
+	_begin_day(1)
+	s["phase"] = "morning"
+	_commit()
+
+
+func start_testnet_season() -> void:
+	reset()
+	_begin_day(1)
+	s["phase"] = "morning" if Chain.world_day() >= 1 else "waiting"
+	_commit()
+
+
+func _begin_day(d: int) -> void:
+	s["day"] = d
+	s["cash_at_dawn"] = s["cash"]
+	s["trust_at_dawn"] = s["trust"]
+	s["log"] = []
+	s["bought"] = {}
+	s["customers"] = []
+	s["cust_idx"] = 0
+	s["market"] = []
+	s["night_choice"] = ""
+	s["night_extra"] = []
+	s["gift_trust_given"] = false
+
+
+func go_title() -> void:
+	s["phase"] = "title"
+	_commit()
+
+
+func resume() -> void:
+	if s.get("phase", "title") == "title":
+		s["phase"] = "morning"
+	_commit()
+
+
+func scarce_good(day: int = -1) -> String:
+	if day < 0:
+		day = s["day"]
+	var o := Chain.omen(day)
+	return Content.GOODS[o] if o >= 0 else ""
+
+
+func add_log(pt: String, en: String) -> void:
+	s["log"].append({"pt": pt, "en": en})
+
+
+func _clamp_trust() -> void:
+	s["trust"] = clampi(s["trust"], 0, Content.MAX_TRUST)
+
+
+func _add_rel(v: String, delta: int) -> void:
+	s["rel"][v] = clampi(s["rel"].get(v, 2) + delta, 0, 5)
+
+
+func _both(good: String, qty: int) -> Dictionary:
+	var pt: Array = Content.GOOD[good]["pt"]
+	var en: Array = Content.GOOD[good]["en"]
+	return {
+		"pt": "%d %s" % [qty, pt[0] if qty == 1 else pt[1]],
+		"en": "%d %s" % [qty, en[0] if qty == 1 else en[1]],
+	}
+
+
+# ---------- morning: supplier and window display ----------
+
+func supplier_price(good: String) -> int:
+	var variation := int(hash([s["season_id"], s["day"], good]) % 2)
+	var p: int = Content.BUY_PRICE[good] + variation
+	return p * 2 if good == scarce_good() else p
+
+
+func supplier_left(good: String) -> int:
+	var cap := SCARCE_SUPPLIER_STOCK if good == scarce_good() else SUPPLIER_STOCK
+	return cap - int(s["bought"].get(good, 0))
+
+
+func _start_value() -> Dictionary:
+	var v := {}
+	for g in Content.START_STOCK:
+		v[g] = float(Content.START_STOCK[g] * Content.BUY_PRICE[g])
+	return v
+
+
+func _stock_in(good: String, qty: int, cost: float) -> void:
+	s["stock"][good] += qty
+	s["value"][good] = float(s["value"].get(good, 0.0)) + cost
+
+
+func _stock_out(good: String, qty: int) -> void:
+	var have: int = s["stock"][good]
+	var avg := avg_cost(good)
+	s["stock"][good] = have - qty
+	s["value"][good] = maxf(0.0, float(s["value"].get(good, 0.0)) - avg * minf(qty, have))
+	if s["stock"][good] <= 0:
+		s["value"][good] = 0.0
+
+
+## Average price paid per unit of what is in stock (free items count as 0).
+func avg_cost(good: String) -> float:
+	var n: int = s["stock"][good]
+	if n <= 0:
+		return 0.0
+	return float(s["value"].get(good, 0.0)) / n
+
+
+## "bad" below cost, "ok" up to 40% over cost, "good" beyond. Empty stock: judged by the supplier price.
+func price_verdict(good: String, unit_price: float) -> String:
+	var base := avg_cost(good) if s["stock"][good] > 0 else float(Content.BUY_PRICE[good])
+	if unit_price < base - 0.001:
+		return "bad"
+	if unit_price < base * 1.4:
+		return "ok"
+	return "good"
+
+
+func buy(good: String, qty: int) -> bool:
+	var cost := supplier_price(good) * qty
+	if qty <= 0 or qty > supplier_left(good) or cost > s["cash"]:
+		return false
+	s["cash"] -= cost
+	_stock_in(good, qty, cost)
+	s["bought"][good] = int(s["bought"].get(good, 0)) + qty
+	var q := _both(good, qty)
+	add_log("Comprou %s por %d moedas." % [q["pt"], cost], "Bought %s for %d coins." % [q["en"], cost])
+	_commit()
+	return true
+
+
+func set_display(goods: Array) -> void:
+	s["display"] = goods.duplicate()
+	_commit()
+
+
+func open_shop() -> void:
+	s["phase"] = "afternoon"
+	s["customers"] = _make_customers()
+	s["cust_idx"] = 0
+	s["market"] = _make_market()
+	_commit()
+
+
+# ---------- afternoon: customers and the market ----------
+
+func _make_customers() -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([s["season_id"], s["day"], "customers"])
+	var ids: Array = Content.VILLAGERS.keys()
+	var weights := PackedFloat32Array()
+	for v in ids:
+		var w := 1.0
+		for g in Content.VILLAGERS[v]["wants"]:
+			if g in s["display"]:
+				w += 1.5
+		weights.append(w)
+	var out: Array = []
+	for i in CUSTOMERS_PER_DAY:
+		var idx := rng.rand_weighted(weights)
+		weights[idx] = 0.0
+		var vid: String = ids[idx]
+		var wants: Array = Content.VILLAGERS[vid]["wants"]
+		var preferred: Array = wants.filter(func(g): return g in s["display"])
+		var pool: Array = preferred if preferred.size() > 0 else wants
+		var good: String = pool[rng.randi() % pool.size()]
+		var qty := 1 + rng.randi() % 2
+		var full: int = Content.SELL_PRICE[good] * qty
+		var price := int(round(full * (0.6 if Content.VILLAGERS[vid]["needy"] else 1.0)))
+		out.append({"v": vid, "good": good, "qty": qty, "price": price, "done": false, "outcome": ""})
+	return out
+
+
+func current_customer() -> Dictionary:
+	var i: int = s["cust_idx"]
+	return s["customers"][i] if i < s["customers"].size() else {}
+
+
+func customer_line(c: Dictionary) -> String:
+	var v: Dictionary = Content.VILLAGERS[c["v"]]
+	var rel: int = s["rel"][c["v"]]
+	var idx := 2 if rel >= 4 else (0 if rel <= 1 else 1)
+	return Loc.s(v["lines"][idx], {"item": Content.good_qty(c["good"], c["qty"])})
+
+
+func can_serve(c: Dictionary) -> bool:
+	return s["stock"][c["good"]] >= c["qty"]
+
+
+## action: "sell" (fair price), "friend" (a friend's price), "decline".
+func serve(action: String) -> void:
+	var c: Dictionary = current_customer()
+	if c.is_empty():
+		return
+	var vid: String = c["v"]
+	var name_d: Dictionary = Content.VILLAGERS[vid]["short"]
+	var q := _both(c["good"], c["qty"])
+	match action:
+		"sell", "friend":
+			if not can_serve(c):
+				return
+			var price: int = c["price"] if action == "sell" else int(round(c["price"] * FRIEND_PRICE))
+			s["cash"] += price
+			_stock_out(c["good"], c["qty"])
+			if action == "friend":
+				_add_rel(vid, 1)
+				if Content.VILLAGERS[vid]["needy"] and not s["gift_trust_given"]:
+					s["gift_trust_given"] = true
+					s["trust"] += 1
+					_clamp_trust()
+			c["outcome"] = action
+			add_log("%s levou %s por %d moedas%s." % [name_d["pt"], q["pt"], price, " (preço de amigo)" if action == "friend" else ""],
+				"%s took %s for %d coins%s." % [name_d["en"], q["en"], price, " (friend's price)" if action == "friend" else ""])
+		"decline":
+			_add_rel(vid, -1)
+			if Content.VILLAGERS[vid]["needy"] and can_serve(c):
+				s["trust"] -= 1
+				_clamp_trust()
+			c["outcome"] = "decline"
+			add_log("Você recusou %s." % name_d["pt"], "You turned %s away." % name_d["en"])
+	c["done"] = true
+	s["cust_idx"] += 1
+	_commit()
+
+
+func customers_left() -> bool:
+	return s["cust_idx"] < s["customers"].size()
+
+
+func _make_market() -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([s["season_id"], s["day"], "market"])
+	var sc := scarce_good()
+	var others: Array = Content.GOODS.filter(func(g): return g != sc)
+	var cheap: String = others[rng.randi() % others.size()]
+	var plain: String = others[rng.randi() % others.size()]
+	var scarce_good_id: String = sc if sc != "" else others[0]
+	return [
+		{"peer": 0, "kind": "sell", "good": cheap, "qty": 2 + rng.randi() % 2,
+			"unit": Content.BUY_PRICE[cheap], "done": false},
+		{"peer": 1, "kind": "buy", "good": scarce_good_id, "qty": 1 + rng.randi() % 3,
+			"unit": int(round(Content.SELL_PRICE[scarce_good_id] * 1.6)), "done": false},
+		{"peer": 2, "kind": "buy", "good": plain, "qty": 1 + rng.randi() % 2,
+			"unit": int(round(Content.SELL_PRICE[plain] * 0.9)), "done": false},
+	]
+
+
+func can_take_offer(o: Dictionary) -> bool:
+	if o["done"]:
+		return false
+	if o["kind"] == "sell":
+		return s["cash"] >= o["unit"] * o["qty"]
+	return s["stock"][o["good"]] >= o["qty"]
+
+
+func take_offer(i: int) -> void:
+	var o: Dictionary = s["market"][i]
+	if not can_take_offer(o):
+		return
+	var total: int = o["unit"] * o["qty"]
+	var q := _both(o["good"], o["qty"])
+	var peer: Dictionary = Content.PEERS[o["peer"]]
+	if o["kind"] == "sell":
+		s["cash"] -= total
+		_stock_in(o["good"], o["qty"], total)
+		add_log("Comprou %s de %s por %d moedas." % [q["pt"], peer["pt"], total], "Bought %s from %s for %d coins." % [q["en"], peer["en"], total])
+	else:
+		s["cash"] += total
+		_stock_out(o["good"], o["qty"])
+		add_log("Vendeu %s a %s por %d moedas." % [q["pt"], peer["pt"], total], "Sold %s to %s for %d coins." % [q["en"], peer["en"], total])
+	o["done"] = true
+	_commit()
+
+
+func end_afternoon() -> void:
+	s["phase"] = "night"
+	_commit()
+
+
+# ---------- night ----------
+
+func night_def() -> Dictionary:
+	return Content.NIGHTS[s["day"] - 1]
+
+
+func night_text() -> String:
+	var n: Dictionary = night_def()
+	var args := {"scarce": Content.scarce_name(scarce_good())}
+	var parts: Array = [Loc.s(n["text"], args)]
+	for v in n["variants"]:
+		if s["flags"].has(v["flag"]):
+			parts.append(Loc.s(v["text"], args))
+	return "\n\n".join(parts)
+
+
+## Each choice with `enabled` and the text to show.
+func night_choices() -> Array:
+	var out: Array = []
+	var args := {"scarce": Content.scarce_name(scarce_good())}
+	for c in night_def()["choices"]:
+		var enabled := true
+		if c.has("need"):
+			for g in c["need"]:
+				if s["stock"][g] < c["need"][g]:
+					enabled = false
+		if c.has("need_any"):
+			enabled = false
+			for g in c["need_any"]:
+				if s["stock"][g] >= c["need_any"][g]:
+					enabled = true
+		var hint := Loc.s(c["hint"], args)
+		var fx: Dictionary = c["fx"]
+		if fx.has("give_scarce") or fx.has("sell_scarce") or fx.has("sell_scarce_double"):
+			hint += " " + Loc.p("Você tem %d.", "You have %d.") % s["stock"][scarce_good()]
+		out.append({"id": c["id"], "label": Loc.s(c["label"], args), "hint": hint, "enabled": enabled})
+	return out
+
+
+func _condition_holds(cond: Dictionary) -> bool:
+	if cond.has("trust_ge") and s["trust"] < cond["trust_ge"]:
+		return false
+	return true
+
+
+func choose(choice_id: String) -> void:
+	var def: Dictionary = {}
+	var idx := 0
+	for i in night_def()["choices"].size():
+		if night_def()["choices"][i]["id"] == choice_id:
+			def = night_def()["choices"][i]
+			idx = i
+	if def.is_empty():
+		return
+	var fx: Dictionary = def["fx"]
+	if def.has("alt") and _condition_holds(def["alt"]["if"]):
+		fx = def["alt"]["fx"]
+	var extra: Array = _apply_fx(fx)
+	s["night_choice"] = choice_id
+	s["night_extra"] = extra
+	s["done_days"] = maxi(s["done_days"], s["day"])
+	Chain.record_night(s["day"], idx)
+	_commit()
+
+
+func night_result() -> String:
+	if s["night_choice"] == "":
+		return ""
+	var def: Dictionary = {}
+	for c in night_def()["choices"]:
+		if c["id"] == s["night_choice"]:
+			def = c
+	var res: Dictionary = def["result"]
+	if def.has("alt") and s["flags"].has(def["alt"]["fx"].get("flags", [""])[0]):
+		res = def["alt"]["result"]
+	var parts: Array = [Loc.s(res)]
+	for e in s["night_extra"]:
+		parts.append(Loc.s(e))
+	return "\n\n".join(parts)
+
+
+func _apply_fx(fx: Dictionary) -> Array:
+	var extra: Array = []
+	var sc := scarce_good()
+	if fx.has("take"):
+		for g in fx["take"]:
+			_stock_out(g, fx["take"][g])
+	if fx.has("take_any"):
+		for g in fx["take_any"]:
+			if s["stock"][g] >= fx["take_any"][g]:
+				_stock_out(g, fx["take_any"][g])
+				var q := _both(g, fx["take_any"][g])
+				extra.append({"pt": "Você usou %s." % q["pt"], "en": "You used %s." % q["en"]})
+				break
+	if fx.has("give_scarce"):
+		var n := mini(fx["give_scarce"], s["stock"][sc])
+		_stock_out(sc, n)
+		if n > 0:
+			var q := _both(sc, n)
+			extra.append({"pt": "Você deu %s." % q["pt"], "en": "You gave away %s." % q["en"]})
+		else:
+			extra.append({"pt": "Você não tinha nada para dar.", "en": "You had nothing to give."})
+	for key in ["sell_scarce", "sell_scarce_double"]:
+		if fx.has(key):
+			var n := mini(fx[key], s["stock"][sc])
+			var mult := 2 if key == "sell_scarce_double" else 1
+			var earned: int = n * Content.SELL_PRICE[sc] * mult
+			_stock_out(sc, n)
+			s["cash"] += earned
+			if n > 0:
+				var q := _both(sc, n)
+				extra.append({"pt": "Você vendeu %s por %d moedas." % [q["pt"], earned], "en": "You sold %s for %d coins." % [q["en"], earned]})
+			else:
+				extra.append({"pt": "Você não tinha nada para vender.", "en": "You had nothing to sell."})
+	if fx.has("gain_scarce"):
+		_stock_in(sc, fx["gain_scarce"], 0)
+	if fx.has("gain_all"):
+		for g in Content.GOODS:
+			_stock_in(g, fx["gain_all"], 0)
+		extra.append({"pt": "A loja ganhou %d de cada item." % fx["gain_all"], "en": "The shop gained %d of each item." % fx["gain_all"]})
+	if fx.has("cash"):
+		s["cash"] += fx["cash"]
+	if fx.has("trust"):
+		s["trust"] += fx["trust"]
+		_clamp_trust()
+	if fx.has("rel"):
+		for v in fx["rel"]:
+			_add_rel(v, fx["rel"][v])
+	if fx.has("flags"):
+		for f in fx["flags"]:
+			if not s["flags"].has(f):
+				s["flag_order"].append(f)
+			s["flags"][f] = true
+	return extra
+
+
+func memory_of_tonight() -> Dictionary:
+	if s["night_choice"] == "":
+		return {}
+	for c in night_def()["choices"]:
+		if c["id"] == s["night_choice"]:
+			var flags: Array = c["fx"].get("flags", [])
+			if c.has("alt") and _condition_holds_for_record(c):
+				flags = c["alt"]["fx"].get("flags", [])
+			for f in flags:
+				if s["flags"].has(f) and Content.MEMORY.has(f):
+					return Content.MEMORY[f]
+	return {}
+
+
+func _condition_holds_for_record(c: Dictionary) -> bool:
+	# After the fact: the alt branch ran if its flag is set.
+	for f in c["alt"]["fx"].get("flags", []):
+		if s["flags"].has(f):
+			return true
+	return false
+
+
+func to_summary() -> void:
+	s["phase"] = "summary"
+	_commit()
+
+
+# ---------- after the night ----------
+
+func is_last_day() -> bool:
+	return s["day"] >= Content.DAYS
+
+
+func can_start_next_day() -> bool:
+	return Chain.world_day() >= s["day"] + 1
+
+
+func next_day() -> void:
+	if is_last_day():
+		s["phase"] = "epilogue"
+		_commit()
+		return
+	_begin_day(s["day"] + 1)
+	s["phase"] = "morning" if Chain.world_day() >= s["day"] else "waiting"
+	_commit()
+
+
+func check_waiting() -> void:
+	if s["phase"] == "waiting" and Chain.world_day() >= s["day"]:
+		s["phase"] = "morning"
+		_commit()
+
+
+# ---------- ending ----------
+
+func ending_key() -> String:
+	if s["trust"] >= 8:
+		return "light"
+	if s["trust"] <= 3:
+		return "alone"
+	return "dim"
+
+
+func villager_fate(vid: String) -> String:
+	var rel: int = s["rel"][vid]
+	var idx := 2 if rel >= 4 else (0 if rel <= 1 else 1)
+	return Loc.s(Content.VILLAGERS[vid]["fate"][idx])
+
+
+func memories() -> Array:
+	var out: Array = []
+	for f in s["flag_order"]:
+		if Content.MEMORY.has(f):
+			out.append(Loc.s(Content.MEMORY[f]))
+	return out

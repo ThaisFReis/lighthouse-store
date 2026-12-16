@@ -1,0 +1,7 @@
+{
+  "network": "testnet",
+  "rpc": "https://soroban-testnet.stellar.org",
+  "passphrase": "Test SDF Network ; September 2015",
+  "contract": "CCGLHZ5KL5VS6W346525LYSBIQOAZNYS7WRCSVX2JDONSYFCOMSODC4V",
+  "explorer": "https://lab.stellar.org/r/testnet/contract/CCGLHZ5KL5VS6W346525LYSBIQOAZNYS7WRCSVX2JDONSYFCOMSODC4V"
+}
