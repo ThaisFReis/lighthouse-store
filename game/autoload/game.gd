@@ -1081,8 +1081,23 @@ func pot_total() -> int:
 
 
 ## Locks coins in a work. They count as progress; they come back on the last day (plus a dividend if the work got built).
+func pot_in(id: String) -> int:
+	var n := 0
+	for po in s["pots"]:
+		if po["work"] == id:
+			n += int(po["amount"])
+	return n
+
+
+## How many more coins this player may lock in a work (half of its cost in total).
+func pot_room(id: String) -> int:
+	if not Content.WORKS.has(id) or work_built(id):
+		return 0
+	return maxi(0, int(floor(Content.WORKS[id]["cost"] * Content.POT_MAX_SHARE)) - pot_in(id))
+
+
 func pot_contribute(id: String, amount: int) -> bool:
-	if not Content.WORKS.has(id) or work_built(id) or amount <= 0 or amount > s["cash"]:
+	if not Content.WORKS.has(id) or work_built(id) or amount <= 0 or amount > s["cash"] or amount > pot_room(id):
 		return false
 	var put := _add_to_work(id, amount)
 	if put <= 0:
@@ -1112,14 +1127,14 @@ func pot_exit(i: int) -> bool:
 	return true
 
 
-## Last day: principal back; with the dividend (5% per day it stayed locked) when the work was built.
+## Last day: principal back; with the dividend (2% per day it stayed locked) when the work was built.
 func _pots_payout() -> void:
 	var met := false
 	var missed := false
 	for po in s["pots"]:
 		var out: int = po["amount"]
 		if work_built(po["work"]):
-			out += int(floor(po["amount"] * Content.POT_DIVIDEND * (Content.DAYS - po["day"]) + 0.000001))
+			out += int(round(po["amount"] * Content.POT_DIVIDEND * (Content.DAYS - po["day"])))
 			met = true
 		else:
 			missed = true

@@ -596,8 +596,10 @@ const NOTEBOOK_TERM := {
 }
 
 ## Group pot "Vaquinha do farol" (T-013): coins locked in a work until the last day.
-const POT_DIVIDEND := 0.05
+const POT_DIVIDEND := 0.02
 const POT_EXIT_FEE := 0.2
+## One player may lock at most this share of a work's cost, so the goal also depends on the villagers.
+const POT_MAX_SHARE := 0.5
 
 const NOTEBOOK_POT := {
 	"coop_first": {

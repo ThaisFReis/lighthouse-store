@@ -899,12 +899,13 @@ func _works_panel() -> Control:
 				var b := _button(Loc.p("Doar %d", "Give %d") % a, _donate.bind(id, a), false, 0)
 				b.disabled = Game.s["cash"] < a
 				row.add_child(b)
-			var pb := _button(Loc.p("Vaquinha 20", "Pot 20"), _pot_put.bind(id, 20), false, 0)
-			pb.disabled = Game.s["cash"] < 20
+			var amt := mini(10, Game.pot_room(id))
+			var pb := _button(Loc.p("Vaquinha %d", "Pot %d") % amt, _pot_put.bind(id, amt), false, 0)
+			pb.disabled = amt <= 0 or Game.s["cash"] < amt
 			row.add_child(pb)
 		v.add_child(row)
-	v.add_child(_label(Loc.p("Vaquinha do farol: as moedas ficam trancadas até o dia %d e contam para a obra. Meta batida: você recebe de volta mais 5%% por dia trancado. Meta perdida: só o seu dinheiro. Sair antes custa 20%%.",
-		"Lighthouse pot: coins stay locked until day %d and count toward the work. Goal met: you get them back plus 5%% per locked day. Goal missed: only your money. Leaving early costs 20%%.") % Content.DAYS, 13, MUTED))
+	v.add_child(_label(Loc.p("Vaquinha do farol: as moedas ficam trancadas até o dia %d e contam para a obra. Cada pessoa pode trancar até metade do custo da obra; o resto depende dos moradores. Meta batida: você recebe de volta mais 2%% por dia trancado (um bônus do jogo, não um investimento real). Meta perdida: só o seu dinheiro. Sair antes custa 20%%.",
+		"Lighthouse pot: coins stay locked until day %d and count toward the work. Each person may lock up to half of a work's cost; the rest depends on the villagers. Goal met: you get them back plus 2%% per locked day (a game bonus, not a real investment). Goal missed: only your money. Leaving early costs 20%%.") % Content.DAYS, 13, MUTED))
 	for i in Game.s["pots"].size():
 		var po: Dictionary = Game.s["pots"][i]
 		var r := _flow(8)
@@ -915,7 +916,7 @@ func _works_panel() -> Control:
 
 
 func _pot_put(id: String, a: int) -> void:
-	Game.pot_contribute(id, mini(a, Content.WORKS[id]["cost"] - Game.work_progress(id)))
+	Game.pot_contribute(id, mini(a, Game.pot_room(id)))
 
 
 func _pot_out(i: int) -> void:
