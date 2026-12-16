@@ -4,7 +4,7 @@ extends Node
 signal changed
 
 const SAVE_PATH := "user://save.json"
-const SAVE_VERSION := 6
+const SAVE_VERSION := 7
 const SUPPLIER_STOCK := 6
 const SCARCE_SUPPLIER_STOCK := 2
 const CUSTOMERS_PER_DAY := 4
@@ -28,7 +28,7 @@ func reset(season_seed: int = 0) -> void:
 		"log": [], "cash_at_dawn": Content.START_CASH, "trust_at_dawn": Content.START_TRUST,
 		"bought": {}, "customers": [], "cust_idx": 0, "market": [],
 		"night_choice": "", "night_extra": [], "gift_trust_given": false,
-		"save_version": SAVE_VERSION, "marks": {}, "concepts": {}, "notebook": [], "liquidated_loss": 0, "vault": 0.0, "vault_in": 0.0, "vault_hist": [], "broker_stake": 0, "ask": {}, "fund": {}, "built": {},
+		"save_version": SAVE_VERSION, "marks": {}, "concepts": {}, "notebook": [], "liquidated_loss": 0, "vault": 0.0, "vault_in": 0.0, "vault_hist": [], "broker_stake": 0, "ask": {}, "fund": {}, "built": {}, "terms": [],
 		"season_id": randi() if season_seed == 0 else hash(["season", season_seed]), "done_days": 0,
 	}
 
@@ -73,6 +73,12 @@ func load_game() -> bool:
 		s["ask"] = {}
 	for k in s["ask"]:
 		s["ask"][k] = int(s["ask"][k])
+	if typeof(s.get("terms")) != TYPE_ARRAY:
+		s["terms"] = []
+	for tm in s["terms"]:
+		tm["principal"] = int(tm["principal"])
+		tm["age"] = int(tm.get("age", 0))
+		tm["value"] = float(tm["value"])
 	if typeof(s.get("fund")) != TYPE_DICTIONARY:
 		s["fund"] = {}
 	if typeof(s.get("built")) != TYPE_DICTIONARY:
@@ -731,7 +737,7 @@ func _see_concept(id: String, level: String) -> void:
 
 
 func _notebook_def(id: String) -> Dictionary:
-	for table in [Content.NOTEBOOK, Content.NOTEBOOK_VAULT, Content.NOTEBOOK_INFLATION, Content.NOTEBOOK_SCAM, Content.NOTEBOOK_MARGIN]:
+	for table in [Content.NOTEBOOK, Content.NOTEBOOK_VAULT, Content.NOTEBOOK_TERM, Content.NOTEBOOK_INFLATION, Content.NOTEBOOK_SCAM, Content.NOTEBOOK_MARGIN]:
 		if table.has(id):
 			return table[id]
 	return {}
@@ -909,6 +915,7 @@ func can_start_next_day() -> bool:
 
 func next_day() -> void:
 	vault_accrue()
+	_terms_accrue(is_last_day())
 	if not is_last_day():
 		_villagers_work()
 	if is_last_day():
@@ -992,6 +999,69 @@ func donate(id: String, amount: int) -> bool:
 func dev_donate(id: String, amount: int) -> void:
 	_add_to_work(id, amount)
 	_commit()
+
+
+# ---------- term vault (T-012) ----------
+
+func term_total() -> int:
+	var n := 0
+	for tm in s["terms"]:
+		n += int(tm["principal"])
+	return n
+
+
+func term_deposit(amount: int) -> bool:
+	if amount <= 0 or amount > s["cash"]:
+		return false
+	s["cash"] -= amount
+	s["terms"].append({"principal": amount, "value": float(amount), "age": 0})
+	_see_concept("liquidity", "seen")
+	_notebook_add("liquidity_first")
+	_commit()
+	return true
+
+
+## Early exit: the principal comes back whole (INV-05), the yield so far goes to the village works.
+func term_withdraw(i: int) -> bool:
+	if i < 0 or i >= s["terms"].size():
+		return false
+	var tm: Dictionary = s["terms"][i]
+	s["terms"].remove_at(i)
+	s["cash"] += tm["principal"]
+	var forfeited := int(floor(tm["value"] - tm["principal"] + 0.000001))
+	if forfeited > 0:
+		_villagers_give(forfeited)
+	_see_concept("liquidity", "lived")
+	_notebook_add("liquidity_early")
+	add_log("Saque antecipado: o rendimento (%d) foi para as obras da vila." % forfeited, "Early withdrawal: the yield (%d) went to the village works." % forfeited)
+	_commit()
+	return true
+
+
+func _villagers_give(amount: int) -> void:
+	for id in Content.WORK_ORDER:
+		if not work_built(id):
+			amount -= _add_to_work(id, amount)
+			if amount <= 0:
+				return
+
+
+## One world day of interest; terms that reach their length (or the end of the season) are paid out whole.
+func _terms_accrue(season_end: bool) -> void:
+	var keep: Array = []
+	for tm in s["terms"]:
+		tm["value"] *= 1.0 + Content.TERM_RATE
+		tm["age"] += 1
+		if tm["age"] >= Content.TERM_DAYS or season_end:
+			var out := int(floor(tm["value"] + 0.000001))
+			s["cash"] += out
+			add_log("O cofre a prazo foi pago: +%d moedas." % out, "The term vault was paid out: +%d coins." % out)
+			if tm["age"] >= Content.TERM_DAYS:
+				_see_concept("liquidity", "lived")
+				_notebook_add("liquidity_matured")
+		else:
+			keep.append(tm)
+	s["terms"] = keep
 
 
 # ---------- ending ----------
