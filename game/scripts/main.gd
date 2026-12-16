@@ -22,6 +22,8 @@ var wait_label: Label
 var day_len_choice := 120
 var use_testnet_choice := false
 var show_details := false
+var compact := false
+var vw := 1280.0
 var offer_unit := 0
 var offer_key := ""
 var _tick := 0.0
@@ -47,6 +49,8 @@ func _ready() -> void:
 	add_child(content)
 	if OS.is_debug_build() and not OS.has_feature("web"):
 		add_child(load("res://scripts/dev_panel.gd").new())
+	get_window().size_changed.connect(_on_resize)
+	_apply_scale()
 	Game.changed.connect(_render)
 	Loc.language_changed.connect(_render)
 	Chain.updated.connect(_on_chain_updated)
@@ -54,6 +58,44 @@ func _ready() -> void:
 		use_testnet_choice = false
 	_render()
 	scene_view.snap()
+
+
+## Keeps one virtual pixel close to one CSS pixel and switches to a stacked layout on narrow windows.
+func _apply_scale() -> bool:
+	var win := get_window()
+	var dpr := 1.0
+	if OS.has_feature("web"):
+		var v = JavaScriptBridge.eval("window.devicePixelRatio || 1", true)
+		dpr = maxf(1.0, float(v))
+	var css_w := float(win.size.x) / dpr
+	vw = clampf(css_w, 420.0, 1600.0)
+	var vh := float(win.size.y) / maxf(0.1, float(win.size.x) / vw)
+	win.content_scale_size = Vector2i(int(vw), 400)
+	var was := compact
+	compact = vw < 1150.0 or vh < 860.0
+	_layout_chrome()
+	return was != compact
+
+
+func _on_resize() -> void:
+	if _apply_scale():
+		_render()
+
+
+func _layout_chrome() -> void:
+	scene_view.offset_bottom = 110 if compact else 230
+	content.offset_top = 170 if compact else 286
+	content.offset_left = 12 if compact else 36
+	content.offset_right = -12 if compact else -36
+	stock_strip.offset_top = 116 if compact else 238
+	stock_strip.offset_bottom = 156 if compact else 278
+	stock_strip.offset_left = 12 if compact else 36
+	stock_strip.offset_right = -12 if compact else -36
+	var bar: Control = top_left.get_parent()
+	bar.offset_left = 10 if compact else 24
+	bar.offset_right = -10 if compact else -24
+	bar.offset_top = 6 if compact else 10
+	top_left.visible = not compact
 
 
 func _process(delta: float) -> void:
@@ -178,6 +220,34 @@ func _hbox(sep: int = 10) -> HBoxContainer:
 	return h
 
 
+## Two columns on wide windows, stacked on narrow ones.
+func _cols(sep: int = 12) -> BoxContainer:
+	var b: BoxContainer = VBoxContainer.new() if compact else HBoxContainer.new()
+	b.add_theme_constant_override("separation", sep)
+	return b
+
+
+func _flow(sep: int = 8) -> HFlowContainer:
+	var f := HFlowContainer.new()
+	f.add_theme_constant_override("h_separation", sep)
+	f.add_theme_constant_override("v_separation", 4)
+	return f
+
+
+## Puts a screen into the content area: scrollable on narrow windows, full rect otherwise.
+func _mount(node: Control) -> void:
+	if compact:
+		var sc := ScrollContainer.new()
+		sc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		node.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sc.add_child(node)
+		content.add_child(sc)
+	else:
+		node.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		content.add_child(node)
+
+
 func _spacer() -> Control:
 	var c := Control.new()
 	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -254,8 +324,10 @@ func _refresh_chrome() -> void:
 	if ph in ["title", "epilogue"]:
 		top_mid.text = ""
 	else:
-		top_mid.text = Loc.p("Dia %d de %d", "Day %d of %d") % [Game.s["day"], Content.DAYS] + "  ·  " + phase_names[ph]
-	top_right.text = "" if ph == "title" else Loc.p("Moedas %d   Confiança %d/10", "Coins %d   Trust %d/10") % [Game.s["cash"], Game.s["trust"]]
+		top_mid.text = (Loc.p("Dia %d/%d", "Day %d/%d") % [Game.s["day"], Content.DAYS] if compact else Loc.p("Dia %d de %d", "Day %d of %d") % [Game.s["day"], Content.DAYS]) + "  ·  " + phase_names[ph]
+	top_right.text = "" if ph == "title" else (Loc.p("%d moedas · conf. %d/10", "%d coins · trust %d/10") if compact else Loc.p("Moedas %d   Confiança %d/10", "Coins %d   Trust %d/10")) % [Game.s["cash"], Game.s["trust"]]
+	top_mid.add_theme_font_size_override("font_size", 15 if compact else 20)
+	top_right.add_theme_font_size_override("font_size", 15 if compact else 20)
 	var lang: Button = find_child("LangButton", true, false)
 	if lang:
 		lang.text = "EN" if Loc.lang == "pt" else "PT"
@@ -265,12 +337,13 @@ func _refresh_chrome() -> void:
 		home.visible = ph != "title"
 	stock_strip.visible = ph in ["morning", "afternoon", "broker", "night", "summary"]
 	_clear(stock_row)
-	stock_row.add_child(_label(Loc.p("Estoque:", "Stock:"), 16, MUTED, false))
+	if not compact:
+		stock_row.add_child(_label(Loc.p("Estoque:", "Stock:"), 16, MUTED, false))
 	for g in Content.GOODS:
 		var item := _hbox(4)
-		item.add_child(GoodIcon.new(g, 26))
-		item.add_child(_label("%s ×%d" % [_cap(Content.good_name(g, 2)), Game.s["stock"][g]], 16, INK, false))
-		if Game.s["stock"][g] > 0:
+		item.add_child(GoodIcon.new(g, 22 if compact else 26))
+		item.add_child(_label("%s ×%d" % [_cap(Content.good_name(g, 2)).substr(0, 4) if compact else _cap(Content.good_name(g, 2)), Game.s["stock"][g]], 14 if compact else 16, INK, false))
+		if Game.s["stock"][g] > 0 and not compact:
 			item.add_child(_label(Loc.p("(custo médio %s)", "(avg cost %s)") % _fmt(Game.avg_cost(g)), 13, MUTED, false))
 		stock_row.add_child(item)
 
@@ -296,7 +369,7 @@ func _render() -> void:
 func _center(panel: Control, width: int) -> void:
 	var box := CenterContainer.new()
 	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	panel.custom_minimum_size.x = width
+	panel.custom_minimum_size.x = minf(float(width), vw - 24.0)
 	box.add_child(panel)
 	content.add_child(box)
 
@@ -392,11 +465,10 @@ func _omen_line() -> String:
 
 func _screen_morning() -> void:
 	var v := _vbox(8)
-	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	content.add_child(v)
+	_mount(v)
 	var banner := _panel()
 	banner.add_theme_stylebox_override("panel", _box(Color("fbe9c6"), ACCENT, 12, 2, 10))
-	var brow := _hbox(16)
+	var brow := _cols(16)
 	brow.add_child(_label(_omen_line(), 16, INK))
 	brow.add_child(_vault_panel(false))
 	banner.add_child(brow)
@@ -404,8 +476,8 @@ func _screen_morning() -> void:
 	if Game.s["day"] == 1:
 		v.add_child(_label(Loc.p("Como jogar: de manhã compre no fornecedor e escolha a vitrine; à tarde atenda os clientes; à noite decida. Cada escolha custa algo.",
 			"How to play: in the morning buy from the supplier and pick the display; in the afternoon serve customers; at night decide. Every choice costs something."), 15, PAPER))
-	var cols := _hbox(12)
-	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var cols := _cols(12)
+	cols.size_flags_vertical = Control.SIZE_FILL if compact else Control.SIZE_EXPAND_FILL
 	v.add_child(cols)
 	# supplier
 	var sup := _panel()
@@ -417,7 +489,7 @@ func _screen_morning() -> void:
 		var row := _hbox(8)
 		row.add_child(GoodIcon.new(g, 34))
 		var nm := _label(_cap(Content.good_name(g, 2)), 17, INK, false)
-		nm.custom_minimum_size.x = 150
+		nm.custom_minimum_size.x = 96 if compact else 150
 		row.add_child(nm)
 		var scarce: bool = g == Game.scarce_good()
 		row.add_child(_label(Loc.p("%s moedas · restam %d", "%s coins · %d left") % [_fmt(Game.supplier_price(g)), Game.supplier_left(g)], 15, WARN_RED if scarce else MUTED, false))
@@ -431,12 +503,11 @@ func _screen_morning() -> void:
 	cols.add_child(sup)
 	# window display
 	var win := _panel()
-	win.custom_minimum_size.x = 440
+	win.custom_minimum_size.x = 0 if compact else 440
 	var wv := _vbox(6)
 	win.add_child(wv)
 	wv.add_child(_label(Loc.p("Vitrine (escolha 2)", "Window display (pick 2)"), 20))
-	var grid := HBoxContainer.new()
-	grid.add_theme_constant_override("separation", 6)
+	var grid := _flow(6)
 	for g in Content.GOODS:
 		var on: bool = g in Game.s["display"]
 		var b := _button(_cap(Content.good_name(g, 2)), _toggle_display.bind(g), on, 0)
@@ -445,7 +516,7 @@ func _screen_morning() -> void:
 	wv.add_child(grid)
 	wv.add_child(_label(Loc.p("Seus preços de venda", "Your selling prices"), 20))
 	for g in Content.GOODS:
-		var pr := _hbox(6)
+		var pr := _flow(6)
 		var pn := _label(_cap(Content.good_name(g, 2)), 15, INK, false)
 		pn.custom_minimum_size.x = 92
 		pr.add_child(pn)
@@ -493,8 +564,7 @@ func _toggle_display(g: String) -> void:
 
 func _screen_afternoon() -> void:
 	var v := _vbox(8)
-	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	content.add_child(v)
+	_mount(v)
 	if Game.customers_left():
 		_customer_card(v)
 	else:
@@ -506,16 +576,16 @@ func _customer_card(v: VBoxContainer) -> void:
 	var vil: Dictionary = Content.VILLAGERS[c["v"]]
 	var rel: int = Game.s["rel"][c["v"]]
 	var p := _panel()
-	var h := _hbox(18)
+	var h := _cols(18)
 	p.add_child(h)
-	h.add_child(Portrait.new(vil["color"], 2 if rel >= 4 else (0 if rel <= 1 else 1), 150))
+	h.add_child(Portrait.new(vil["color"], 2 if rel >= 4 else (0 if rel <= 1 else 1), 90 if compact else 150))
 	var col := _vbox(8)
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(col)
 	col.add_child(_label(Loc.p("Cliente %d de %d", "Customer %d of %d") % [Game.s["cust_idx"] + 1, Game.s["customers"].size()], 14, MUTED))
 	col.add_child(_label(Loc.s(vil["name"]) + "   " + Loc.p("Amizade %d/5", "Friendship %d/5") % rel, 22))
 	col.add_child(_label("\"" + Game.customer_line(c) + "\"", 19))
-	var req := _hbox(8)
+	var req := _flow(8)
 	req.add_child(GoodIcon.new(c["good"], 34))
 	var ask: int = Game.get_ask(c["good"])
 	req.add_child(_label(Loc.p("Pede %s. Seu preço: %d por unidade (%d no total).", "Asks for %s. Your price: %d each (%d in total).") % [Content.good_qty(c["good"], c["qty"]), ask, ask * c["qty"]], 17, INK, false))
@@ -535,8 +605,7 @@ func _customer_card(v: VBoxContainer) -> void:
 		offer_key = str(Game.s["day"]) + ":" + str(Game.s["cust_idx"])
 		offer_unit = ask
 	offer_unit = clampi(offer_unit, fl, maxi(ask, fl))
-	var sl := HBoxContainer.new()
-	sl.add_theme_constant_override("separation", 10)
+	var sl := _cols(10)
 	var offer_label := _label(Loc.p("Proposta: %d por unidade", "Offer: %d each") % offer_unit, 16, INK, false)
 	offer_label.custom_minimum_size.x = 210
 	var slider := HSlider.new()
@@ -554,7 +623,7 @@ func _customer_card(v: VBoxContainer) -> void:
 	sl.add_child(offer_label)
 	sl.add_child(slider)
 	col.add_child(sl)
-	var btns := _hbox(10)
+	var btns := _flow(10)
 	var b1 := _button(Loc.p("Propor", "Offer"), _propose, true, 150)
 	b1.disabled = not can
 	btns.add_child(b1)
@@ -610,9 +679,8 @@ func _market_card(v: VBoxContainer) -> void:
 func _screen_night() -> void:
 	var n: Dictionary = Game.night_def()
 	var p := _panel()
-	p.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	p.add_theme_stylebox_override("panel", _box(Color(0.12, 0.13, 0.22, 0.94), Color("6b78a8"), 14, 2, 16))
-	content.add_child(p)
+	_mount(p)
 	var v := _vbox(8)
 	p.add_child(v)
 	var cream := Color("f3ead6")
@@ -622,6 +690,7 @@ func _screen_night() -> void:
 		for c in Game.night_choices():
 			var b := _button(c["label"] + "\n" + c["hint"], Game.choose.bind(c["id"]), false, 0)
 			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			b.custom_minimum_size = Vector2(0, 52)
 			b.disabled = not c["enabled"]
 			v.add_child(b)
@@ -654,9 +723,8 @@ func _wait_text() -> String:
 
 func _screen_summary() -> void:
 	var p := _panel()
-	p.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	content.add_child(p)
-	var h := _hbox(16)
+	_mount(p)
+	var h := _cols(16)
 	p.add_child(h)
 	var left := _vbox(6)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -669,6 +737,7 @@ func _screen_summary() -> void:
 	left.add_child(_label(Loc.p("Poder de compra: 100 moedas compravam %s pães no dia 1; hoje compram %s.", "Purchasing power: 100 coins bought %s breads on day 1; today they buy %s.") % [_fmt(Game.power_for(1)), _fmt(Game.power_for(Game.s["day"]))], 15, MUTED))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.custom_minimum_size.y = 120 if compact else 0
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var lv := _vbox(3)
 	lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -678,10 +747,11 @@ func _screen_summary() -> void:
 	left.add_child(scroll)
 	left.add_child(_vault_panel(true))
 	var right := _vbox(8)
-	right.custom_minimum_size.x = 420
+	right.custom_minimum_size.x = 0 if compact else 420
 	h.add_child(right)
 	var rscroll := ScrollContainer.new()
 	rscroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rscroll.custom_minimum_size.y = 160 if compact else 0
 	rscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var info := _vbox(8)
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -787,8 +857,8 @@ func _marks_text() -> String:
 
 func _vault_panel(with_chart: bool) -> Control:
 	var box := _vbox(4)
-	var row := _hbox(8)
-	row.size_flags_horizontal = Control.SIZE_SHRINK_END
+	var row := _flow(8)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL if compact else Control.SIZE_SHRINK_END
 	var bal: float = Game.s["vault"]
 	row.add_child(_label(Loc.p("Cofre da vila (2%% ao dia, sem multa): %.1f moedas", "Village vault (2%% per day, no penalty): %.1f coins") % bal, 16, INK, false))
 	for a in [10, 25]:
@@ -830,9 +900,8 @@ func _screen_waiting() -> void:
 func _screen_epilogue() -> void:
 	var end: Dictionary = Content.ENDINGS[Game.ending_key()]
 	var p := _panel()
-	p.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	content.add_child(p)
-	var h := _hbox(16)
+	_mount(p)
+	var h := _cols(16)
 	p.add_child(h)
 	var left := _vbox(8)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -847,6 +916,7 @@ func _screen_epilogue() -> void:
 		left.add_child(_share_box())
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.custom_minimum_size.y = 120 if compact else 0
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var mv := _vbox(3)
 	mv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -856,7 +926,7 @@ func _screen_epilogue() -> void:
 		mv.add_child(_label("• " + m, 15, MUTED))
 	left.add_child(scroll)
 	var right := _vbox(6)
-	right.custom_minimum_size.x = 470
+	right.custom_minimum_size.x = 0 if compact else 470
 	h.add_child(right)
 	right.add_child(_label(Loc.p("A vila", "The village"), 18))
 	for vid in Content.VILLAGERS:
