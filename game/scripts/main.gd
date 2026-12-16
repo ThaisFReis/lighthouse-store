@@ -7,7 +7,7 @@ const PAPER_DARK := Color("e8d3a8")
 const EDGE := Color("c9a96b")
 const ACCENT := Color("d9893b")
 const ACCENT_DARK := Color("a85f1f")
-const MUTED := Color("7a6a5c")
+const MUTED := Color("5e4f43")
 const GOOD_GREEN := Color("5d8a5a")
 const WARN_RED := Color("b4533a")
 
@@ -21,6 +21,7 @@ var content: Control
 var wait_label: Label
 var day_len_choice := 120
 var use_testnet_choice := false
+var show_details := false
 var _tick := 0.0
 
 
@@ -302,32 +303,39 @@ func _screen_title() -> void:
 	v.add_child(_label(Loc.p("Armazém do Farol", "The Lighthouse Store"), 38, INK))
 	v.add_child(_label(Loc.p("Uma lojinha cozy numa costa isolada. De dia você vende; de noite, escolhe o que perder.",
 		"A cozy little shop on a remote coast. By day you sell; by night you choose what to lose."), 18, MUTED))
-	v.add_child(_label(Loc.p("Protótipo para o Stellar Hacks: Full Orbit. Há decisões difíceis à noite, mas nada é cruel sem motivo.",
-		"Prototype for Stellar Hacks: Full Orbit. There are hard choices at night, but nothing is cruel for its own sake."), 15, MUTED))
-	var row := _hbox()
-	row.add_child(_label(Loc.p("Duração do dia do mundo:", "World day length:"), 16, INK, false))
-	for opt in [[60, Loc.p("1 min (demo)", "1 min (demo)")], [120, Loc.p("2 min (demo)", "2 min (demo)")], [86400, Loc.p("24 h (real)", "24 h (real)")]]:
-		row.add_child(_button(opt[1], _set_len.bind(opt[0]), day_len_choice == opt[0]))
-	v.add_child(row)
-	var src := _hbox()
-	src.add_child(_label(Loc.p("Relógio do mundo:", "World clock:"), 16, INK, false))
-	src.add_child(_button(Loc.p("Local (simulado)", "Local (simulated)"), _set_source.bind(false), not use_testnet_choice))
-	var tb := _button("Stellar testnet", _set_source.bind(true), use_testnet_choice)
-	tb.disabled = not Chain.web_ready
-	src.add_child(tb)
-	if not Chain.web_ready:
-		src.add_child(_label(Loc.p("(só na versão web, com o contrato publicado)", "(web build only, with the contract published)"), 14, MUTED, false))
-	v.add_child(src)
-	if use_testnet_choice:
-		var err := Chain.web_error()
-		var info := Loc.p("Contrato: ", "Contract: ") + str(Chain.web.get("contract", "?")) + "  ·  " + Loc.p("dia do mundo ", "world day ") + str(Chain.world_day())
-		v.add_child(_label(info + ("\n" + err if err != "" else ""), 13, WARN_RED if err != "" else MUTED))
+	v.add_child(_label(Loc.p("Simulador educativo de lojinha: as moedas e os preços são de brincadeira e não são conselho financeiro.",
+		"An educational shop simulator: coins and prices are make-believe and not financial advice."), 15, MUTED))
 	var go := _hbox()
-	go.add_child(_button(Loc.p("Nova temporada", "New season"), _new_season, true, 200))
+	go.add_child(_button(Loc.p("Jogar", "Play"), _new_season, true, 200))
 	if Game.has_save() and not use_testnet_choice:
 		go.add_child(_button(Loc.p("Continuar", "Continue"), Game.resume, false, 160))
+	go.add_child(_button(Loc.p("Detalhes", "Details") + (" ▴" if show_details else " ▾"), _toggle_details, false, 140))
 	v.add_child(go)
+	if show_details:
+		var row := _hbox()
+		row.add_child(_label(Loc.p("Duração do dia do mundo:", "World day length:"), 16, INK, false))
+		for opt in [[60, Loc.p("1 min (demo)", "1 min (demo)")], [120, Loc.p("2 min (demo)", "2 min (demo)")], [86400, Loc.p("24 h (real)", "24 h (real)")]]:
+			row.add_child(_button(opt[1], _set_len.bind(opt[0]), day_len_choice == opt[0]))
+		v.add_child(row)
+		var src := _hbox()
+		src.add_child(_label(Loc.p("Relógio do mundo:", "World clock:"), 16, INK, false))
+		src.add_child(_button(Loc.p("Local (simulado)", "Local (simulated)"), _set_source.bind(false), not use_testnet_choice))
+		var tb := _button("Stellar testnet", _set_source.bind(true), use_testnet_choice)
+		tb.disabled = not Chain.web_ready
+		src.add_child(tb)
+		if not Chain.web_ready:
+			src.add_child(_label(Loc.p("(só na versão web, com o contrato publicado)", "(web build only, with the contract published)"), 14, MUTED, false))
+		v.add_child(src)
+		if use_testnet_choice:
+			var err := Chain.web_error()
+			var info := Loc.p("Contrato: ", "Contract: ") + str(Chain.web.get("contract", "?")) + "  ·  " + Loc.p("dia do mundo ", "world day ") + str(Chain.world_day())
+			v.add_child(_label(info + ("\n" + err if err != "" else ""), 13, WARN_RED if err != "" else MUTED))
 	_center(p, 860)
+
+
+func _toggle_details() -> void:
+	show_details = not show_details
+	_render()
 
 
 func _set_len(n: int) -> void:
@@ -369,9 +377,10 @@ func _omen_line() -> String:
 	var day: int = Game.s["day"]
 	var c := Chain.commitment(day)
 	var short := c.substr(0, 10) + "…" if c != "" else "?"
+	var tail := Loc.p(" (compromisso ", " (commitment ") + short + ")" if show_details else ""
 	return Loc.p("O mar anda inquieto: hoje falta %s no cais.", "The sea is restless: %s is short at the quay today.") % Content.scarce_name(sc) \
 		+ "\n" + Loc.p("Sorteio do dia %d ", "Day %d draw ") % day + (Loc.p("revelado e verificado", "revealed and verified") if Chain.is_verified(day) else Loc.p("revelado", "revealed")) \
-		+ Loc.p(" (compromisso ", " (commitment ") + short + ")"
+		+ tail
 
 
 func _screen_morning() -> void:
@@ -382,6 +391,9 @@ func _screen_morning() -> void:
 	banner.add_theme_stylebox_override("panel", _box(Color("fbe9c6"), ACCENT, 12, 2, 10))
 	banner.add_child(_label(_omen_line(), 16, INK))
 	v.add_child(banner)
+	if Game.s["day"] == 1:
+		v.add_child(_label(Loc.p("Como jogar: de manhã compre no fornecedor e escolha a vitrine; à tarde atenda os clientes; à noite decida. Cada escolha custa algo.",
+			"How to play: in the morning buy from the supplier and pick the display; in the afternoon serve customers; at night decide. Every choice costs something."), 15, INK))
 	var cols := _hbox(12)
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(cols)
