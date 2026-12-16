@@ -23,15 +23,20 @@ func _draw() -> void:
 		draw_string(font, Vector2(left, h * 0.5), Loc.p("O gráfico aparece quando houver dias guardados.", "The chart appears once money has been saved for a day."), HORIZONTAL_ALIGNMENT_LEFT, w - 16, 14, GREY)
 		return
 	var top_val := 1.0
+	var low := 1e9
 	for p in hist:
 		top_val = maxf(top_val, maxf(float(p["vault"]), float(p["plain"])))
+		low = minf(low, minf(float(p["vault"]), float(p["plain"])))
+	# The axis starts a little below the lowest value so small differences stay visible.
+	low = maxf(0.0, low * 0.9)
+	top_val = maxf(top_val, low + 1.0)
 	var n := hist.size()
 	var pts_v := PackedVector2Array()
 	var pts_p := PackedVector2Array()
 	for i in n:
 		var x := left + (w - left - 8.0) * float(i) / float(n - 1)
-		pts_v.append(Vector2(x, bottom - (bottom - 6.0) * float(hist[i]["vault"]) / top_val))
-		pts_p.append(Vector2(x, bottom - (bottom - 6.0) * float(hist[i]["plain"]) / top_val))
+		pts_v.append(Vector2(x, bottom - (bottom - 6.0) * (float(hist[i]["vault"]) - low) / (top_val - low)))
+		pts_p.append(Vector2(x, bottom - (bottom - 6.0) * (float(hist[i]["plain"]) - low) / (top_val - low)))
 	draw_polyline(pts_p, GREY, 2.0)
 	draw_polyline(pts_v, GREEN, 3.0)
 	for i in n:

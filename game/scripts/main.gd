@@ -616,9 +616,16 @@ func _screen_summary() -> void:
 	var right := _vbox(8)
 	right.custom_minimum_size.x = 420
 	h.add_child(right)
+	var rscroll := ScrollContainer.new()
+	rscroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var info := _vbox(8)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rscroll.add_child(info)
+	right.add_child(rscroll)
 	var mem := Game.memory_of_tonight()
-	right.add_child(_label(Loc.p("A loja lembra", "The shop remembers"), 20))
-	right.add_child(_label(Loc.s(mem) if not mem.is_empty() else "…", 17))
+	info.add_child(_label(Loc.p("A loja lembra", "The shop remembers"), 20))
+	info.add_child(_label(Loc.s(mem) if not mem.is_empty() else "…", 17))
 	for entry in Game.notebook_today():
 		var nb := _panel()
 		nb.add_theme_stylebox_override("panel", _box(Color("fbe9c6"), ACCENT, 10, 2, 8))
@@ -627,12 +634,11 @@ func _screen_summary() -> void:
 		nv.add_child(_label(Loc.s(entry["title"]), 15, ACCENT_DARK))
 		for line in entry["lines"][Loc.lang]:
 			nv.add_child(_label(line, 14, INK))
-		right.add_child(nb)
+		info.add_child(nb)
 	if not Game.is_last_day() and show_details:
 		var tomorrow: int = Game.s["day"] + 1
 		var c := Chain.commitment(tomorrow)
-		right.add_child(_label(Loc.p("O sorteio de amanhã já está selado: ", "Tomorrow's draw is already sealed: ") + (c.substr(0, 14) + "…" if c != "" else "?"), 14, MUTED))
-	right.add_child(_spacer())
+		info.add_child(_label(Loc.p("O sorteio de amanhã já está selado: ", "Tomorrow's draw is already sealed: ") + (c.substr(0, 14) + "…" if c != "" else "?"), 14, MUTED))
 	if Game.is_last_day():
 		right.add_child(_button(Loc.p("Ver o epílogo", "See the epilogue"), Game.next_day, true, 240))
 	elif Game.can_start_next_day():
