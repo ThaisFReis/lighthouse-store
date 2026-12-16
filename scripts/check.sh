@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Runs every gate from the repository root. Set STELLAR_CLI to a stellar-cli >= 30 binary if the
+# default `stellar` is older. Slow or networked gates (bridge test) are not part of this script.
+set -u
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root"
+STELLAR_CLI="${STELLAR_CLI:-stellar}"
+GODOT="${GODOT:-godot}"
+fail=0
+step() { printf '\n== %s\n' "$1"; shift; if "$@"; then echo "ok"; else echo "FAILED"; fail=1; fi; }
+
+step "G1 cargo fmt"        bash -c 'cd contracts/world && cargo fmt --check'
+step "G2 cargo clippy"     bash -c 'cd contracts/world && cargo clippy --locked --all-targets -- -D warnings'
+step "G3 cargo test"       bash -c 'cd contracts/world && cargo test --locked'
+step "G4 contract build"   bash -c "cd contracts/world && $STELLAR_CLI contract build"
+step "G5 godot parse"      bash -c "out=\$($GODOT --headless --path game --quit 2>&1); ! echo \"\$out\" | grep -E 'ERROR|SCRIPT'"
+step "G6 smoke test"       "$GODOT" --headless --path game --script res://tests/smoke_test.gd
+step "G6b guards test"     "$GODOT" --headless --path game --script res://tests/guards_test.gd
+step "G7 web export"       bash -c "d=\$(mktemp -d) && $GODOT --headless --path game --export-release Web \$d/index.html >/dev/null 2>&1 && test -f \$d/index.wasm"
+step "G8 ops and bridge"   bash -c 'cd ops && npm ci --ignore-scripts >/dev/null 2>&1 && node --check keeper.mjs && node --check test-bridge.mjs && node --check ../web/chain.js'
+step "G11 repo guards"     scripts/check_repo.sh
+
+printf '\n'
+[ "$fail" -eq 0 ] && echo "ALL GATES PASSED" || echo "SOME GATES FAILED"
+exit "$fail"

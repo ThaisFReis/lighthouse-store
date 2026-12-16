@@ -17,7 +17,7 @@ func _ready() -> void:
 		reset()
 
 
-func reset() -> void:
+func reset(season_seed: int = 0) -> void:
 	var rel := {}
 	for v in Content.VILLAGERS:
 		rel[v] = 2
@@ -28,7 +28,7 @@ func reset() -> void:
 		"log": [], "cash_at_dawn": Content.START_CASH, "trust_at_dawn": Content.START_TRUST,
 		"bought": {}, "customers": [], "cust_idx": 0, "market": [],
 		"night_choice": "", "night_extra": [], "gift_trust_given": false,
-		"season_id": randi(), "done_days": 0,
+		"season_id": randi() if season_seed == 0 else hash(["season", season_seed]), "done_days": 0,
 	}
 
 
@@ -81,7 +81,7 @@ func _commit() -> void:
 
 func start_season(day_len: int, rng_seed: int = 0) -> void:
 	Chain.new_local_season(day_len, rng_seed)
-	reset()
+	reset(rng_seed)
 	_begin_day(1)
 	s["phase"] = "morning"
 	_commit()
@@ -106,6 +106,32 @@ func _begin_day(d: int) -> void:
 	s["night_choice"] = ""
 	s["night_extra"] = []
 	s["gift_trust_given"] = false
+
+
+# ---------- developer helpers (used by the debug-only dev panel and by tests) ----------
+
+## Jumps to the morning of `day` (local backend only). Earlier days are not replayed.
+func dev_jump(day: int) -> bool:
+	day = clampi(day, 1, Content.DAYS)
+	if Chain.backend == "local":
+		while Chain.world_day() < day:
+			Chain.skip_wait()
+	if Chain.world_day() < day:
+		return false
+	_begin_day(day)
+	s["phase"] = "morning"
+	_commit()
+	return true
+
+
+func dev_set_cash(value: int) -> void:
+	s["cash"] = maxi(0, value)
+	_commit()
+
+
+func dev_set_trust(value: int) -> void:
+	s["trust"] = clampi(value, 0, Content.MAX_TRUST)
+	_commit()
 
 
 func go_title() -> void:
