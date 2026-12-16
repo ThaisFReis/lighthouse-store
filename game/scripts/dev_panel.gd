@@ -21,6 +21,14 @@ func _ready() -> void:
 	day_box = _row(v, "Day", 1, Content.DAYS, Game.s["day"], func(x): Game.dev_jump(int(x)))
 	cash_box = _row(v, "Coins", 0, 999, Game.s["cash"], func(x): Game.dev_set_cash(int(x)))
 	trust_box = _row(v, "Trust", 0, Content.MAX_TRUST, Game.s["trust"], func(x): Game.dev_set_trust(int(x)))
+	var works := Button.new()
+	works.text = "Fill next work"
+	works.pressed.connect(func():
+		for id in Content.WORK_ORDER:
+			if not Game.work_built(id):
+				Game.dev_donate(id, Content.WORKS[id]["cost"])
+				break)
+	v.add_child(works)
 	var skip := Button.new()
 	skip.text = "Skip wait (local)"
 	skip.pressed.connect(func():
