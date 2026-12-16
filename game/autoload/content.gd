@@ -446,6 +446,9 @@ const EXPENSES := {
 	5: {"cost": 20, "title": {"pt": "A balança quebrou", "en": "The scale broke"}},
 }
 
+## Free vault: compound interest per world day, no penalty (DEC-006). One world day stands for one month in the text.
+const VAULT_RATE := 0.02
+
 const CONCEPTS := {
 	"reserve": {"pt": "Reserva de emergência", "en": "Emergency reserve"},
 	"compound": {"pt": "Juros compostos", "en": "Compound interest"},
@@ -498,6 +501,33 @@ const NOTEBOOK := {
 		"lines": {
 			"pt": ["Outro imprevisto e outra venda apressada.", "Repetir o erro mostra o padrão: sem reserva, o imprevisto sai mais caro.", "Para tentar: separe a reserva primeiro e compre mercadoria com o resto."],
 			"en": ["Another surprise and another hurried sale.", "Repeating it shows the pattern: without a reserve, the surprise costs more.", "To try: set the reserve aside first and buy goods with the rest."],
+		},
+	},
+}
+
+const NOTEBOOK_VAULT := {
+	"compound_first": {
+		"concept": "compound",
+		"title": {"pt": "Caderno: o cofre começou a render", "en": "Notebook: the vault started to earn"},
+		"lines": {
+			"pt": ["Você guardou moedas no cofre da vila, que paga 2% a cada dia do mundo.",
+				"Juros compostos: o rendimento de hoje também rende amanhã. Aqui o tempo está comprimido, na vida real as taxas são bem menores.",
+				"Para tentar: deixe o dinheiro lá alguns dias e compare no gráfico com o mesmo valor parado."],
+			"en": ["You put coins in the village vault, which pays 2% every world day.",
+				"Compound interest: today's earnings earn too tomorrow. Time is compressed here; real rates are much smaller.",
+				"To try: leave the money there a few days and compare it on the chart with the same amount sitting idle."],
+		},
+	},
+	"compound_end": {
+		"concept": "compound",
+		"title": {"pt": "Caderno: o tempo trabalhou por você", "en": "Notebook: time worked for you"},
+		"lines": {
+			"pt": ["Quem guardou cedo ganhou mais que quem guardou tarde, com o mesmo valor.",
+				"Quanto mais cedo o dinheiro entra, mais vezes os juros rendem sobre juros.",
+				"Para tentar: na próxima temporada, guarde no dia 1 e compare."],
+			"en": ["Whoever saved early earned more than whoever saved late, with the same amount.",
+				"The earlier the money goes in, the more times interest earns on interest.",
+				"To try: next season, save on day 1 and compare."],
 		},
 	},
 }

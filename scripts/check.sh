@@ -18,6 +18,7 @@ step "G6 smoke test"       "$GODOT" --headless --path game --script res://tests/
 step "G6b guards test"     "$GODOT" --headless --path game --script res://tests/guards_test.gd
 step "G6c entry test"       "$GODOT" --headless --path game --script res://tests/entry_test.gd
 step "G6d reserve test"     "$GODOT" --headless --path game --script res://tests/reserve_test.gd
+step "G6e vault test"       "$GODOT" --headless --path game --script res://tests/vault_test.gd
 step "G7 web export"       bash -c "d=\$(mktemp -d) && $GODOT --headless --path game --export-release Web \$d/index.html >/dev/null 2>&1 && test -f \$d/index.wasm"
 step "G8 ops and bridge"   bash -c 'cd ops && npm ci --ignore-scripts >/dev/null 2>&1 && node --check keeper.mjs && node --check test-bridge.mjs && node --check ../web/chain.js'
 step "G11 repo guards"     scripts/check_repo.sh
