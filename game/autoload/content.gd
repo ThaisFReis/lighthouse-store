@@ -562,3 +562,51 @@ const NOTEBOOK_INFLATION := {
 		},
 	},
 }
+
+## The Tide Broker (day 4 afternoon). The stake is lost on day 6; there is never a payout.
+const BROKER := {
+	"day": 4, "loss_day": 6, "max_stake": 30,
+	"name": {"pt": "O Corretor da Maré", "en": "The Tide Broker"},
+	"offer": {
+		"pt": "Um forasteiro de casaco novo para na porta: \"Dobro o seu dinheiro em 2 dias, garantido! A oferta é só para hoje, e é melhor ninguém saber. Me dê as moedas agora, em mãos.\"",
+		"en": "A stranger in a brand-new coat stops at the door: \"I'll double your money in 2 days, guaranteed! The offer is for today only, and it's best nobody knows. Hand me the coins now, in cash.\"",
+	},
+	"flags": [
+		{"pt": "Retorno enorme em pouquíssimo tempo (100% em 2 dias)", "en": "Huge return in almost no time (100% in 2 days)"},
+		{"pt": "\"Garantido\": nenhum investimento de verdade garante lucro", "en": "\"Guaranteed\": no real investment guarantees a profit"},
+		{"pt": "Urgência: \"só hoje\" para você não pensar", "en": "Urgency: \"today only\" so you do not think"},
+		{"pt": "Segredo: \"ninguém precisa saber\", para ninguém te avisar", "en": "Secrecy: \"nobody needs to know\", so nobody warns you"},
+		{"pt": "Desconhecido que pede dinheiro em mãos, sem registro", "en": "A stranger asking for cash in hand, with no record"},
+	],
+	"marta_warns": {
+		"pt": "Marta cochicha: \"Esse sujeito esteve no cais ontem pedindo moedas. Eu não daria nada.\"",
+		"en": "Marta whispers: \"That man was at the quay yesterday asking for coins. I wouldn't give him a thing.\"",
+	},
+}
+
+const NOTEBOOK_SCAM := {
+	"scam_flags": {
+		"concept": "scam",
+		"title": {"pt": "Caderno: cinco sinais de golpe", "en": "Notebook: five signs of a scam"},
+		"lines": {
+			"pt": ["O Corretor prometeu dobrar o dinheiro: retorno enorme, garantido, só hoje, em segredo, em mãos.",
+				"Cada um desses sinais sozinho já é motivo para desconfiar; juntos, são o desenho clássico do golpe.",
+				"Para tentar: diante de uma oferta assim, pare, pergunte a alguém de confiança e não decida no mesmo dia."],
+			"en": ["The Broker promised to double your money: huge return, guaranteed, today only, secret, in cash.",
+				"Any one of these signs is a reason to doubt; together they are the classic shape of a scam.",
+				"To try: facing an offer like this, stop, ask someone you trust and do not decide the same day."],
+		},
+	},
+	"scam_loss": {
+		"concept": "scam",
+		"title": {"pt": "Caderno: o dinheiro não voltou", "en": "Notebook: the money did not come back"},
+		"lines": {
+			"pt": ["O Corretor sumiu e as moedas foram com ele. Não há a quem reclamar.",
+				"Quem cai não é bobo: golpes funcionam porque a pressa e o segredo impedem de checar.",
+				"Para tentar: na próxima temporada, converse com a Marta antes de decidir."],
+			"en": ["The Broker vanished and the coins went with him. There is nobody to complain to.",
+				"Falling for it does not make you foolish: scams work because hurry and secrecy stop you from checking.",
+				"To try: next season, talk to Marta before deciding."],
+		},
+	},
+}
