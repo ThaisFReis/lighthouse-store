@@ -19,10 +19,20 @@ func _initialize() -> void:
 	var chain = root.get_node("Chain")
 	var content = root.get_node("Content")
 	_i18n(content)
+	_golden(chain)
 	_determinism(game, chain, content)
 	_dev_jump(game, chain)
 	print("guards: checks %d, failures %d" % [checks, failures])
 	quit(1 if failures > 0 else 0)
+
+
+# INV-04: the commitment preimage matches the golden vector shared with Rust and JavaScript.
+func _golden(chain) -> void:
+	var salt := PackedByteArray()
+	for i in 32:
+		salt.append(7)
+	check(chain._hash_hex(1, 2, salt) == "eb73adf21459d2d2959ac61e1c76343653bc06487765c0cfa2e29ff08ddbaea0", "GDScript commitment matches the golden vector")
+	check(chain._hash_hex(1, 3, salt) != chain._hash_hex(1, 2, salt), "a different omen changes the hash")
 
 
 # INV-09: every dictionary that carries a language key carries both, and neither is empty.

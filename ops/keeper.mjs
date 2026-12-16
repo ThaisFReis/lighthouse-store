@@ -8,7 +8,8 @@
 // `start` seals the omen of every day of the season (commit) and sets the clock (init).
 // `run` reveals each day's omen when that world day begins. The omens and salts live in
 // season.json, which stays private to the operator until each day is revealed.
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
+import { commitment } from './commitment.mjs';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -63,14 +64,6 @@ async function send(kp, method, ...args) {
 const u32 = (n) => nativeToScVal(n, { type: 'u32' });
 const u64 = (n) => nativeToScVal(BigInt(n), { type: 'u64' });
 const bytes = (buf) => xdr.ScVal.scvBytes(buf);
-
-// day (4 bytes BE) | omen (4 bytes BE) | salt (32 bytes), hashed with SHA-256: the contract's preimage.
-function commitment(day, omen, salt) {
-  const head = Buffer.alloc(8);
-  head.writeUInt32BE(day, 0);
-  head.writeUInt32BE(omen, 4);
-  return createHash('sha256').update(Buffer.concat([head, salt])).digest();
-}
 
 async function start() {
   const kp = adminKeypair();
