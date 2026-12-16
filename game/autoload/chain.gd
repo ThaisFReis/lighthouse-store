@@ -178,6 +178,48 @@ func record_night(day: int, choice_index: int) -> void:
 	updated.emit()
 
 
+## The contract's season number (1 for the local simulation).
+func season() -> int:
+	return int(web.get("season", 0)) if backend == "testnet" else 1
+
+
+## How many players made the same choice as this player on a night: {"same": n, "total": t}.
+## Empty until the player's own choice is on chain and read back.
+func choice_stats(day: int) -> Dictionary:
+	if backend != "testnet" or not recorded.has(day):
+		return {}
+	var counts: Dictionary = web.get("counts", {})
+	var row: Array = counts.get(str(day), [])
+	var total := 0
+	for n in row:
+		total += int(n)
+	var idx: int = recorded[day]
+	if total == 0 or idx >= row.size() or int(row[idx]) == 0:
+		return {}
+	return {"same": int(row[idx]), "total": total}
+
+
+## Packs the four behavior marks like the contract: bit 0 reserve day 3, bit 1 reserve day 5,
+## bit 2 scam, bits 3 and up the day of the first vault deposit.
+func pack_marks(m: Dictionary) -> int:
+	return (1 if m["reserve_3"] else 0) | ((1 if m["reserve_5"] else 0) << 1) | ((1 if m["scam"] else 0) << 2) | (int(m["vault_day"]) << 3)
+
+
+## Writes the packed marks once, after the player asked for it (see Game.share_marks).
+func record_marks(m: Dictionary) -> void:
+	if backend == "testnet" and web_ready:
+		JavaScriptBridge.eval("window.StellarWorld.recordMarks(%d)" % pack_marks(m), true)
+
+
+func marks_shared_on_chain() -> bool:
+	return bool(web.get("marks_done", false))
+
+
+func marks_summary() -> Dictionary:
+	var s = web.get("summary", {})
+	return s if typeof(s) == TYPE_DICTIONARY else {}
+
+
 func is_recorded_on_chain(day: int) -> bool:
 	if backend == "testnet":
 		var played: Dictionary = web.get("played", {})

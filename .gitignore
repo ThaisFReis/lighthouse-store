@@ -13,5 +13,5 @@ contracts/world/target/
 
 # operator secrets and runtime state
 ops/.stellar/
-ops/season.json
+ops/season*.json
 ops/node_modules/

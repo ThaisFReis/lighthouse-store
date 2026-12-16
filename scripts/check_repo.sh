@@ -15,7 +15,7 @@ if [ -n "$out" ]; then
   echo "$out"; echo "FAIL INV-08: a Stellar secret key pattern is tracked"; fail=1
 fi
 
-for p in 'ops/.stellar/' 'ops/season.json'; do
+for p in 'ops/.stellar/' 'ops/season.json' 'ops/season.v1.json'; do
   if git ls-files --error-unmatch "$p" >/dev/null 2>&1; then
     echo "FAIL INV-08: $p is tracked"; fail=1
   fi

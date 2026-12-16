@@ -71,6 +71,8 @@ func _process(delta: float) -> void:
 func _on_chain_updated() -> void:
 	if Game.s["phase"] in ["title", "waiting"]:
 		_render()
+	elif Chain.backend == "testnet" and Game.s["phase"] in ["summary", "epilogue"]:
+		_render()
 
 
 # ---------- theme and small builders ----------
@@ -688,6 +690,8 @@ func _screen_summary() -> void:
 	var mem := Game.memory_of_tonight()
 	info.add_child(_label(Loc.p("A loja lembra", "The shop remembers"), 20))
 	info.add_child(_label(Loc.s(mem) if not mem.is_empty() else "…", 17))
+	if Chain.backend == "testnet":
+		info.add_child(_label(_readback_text(Game.s["day"]), 15, ACCENT_DARK))
 	for entry in Game.notebook_today():
 		var nb := _panel()
 		nb.add_theme_stylebox_override("panel", _box(Color("fbe9c6"), ACCENT, 10, 2, 8))
@@ -740,6 +744,34 @@ func _screen_broker() -> void:
 
 func _broker(stake: int) -> void:
 	Game.broker_decide(stake)
+
+
+func _share_box() -> Control:
+	var box := _vbox(4)
+	if Chain.marks_shared_on_chain() or Game.s.get("marks_shared", false):
+		var sm: Dictionary = Chain.marks_summary()
+		var n := int(sm.get("players", 0))
+		if n > 0:
+			box.add_child(_label(Loc.p("Resultado anônimo enviado. Entre %d jogadores que compartilharam: %d%% tinham reserva no dia 3, %d%% usaram o cofre, %d%% caíram no golpe.",
+				"Anonymous result sent. Among %d players who shared: %d%% had a reserve on day 3, %d%% used the vault, %d%% fell for the scam.") % [n, 100 * int(sm.get("reserve_3", 0)) / n, 100 * int(sm.get("vault", 0)) / n, 100 * int(sm.get("scam", 0)) / n], 14, INK))
+		else:
+			box.add_child(_label(Loc.p("Resultado anônimo enviado. Lendo a contagem…", "Anonymous result sent. Reading the count…"), 14, INK))
+	else:
+		box.add_child(_label(Loc.p("Opcional: enviar estas quatro marcas, sem nome, para a Stellar testnet. Ficam públicas e permanentes, ligadas só a uma chave descartável.",
+			"Optional: send these four marks, with no name, to Stellar testnet. They are public and permanent, linked only to a throw-away key."), 13, MUTED))
+		box.add_child(_button(Loc.p("Compartilhar meu resultado anônimo", "Share my anonymous result"), Game.share_marks, false, 0))
+	return box
+
+
+func _readback_text(day: int) -> String:
+	if Game.season_ended():
+		return Loc.p("A temporada do mundo mudou; sua escolha desta noite não foi gravada.", "The world season changed; tonight's choice was not recorded.")
+	var st: Dictionary = Chain.choice_stats(day)
+	if not st.is_empty():
+		return Loc.p("Nesta noite, %d de %d jogadores fizeram a mesma escolha que você.", "Tonight, %d of %d players made the same choice as you.") % [st["same"], st["total"]]
+	if Chain.is_recorded_on_chain(day):
+		return Loc.p("Sua escolha está na Stellar testnet. Lendo a contagem…", "Your choice is on Stellar testnet. Reading the count…")
+	return Loc.p("Gravando sua escolha na Stellar testnet…", "Recording your choice on Stellar testnet…")
 
 
 func _marks_text() -> String:
@@ -811,6 +843,8 @@ func _screen_epilogue() -> void:
 	left.add_child(_label(Loc.p("Caderno do Farol: %d de %d ideias vividas, %d vistas. É um registro do que você viu, separado das moedas.",
 		"Lighthouse Notebook: %d of %d ideas lived, %d seen. It records what you met, apart from your coins.") % [Game.concepts_lived(), Content.CONCEPTS.size(), Game.concepts_seen()], 15, INK))
 	left.add_child(_label(_marks_text(), 14, INK))
+	if Chain.backend == "testnet":
+		left.add_child(_share_box())
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
