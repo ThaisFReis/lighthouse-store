@@ -192,10 +192,32 @@ func _both(good: String, qty: int) -> Dictionary:
 
 # ---------- morning: supplier and window display ----------
 
-func supplier_price(good: String) -> int:
+func supplier_index(day: int) -> float:
+	return pow(1.0 + Content.SUPPLIER_INFLATION, day - 1)
+
+
+func customer_index(day: int) -> float:
+	return pow(1.0 + Content.CUSTOMER_INFLATION, day - 1)
+
+
+## Unit price with inflation, as a decimal. Purchases charge the rounded total in whole coins.
+func supplier_unit(good: String) -> float:
 	var variation := int(hash([s["season_id"], s["day"], good]) % 2)
 	var p: int = Content.BUY_PRICE[good] + variation
-	return p * 2 if good == scarce_good() else p
+	return (p * 2 if good == scarce_good() else p) * supplier_index(s["day"])
+
+
+func supplier_price(good: String) -> float:
+	return snappedf(supplier_unit(good), 0.1)
+
+
+func supplier_cost(good: String, qty: int) -> int:
+	return maxi(1, int(round(supplier_unit(good) * qty)))
+
+
+## How many breads 100 coins buy at the day's reference price (no daily variation or scarcity).
+func power_for(day: int) -> float:
+	return 100.0 / (Content.BUY_PRICE["bread"] * supplier_index(day))
 
 
 func supplier_left(good: String) -> int:
@@ -243,7 +265,7 @@ func price_verdict(good: String, unit_price: float) -> String:
 
 
 func buy(good: String, qty: int) -> bool:
-	var cost := supplier_price(good) * qty
+	var cost := supplier_cost(good, qty) if qty > 0 else 0
 	if qty <= 0 or qty > supplier_left(good) or cost > s["cash"]:
 		return false
 	s["cash"] -= cost
@@ -291,7 +313,7 @@ func _make_customers() -> Array:
 		var pool: Array = preferred if preferred.size() > 0 else wants
 		var good: String = pool[rng.randi() % pool.size()]
 		var qty := 1 + rng.randi() % 2
-		var full: int = Content.SELL_PRICE[good] * qty
+		var full: float = Content.SELL_PRICE[good] * qty * customer_index(s["day"])
 		var price := int(round(full * (0.6 if Content.VILLAGERS[vid]["needy"] else 1.0)))
 		out.append({"v": vid, "good": good, "qty": qty, "price": price, "done": false, "outcome": ""})
 	return out
@@ -363,7 +385,7 @@ func _make_market() -> Array:
 	var scarce_good_id: String = sc if sc != "" else others[0]
 	return [
 		{"peer": 0, "kind": "sell", "good": cheap, "qty": 2 + rng.randi() % 2,
-			"unit": Content.BUY_PRICE[cheap], "done": false},
+			"unit": int(round(Content.BUY_PRICE[cheap] * supplier_index(s["day"]))), "done": false},
 		{"peer": 1, "kind": "buy", "good": scarce_good_id, "qty": 1 + rng.randi() % 3,
 			"unit": int(round(Content.SELL_PRICE[scarce_good_id] * 1.6)), "done": false},
 		{"peer": 2, "kind": "buy", "good": plain, "qty": 1 + rng.randi() % 2,
@@ -563,6 +585,11 @@ func _condition_holds_for_record(c: Dictionary) -> bool:
 
 func to_summary() -> void:
 	_charge_expense()
+	if s["day"] == 4:
+		_notebook_add("inflation_first")
+	if s["day"] == Content.DAYS:
+		_see_concept("inflation", "lived")
+		_notebook_add("inflation_end")
 	if s["day"] == Content.DAYS and (s["vault"] > 0.0 or s["vault_in"] > 0.0):
 		_see_concept("compound", "lived")
 		_notebook_add("compound_end")
@@ -579,7 +606,10 @@ func _see_concept(id: String, level: String) -> void:
 
 
 func _notebook_def(id: String) -> Dictionary:
-	return Content.NOTEBOOK[id] if Content.NOTEBOOK.has(id) else Content.NOTEBOOK_VAULT[id]
+	for table in [Content.NOTEBOOK, Content.NOTEBOOK_VAULT, Content.NOTEBOOK_INFLATION]:
+		if table.has(id):
+			return table[id]
+	return {}
 
 
 func _notebook_add(id: String) -> void:

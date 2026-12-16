@@ -449,6 +449,10 @@ const EXPENSES := {
 ## Free vault: compound interest per world day, no penalty (DEC-006). One world day stands for one month in the text.
 const VAULT_RATE := 0.02
 
+## Inflation per world day (DEC-006): what the supplier charges rises faster than what customers pay.
+const SUPPLIER_INFLATION := 0.015
+const CUSTOMER_INFLATION := 0.005
+
 const CONCEPTS := {
 	"reserve": {"pt": "Reserva de emergência", "en": "Emergency reserve"},
 	"compound": {"pt": "Juros compostos", "en": "Compound interest"},
@@ -528,6 +532,33 @@ const NOTEBOOK_VAULT := {
 			"en": ["Whoever saved early earned more than whoever saved late, with the same amount.",
 				"The earlier the money goes in, the more times interest earns on interest.",
 				"To try: next season, save on day 1 and compare."],
+		},
+	},
+}
+
+const NOTEBOOK_INFLATION := {
+	"inflation_first": {
+		"concept": "inflation",
+		"title": {"pt": "Caderno: as coisas custam um pouco mais", "en": "Notebook: things cost a little more"},
+		"lines": {
+			"pt": ["O fornecedor cobra mais a cada dia, e os clientes pagam só um pouco mais.",
+				"Inflação: com o tempo, a mesma moeda compra menos. Veja o poder de compra no balanço.",
+				"Para tentar: compare o que 100 moedas compravam no dia 1 com o que compram hoje."],
+			"en": ["The supplier charges more each day, and customers pay only a little more.",
+				"Inflation: over time the same coin buys less. See the purchasing power in the summary.",
+				"To try: compare what 100 coins bought on day 1 with what they buy today."],
+		},
+	},
+	"inflation_end": {
+		"concept": "inflation",
+		"title": {"pt": "Caderno: dinheiro parado perde força", "en": "Notebook: idle money loses strength"},
+		"lines": {
+			"pt": ["Em uma semana, o fornecedor ficou cerca de 9% mais caro; os clientes, 3%.",
+				"Guardar sem render é perder poder de compra. O cofre de 2% ao dia vence a inflação do fornecedor, por pouco.",
+				"Aqui o tempo é comprimido: na vida real a inflação é bem menor, mas o efeito se acumula."],
+			"en": ["In one week the supplier got about 9% dearer; customers, 3%.",
+				"Saving without earning loses purchasing power. The 2% a day vault beats supplier inflation, narrowly.",
+				"Time is compressed here: real inflation is much smaller, but the effect accumulates."],
 		},
 	},
 }
