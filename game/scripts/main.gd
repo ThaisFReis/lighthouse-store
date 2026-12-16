@@ -28,6 +28,8 @@ var _tick := 0.0
 
 
 func _ready() -> void:
+	if not OS.has_feature("web"):
+		DisplayServer.window_set_min_size(Vector2i(960, 540))
 	theme = _make_theme()
 	RenderingServer.set_default_clear_color(Color("3a2f2c"))
 	scene_view = SceneView.new()
@@ -542,6 +544,8 @@ func _customer_card(v: VBoxContainer) -> void:
 	slider.value = offer_unit
 	slider.editable = can and ask > fl
 	slider.custom_minimum_size = Vector2(220, 28)
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sl.custom_minimum_size.x = 0
 	slider.value_changed.connect(func(x):
 		offer_unit = int(x)
 		offer_label.text = Loc.p("Proposta: %d por unidade", "Offer: %d each") % offer_unit)
