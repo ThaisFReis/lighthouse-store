@@ -413,12 +413,12 @@ func _screen_morning() -> void:
 		nm.custom_minimum_size.x = 150
 		row.add_child(nm)
 		var scarce: bool = g == Game.scarce_good()
-		row.add_child(_label(Loc.p("%d moedas · restam %d", "%d coins · %d left") % [Game.supplier_price(g), Game.supplier_left(g)], 15, WARN_RED if scarce else MUTED, false))
+		row.add_child(_label(Loc.p("%s moedas · restam %d", "%s coins · %d left") % [_fmt(Game.supplier_price(g)), Game.supplier_left(g)], 15, WARN_RED if scarce else MUTED, false))
 		row.add_child(_spacer())
 		for n in [1, 3]:
 			var b := _button("+%d" % n, Game.buy.bind(g, n))
 			b.custom_minimum_size = Vector2(52, 36)
-			b.disabled = Game.supplier_left(g) < n or Game.supplier_price(g) * n > Game.s["cash"]
+			b.disabled = Game.supplier_left(g) < n or Game.supplier_cost(g, n) > Game.s["cash"]
 			row.add_child(b)
 		sv.add_child(row)
 	cols.add_child(sup)
@@ -603,6 +603,7 @@ func _screen_summary() -> void:
 	var dt: int = Game.s["trust"] - Game.s["trust_at_dawn"]
 	left.add_child(_label(Loc.p("Moedas: %d → %d (%+d)", "Coins: %d → %d (%+d)") % [Game.s["cash_at_dawn"], Game.s["cash"], dc], 18))
 	left.add_child(_label(Loc.p("Confiança: %d → %d (%+d)", "Trust: %d → %d (%+d)") % [Game.s["trust_at_dawn"], Game.s["trust"], dt], 18))
+	left.add_child(_label(Loc.p("Poder de compra: 100 moedas compravam %s pães no dia 1; hoje compram %s.", "Purchasing power: 100 coins bought %s breads on day 1; today they buy %s.") % [_fmt(Game.power_for(1)), _fmt(Game.power_for(Game.s["day"]))], 15, MUTED))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
