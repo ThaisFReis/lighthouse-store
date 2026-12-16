@@ -417,6 +417,22 @@ const ENDINGS := {
 	},
 }
 
+## The village works (T-011). Simulated villagers add VILLAGER_DAILY coins a day to the first unfinished work.
+const VILLAGER_DAILY := 6
+const QUAY_EXTRA_STOCK := 2
+const BAKERY_BREAD_DISCOUNT := 0.1
+const WORK_ORDER := ["quay", "bakery", "school", "lantern"]
+const WORKS := {
+	"quay": {"cost": 30, "name": {"pt": "O cais", "en": "The quay"}, "effect": {"pt": "mais mercadoria rara no fornecedor", "en": "more of the scarce good at the supplier"}},
+	"bakery": {"cost": 40, "name": {"pt": "A padaria", "en": "The bakery"}, "effect": {"pt": "pão 10% mais barato no fornecedor", "en": "bread 10% cheaper at the supplier"}},
+	"school": {"cost": 50, "name": {"pt": "A escola", "en": "The school"}, "effect": {"pt": "confiança +1", "en": "trust +1"}},
+	"lantern": {"cost": 60, "name": {"pt": "A lanterna", "en": "The lantern"}, "effect": {"pt": "abre o final \"A luz da vila\"", "en": "unlocks the \"The village light\" ending"}},
+}
+const PROLOGUE := {
+	"pt": "Na Grande Maré, o mar levou o cais, a padaria, a escola e a lanterna da vila. Você abriu o armazém do farol. Moradores simulados ajudam a reconstruir um pouco por dia; as moedas que você doar aceleram a obra.",
+	"en": "In the Great Tide the sea took the village's quay, bakery, school and lantern. You opened the lighthouse store. Simulated villagers rebuild a little each day; coins you donate speed the work up.",
+}
+
 const PEERS := [
 	{"pt": "Loja da Beira", "en": "Shoreline Store"},
 	{"pt": "Armazém Norte", "en": "North Warehouse"},

@@ -4,7 +4,7 @@ extends Node
 signal changed
 
 const SAVE_PATH := "user://save.json"
-const SAVE_VERSION := 5
+const SAVE_VERSION := 6
 const SUPPLIER_STOCK := 6
 const SCARCE_SUPPLIER_STOCK := 2
 const CUSTOMERS_PER_DAY := 4
@@ -28,7 +28,7 @@ func reset(season_seed: int = 0) -> void:
 		"log": [], "cash_at_dawn": Content.START_CASH, "trust_at_dawn": Content.START_TRUST,
 		"bought": {}, "customers": [], "cust_idx": 0, "market": [],
 		"night_choice": "", "night_extra": [], "gift_trust_given": false,
-		"save_version": SAVE_VERSION, "marks": {}, "concepts": {}, "notebook": [], "liquidated_loss": 0, "vault": 0.0, "vault_in": 0.0, "vault_hist": [], "broker_stake": 0, "ask": {},
+		"save_version": SAVE_VERSION, "marks": {}, "concepts": {}, "notebook": [], "liquidated_loss": 0, "vault": 0.0, "vault_in": 0.0, "vault_hist": [], "broker_stake": 0, "ask": {}, "fund": {}, "built": {},
 		"season_id": randi() if season_seed == 0 else hash(["season", season_seed]), "done_days": 0,
 	}
 
@@ -73,6 +73,12 @@ func load_game() -> bool:
 		s["ask"] = {}
 	for k in s["ask"]:
 		s["ask"][k] = int(s["ask"][k])
+	if typeof(s.get("fund")) != TYPE_DICTIONARY:
+		s["fund"] = {}
+	if typeof(s.get("built")) != TYPE_DICTIONARY:
+		s["built"] = {}
+	for k in s["fund"]:
+		s["fund"][k] = int(s["fund"][k])
 	s["vault"] = float(s.get("vault", 0.0))
 	s["vault_in"] = float(s.get("vault_in", 0.0))
 	if typeof(s.get("vault_hist")) != TYPE_ARRAY:
@@ -170,6 +176,19 @@ func go_title() -> void:
 	_commit()
 
 
+## Shows the prologue before the first morning of a new season (the UI calls this after starting one).
+func show_prologue() -> void:
+	s["after_prologue"] = s["phase"]
+	s["phase"] = "prologue"
+	_commit()
+
+
+func end_prologue() -> void:
+	if s["phase"] == "prologue":
+		s["phase"] = s.get("after_prologue", "morning")
+		_commit()
+
+
 func resume() -> void:
 	if s.get("phase", "title") == "title":
 		s["phase"] = "morning"
@@ -218,7 +237,10 @@ func customer_index(day: int) -> float:
 func supplier_unit(good: String) -> float:
 	var variation := int(hash([s["season_id"], s["day"], good]) % 2)
 	var p: int = Content.BUY_PRICE[good] + variation
-	return (p * 2 if good == scarce_good() else p) * supplier_index(s["day"])
+	var unit: float = (p * 2 if good == scarce_good() else p) * supplier_index(s["day"])
+	if good == "bread" and work_built("bakery"):
+		unit *= 1.0 - Content.BAKERY_BREAD_DISCOUNT
+	return unit
 
 
 func supplier_price(good: String) -> float:
@@ -235,7 +257,7 @@ func power_for(day: int) -> float:
 
 
 func supplier_left(good: String) -> int:
-	var cap := SCARCE_SUPPLIER_STOCK if good == scarce_good() else SUPPLIER_STOCK
+	var cap := (SCARCE_SUPPLIER_STOCK + (Content.QUAY_EXTRA_STOCK if work_built("quay") else 0)) if good == scarce_good() else SUPPLIER_STOCK
 	return cap - int(s["bought"].get(good, 0))
 
 
@@ -887,6 +909,8 @@ func can_start_next_day() -> bool:
 
 func next_day() -> void:
 	vault_accrue()
+	if not is_last_day():
+		_villagers_work()
 	if is_last_day():
 		_record_vault(s["day"] + 1)
 		var out := vault_whole()
@@ -908,10 +932,72 @@ func check_waiting() -> void:
 		_commit()
 
 
+# ---------- village works (T-011) ----------
+
+func work_progress(id: String) -> int:
+	return int(s["fund"].get(id, 0))
+
+
+func work_built(id: String) -> bool:
+	return bool(s["built"].get(id, false))
+
+
+func works_built() -> Array:
+	var out: Array = []
+	for id in Content.WORK_ORDER:
+		if work_built(id):
+			out.append(id)
+	return out
+
+
+func _add_to_work(id: String, amount: int) -> int:
+	var room: int = Content.WORKS[id]["cost"] - work_progress(id)
+	var put := mini(amount, room)
+	if put <= 0:
+		return 0
+	s["fund"][id] = work_progress(id) + put
+	if work_progress(id) >= Content.WORKS[id]["cost"]:
+		_complete_work(id)
+	return put
+
+
+func _complete_work(id: String) -> void:
+	s["built"][id] = true
+	var nm: Dictionary = Content.WORKS[id]["name"]
+	add_log("%s foi reconstruído(a)." % nm["pt"], "%s was rebuilt." % nm["en"])
+	if id == "school":
+		s["trust"] += 1
+		_clamp_trust()
+
+
+## Simulated villagers add their coins to the first unfinished work.
+func _villagers_work() -> void:
+	for id in Content.WORK_ORDER:
+		if not work_built(id):
+			_add_to_work(id, Content.VILLAGER_DAILY)
+			return
+
+
+## The player gives coins to a work. Capped at what the work still needs.
+func donate(id: String, amount: int) -> bool:
+	if not Content.WORKS.has(id) or work_built(id) or amount <= 0 or amount > s["cash"]:
+		return false
+	var put := _add_to_work(id, amount)
+	s["cash"] -= put
+	_commit()
+	return put > 0
+
+
+## Test and dev helper: fills a work without spending coins.
+func dev_donate(id: String, amount: int) -> void:
+	_add_to_work(id, amount)
+	_commit()
+
+
 # ---------- ending ----------
 
 func ending_key() -> String:
-	if s["trust"] >= 8:
+	if s["trust"] >= 8 or work_built("lantern"):
 		return "light"
 	if s["trust"] <= 3:
 		return "alone"

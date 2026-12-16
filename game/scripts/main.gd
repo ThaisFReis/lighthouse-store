@@ -317,11 +317,11 @@ func _refresh_chrome() -> void:
 	scene_view.set_phase(ph)
 	top_left.text = Loc.p("Armazém do Farol", "The Lighthouse Store") + ("" if ph == "title" else "  ·  " + Chain.backend_label())
 	var phase_names := {
-		"title": "", "morning": Loc.p("Manhã", "Morning"), "afternoon": Loc.p("Tarde", "Afternoon"), "broker": Loc.p("Entardecer", "Dusk"),
+		"title": "", "prologue": "", "morning": Loc.p("Manhã", "Morning"), "afternoon": Loc.p("Tarde", "Afternoon"), "broker": Loc.p("Entardecer", "Dusk"),
 		"night": Loc.p("Noite", "Night"), "summary": Loc.p("Balanço", "Summary"),
 		"waiting": Loc.p("Espera", "Waiting"), "epilogue": Loc.p("Epílogo", "Epilogue"),
 	}
-	if ph in ["title", "epilogue"]:
+	if ph in ["title", "epilogue", "prologue"]:
 		top_mid.text = ""
 	else:
 		top_mid.text = (Loc.p("Dia %d/%d", "Day %d/%d") % [Game.s["day"], Content.DAYS] if compact else Loc.p("Dia %d de %d", "Day %d of %d") % [Game.s["day"], Content.DAYS]) + "  ·  " + phase_names[ph]
@@ -357,6 +357,7 @@ func _render() -> void:
 	wait_label = null
 	match Game.s["phase"]:
 		"title": _screen_title()
+		"prologue": _screen_prologue()
 		"morning": _screen_morning()
 		"afternoon": _screen_afternoon()
 		"broker": _screen_broker()
@@ -448,6 +449,21 @@ func _new_season() -> void:
 	else:
 		Chain.use_local()
 		Game.start_season(day_len_choice)
+	Game.show_prologue()
+
+
+# ---------- prologue ----------
+
+func _screen_prologue() -> void:
+	var p := _panel()
+	var v := _vbox(14)
+	p.add_child(v)
+	v.add_child(_label(Loc.p("A Grande Maré", "The Great Tide"), 32, ACCENT_DARK))
+	v.add_child(_label(Loc.s(Content.PROLOGUE), 18))
+	v.add_child(_label(Loc.p("Como jogar: de manhã compre no fornecedor e escolha a vitrine; à tarde atenda os clientes e negocie o preço; à noite decida. Cada escolha custa algo. Doações às obras da vila ajudam todos, mas saem do seu caixa.",
+		"How to play: in the morning buy from the supplier and pick the display; in the afternoon serve customers and haggle; at night decide. Every choice costs something. Donations to the village works help everyone, but come out of your cash."), 15, MUTED))
+	v.add_child(_button(Loc.p("Abrir o armazém", "Open the store"), Game.end_prologue, true, 240))
+	_center(p, 860)
 
 
 # ---------- morning ----------
@@ -473,6 +489,7 @@ func _screen_morning() -> void:
 	brow.add_child(_vault_panel(false))
 	banner.add_child(brow)
 	v.add_child(banner)
+	v.add_child(_works_panel())
 	if Game.s["day"] == 1:
 		v.add_child(_label(Loc.p("Como jogar: de manhã compre no fornecedor e escolha a vitrine; à tarde atenda os clientes; à noite decida. Cada escolha custa algo.",
 			"How to play: in the morning buy from the supplier and pick the display; in the afternoon serve customers; at night decide. Every choice costs something."), 15, PAPER))
@@ -855,6 +872,40 @@ func _marks_text() -> String:
 	return "\n".join(lines)
 
 
+func _works_panel() -> Control:
+	var p := _panel()
+	p.add_theme_stylebox_override("panel", _box(Color(PAPER, 0.95), EDGE, 12, 2, 8))
+	var v := _vbox(4)
+	p.add_child(v)
+	v.add_child(_label(Loc.p("Obras da vila (moradores simulados somam %d moedas por dia)", "Village works (simulated villagers add %d coins a day)") % Content.VILLAGER_DAILY, 15, INK))
+	for id in Content.WORK_ORDER:
+		var w: Dictionary = Content.WORKS[id]
+		var row := _flow(8)
+		var nm := _label(Loc.s(w["name"]), 15, INK, false)
+		nm.custom_minimum_size.x = 90
+		row.add_child(nm)
+		var bar := ProgressBar.new()
+		bar.max_value = w["cost"]
+		bar.value = Game.work_progress(id)
+		bar.show_percentage = false
+		bar.custom_minimum_size = Vector2(90 if compact else 160, 16)
+		row.add_child(bar)
+		var done := Game.work_built(id)
+		row.add_child(_label(Loc.p("pronta", "built") if done else "%d/%d" % [Game.work_progress(id), w["cost"]], 14, ACCENT_DARK if done else MUTED, false))
+		row.add_child(_label(Loc.s(w["effect"]), 13, MUTED, false))
+		if not done:
+			for a in [5, 10]:
+				var b := _button(Loc.p("Doar %d", "Give %d") % a, _donate.bind(id, a), false, 0)
+				b.disabled = Game.s["cash"] < a
+				row.add_child(b)
+		v.add_child(row)
+	return p
+
+
+func _donate(id: String, a: int) -> void:
+	Game.donate(id, mini(a, Content.WORKS[id]["cost"] - Game.work_progress(id)))
+
+
 func _vault_panel(with_chart: bool) -> Control:
 	var box := _vbox(4)
 	var row := _flow(8)
@@ -911,6 +962,11 @@ func _screen_epilogue() -> void:
 	left.add_child(_label(Loc.p("Moedas finais: %d   Confiança: %d/10", "Final coins: %d   Trust: %d/10") % [Game.s["cash"], Game.s["trust"]], 16, MUTED))
 	left.add_child(_label(Loc.p("Caderno do Farol: %d de %d ideias vividas, %d vistas. É um registro do que você viu, separado das moedas.",
 		"Lighthouse Notebook: %d of %d ideas lived, %d seen. It records what you met, apart from your coins.") % [Game.concepts_lived(), Content.CONCEPTS.size(), Game.concepts_seen()], 15, INK))
+	var built: Array = Game.works_built()
+	var names: Array = []
+	for id in built:
+		names.append(Loc.s(Content.WORKS[id]["name"]))
+	left.add_child(_label(Loc.p("Obras da vila reconstruídas: %s", "Village works rebuilt: %s") % (", ".join(names) if not names.is_empty() else Loc.p("nenhuma", "none")), 15, INK))
 	left.add_child(_label(_marks_text(), 14, INK))
 	if Chain.backend == "testnet":
 		left.add_child(_share_box())
