@@ -2,7 +2,7 @@ extends Node
 ## Static game content. Every player-facing string is a { "pt": ..., "en": ... } dictionary.
 
 const DAYS := 7
-const START_CASH := 60
+const START_CASH := 90
 const START_TRUST := 5
 const MAX_TRUST := 10
 const START_STOCK := {"bread": 4, "candle": 4, "oil": 2, "blanket": 1}
