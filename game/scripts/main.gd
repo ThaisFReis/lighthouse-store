@@ -68,10 +68,11 @@ func _apply_scale() -> bool:
 		var v = JavaScriptBridge.eval("window.devicePixelRatio || 1", true)
 		dpr = maxf(1.0, float(v))
 	var css_w := float(win.size.x) / dpr
-	vw = clampf(css_w, 420.0, 1400.0)
+	vw = clampf(css_w, 420.0, 1600.0)
+	var vh := float(win.size.y) / maxf(0.1, float(win.size.x) / vw)
 	win.content_scale_size = Vector2i(int(vw), 400)
 	var was := compact
-	compact = vw < 1150.0
+	compact = vw < 1150.0 or vh < 860.0
 	_layout_chrome()
 	return was != compact
 
