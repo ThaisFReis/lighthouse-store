@@ -610,3 +610,49 @@ const NOTEBOOK_SCAM := {
 		},
 	},
 }
+
+## Pricing and haggling (DEC-016).
+const SCARCE_MARKET := 1.5
+const NEGOTIATION_TRIES := 3
+const ALMOST_MARGIN := 0.2
+const TIP_MIN_RELATION := 3
+const TIP_SHARE := 0.1
+
+const NOTEBOOK_MARGIN := {
+	"margin_first": {
+		"concept": "margin",
+		"title": {"pt": "Caderno: preço, custo e margem", "en": "Notebook: price, cost and margin"},
+		"lines": {
+			"pt": ["Você escolhe o preço de cada produto, e ele nunca fica abaixo do que lhe custou.",
+				"Margem é a diferença entre o preço de venda e o custo médio. Preço alto vende menos; preço baixo vende fácil, mas deixa pouco.",
+				"Para tentar: suba um produto um pouco acima do hábito e veja quem aceita."],
+			"en": ["You pick the price of each product, and it never goes below what it cost you.",
+				"Margin is the difference between the selling price and the average cost. A high price sells less; a low one sells easily but leaves little.",
+				"To try: raise one product a little above habit and see who accepts."],
+		},
+	},
+	"margin_tip": {
+		"concept": "margin",
+		"title": {"pt": "Caderno: a gorjeta de quem confia", "en": "Notebook: the tip from someone who trusts you"},
+		"lines": {
+			"pt": ["Um amigo pagou o preço e deixou uma gorjeta.",
+				"Relação também é patrimônio: quem confia em você volta e paga melhor, mas ninguém paga acima do que o produto vale.",
+				"Para tentar: faça um preço justo para quem você quer manter por perto."],
+			"en": ["A friend paid the price and left a tip.",
+				"A relationship is an asset too: people who trust you come back and treat you better, but nobody pays above what the product is worth.",
+				"To try: give a fair price to someone you want to keep close."],
+		},
+	},
+	"margin_end": {
+		"concept": "margin",
+		"title": {"pt": "Caderno: o que sobrou depois do custo", "en": "Notebook: what was left after cost"},
+		"lines": {
+			"pt": ["Uma semana de preços: vender barato demais enche a loja de clientes e esvazia o caixa.",
+				"O lucro não está em vender muito, e sim no que sobra depois do custo médio e dos imprevistos.",
+				"Para tentar: na próxima temporada, compare a margem dos seus quatro produtos antes de abrir."],
+			"en": ["A week of prices: selling too cheap fills the shop with customers and empties the till.",
+				"Profit is not in selling a lot, but in what is left after average cost and surprises.",
+				"To try: next season, compare the margin of your four products before opening."],
+		},
+	},
+}

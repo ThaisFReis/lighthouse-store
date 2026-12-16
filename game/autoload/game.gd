@@ -4,11 +4,10 @@ extends Node
 signal changed
 
 const SAVE_PATH := "user://save.json"
-const SAVE_VERSION := 4
+const SAVE_VERSION := 5
 const SUPPLIER_STOCK := 6
 const SCARCE_SUPPLIER_STOCK := 2
 const CUSTOMERS_PER_DAY := 4
-const FRIEND_PRICE := 0.6
 
 var s: Dictionary = {}
 
@@ -29,7 +28,7 @@ func reset(season_seed: int = 0) -> void:
 		"log": [], "cash_at_dawn": Content.START_CASH, "trust_at_dawn": Content.START_TRUST,
 		"bought": {}, "customers": [], "cust_idx": 0, "market": [],
 		"night_choice": "", "night_extra": [], "gift_trust_given": false,
-		"save_version": SAVE_VERSION, "marks": {}, "concepts": {}, "notebook": [], "liquidated_loss": 0, "vault": 0.0, "vault_in": 0.0, "vault_hist": [], "broker_stake": 0,
+		"save_version": SAVE_VERSION, "marks": {}, "concepts": {}, "notebook": [], "liquidated_loss": 0, "vault": 0.0, "vault_in": 0.0, "vault_hist": [], "broker_stake": 0, "ask": {},
 		"season_id": randi() if season_seed == 0 else hash(["season", season_seed]), "done_days": 0,
 	}
 
@@ -69,6 +68,10 @@ func load_game() -> bool:
 		s["notebook"] = []
 	s["liquidated_loss"] = int(s.get("liquidated_loss", 0))
 	s["broker_stake"] = int(s.get("broker_stake", 0))
+	if typeof(s.get("ask")) != TYPE_DICTIONARY:
+		s["ask"] = {}
+	for k in s["ask"]:
+		s["ask"][k] = int(s["ask"][k])
 	s["vault"] = float(s.get("vault", 0.0))
 	s["vault_in"] = float(s.get("vault_in", 0.0))
 	if typeof(s.get("vault_hist")) != TYPE_ARRAY:
@@ -82,7 +85,9 @@ func load_game() -> bool:
 		s["bought"][k] = int(s["bought"][k])
 	for c in s["customers"]:
 		c["qty"] = int(c["qty"])
-		c["price"] = int(c["price"])
+		c["ref"] = float(c.get("ref", float(c.get("price", 0)) / maxf(1.0, float(c["qty"]))))
+		c["tries"] = int(c.get("tries", Content.NEGOTIATION_TRIES))
+		c["reply"] = str(c.get("reply", ""))
 	for o in s["market"]:
 		o["qty"] = int(o["qty"])
 		o["unit"] = int(o["unit"])
@@ -113,6 +118,7 @@ func start_testnet_season() -> void:
 
 func _begin_day(d: int) -> void:
 	s["day"] = d
+	s["ask"] = {}
 	_record_vault()
 	s["cash_at_dawn"] = s["cash"]
 	s["trust_at_dawn"] = s["trust"]
@@ -314,9 +320,13 @@ func _make_customers() -> Array:
 		var pool: Array = preferred if preferred.size() > 0 else wants
 		var good: String = pool[rng.randi() % pool.size()]
 		var qty := 1 + rng.randi() % 2
-		var full: float = Content.SELL_PRICE[good] * qty * customer_index(s["day"])
-		var price := int(round(full * (0.6 if Content.VILLAGERS[vid]["needy"] else 1.0)))
-		out.append({"v": vid, "good": good, "qty": qty, "price": price, "done": false, "outcome": ""})
+		var factor := 0.8 + 0.05 * float(rng.randi() % 5)
+		if Content.VILLAGERS[vid]["needy"]:
+			factor = 0.6
+		elif s["rel"][vid] >= Content.TIP_MIN_RELATION:
+			factor = 1.0
+		out.append({"v": vid, "good": good, "qty": qty, "ref": market_unit(good) * factor, "tries": Content.NEGOTIATION_TRIES,
+			"reply": "", "done": false, "outcome": ""})
 	return out
 
 
@@ -336,40 +346,113 @@ func can_serve(c: Dictionary) -> bool:
 	return s["stock"][c["good"]] >= c["qty"]
 
 
-## action: "sell" (fair price), "friend" (a friend's price), "decline".
+# ---------- prices and haggling (DEC-016) ----------
+
+## What the day's market pays for one unit: sell price, customer inflation, and the scarce-good premium.
+func market_unit(good: String) -> float:
+	var m: float = Content.SELL_PRICE[good] * customer_index(s["day"])
+	return m * Content.SCARCE_MARKET if good == scarce_good() else m
+
+
+func market_price(good: String) -> int:
+	return int(round(market_unit(good)))
+
+
+## The lowest asking price: the average cost rounded up (the supplier price when out of stock).
+func price_floor(good: String) -> int:
+	if s["stock"][good] > 0:
+		return maxi(1, int(ceil(avg_cost(good) - 0.0001)))
+	return Content.BUY_PRICE[good]
+
+
+func get_ask(good: String) -> int:
+	var fl := price_floor(good)
+	var ceil_p := maxi(market_price(good), fl)
+	return clampi(int(s["ask"].get(good, market_price(good))), fl, ceil_p)
+
+
+func set_ask(good: String, price: int) -> void:
+	var fl := price_floor(good)
+	s["ask"][good] = clampi(price, fl, maxi(market_price(good), fl))
+	_commit()
+
+
+func _finish_customer(c: Dictionary, outcome: String) -> void:
+	c["outcome"] = outcome
+	c["done"] = true
+	s["cust_idx"] += 1
+	_commit()
+
+
+## The player offers a price per unit. Returns "accepted", "almost", "no" or "left".
+func propose(unit: int) -> String:
+	var c: Dictionary = current_customer()
+	if c.is_empty() or not can_serve(c):
+		return "no"
+	var vid: String = c["v"]
+	var name_d: Dictionary = Content.VILLAGERS[vid]["short"]
+	var q := _both(c["good"], c["qty"])
+	unit = maxi(unit, price_floor(c["good"]))
+	var total: int = unit * c["qty"]
+	var ref_total: float = float(c["ref"]) * c["qty"]
+	if float(total) <= round(ref_total) + 0.0001:
+		var first: bool = c["tries"] == Content.NEGOTIATION_TRIES
+		var was_friend: bool = s["rel"][vid] >= Content.TIP_MIN_RELATION
+		s["cash"] += total
+		_stock_out(c["good"], c["qty"])
+		add_log("%s levou %s por %d moedas." % [name_d["pt"], q["pt"], total], "%s took %s for %d coins." % [name_d["en"], q["en"], total])
+		if first and float(total) <= round(ref_total * 0.9):
+			_add_rel(vid, 1)
+		if Content.VILLAGERS[vid]["needy"] and not s["gift_trust_given"]:
+			s["gift_trust_given"] = true
+			s["trust"] += 1
+			_clamp_trust()
+		if was_friend:
+			var tip := maxi(1, int(round(total * Content.TIP_SHARE)))
+			s["cash"] += tip
+			add_log("%s deixou %d de gorjeta." % [name_d["pt"], tip], "%s left %d as a tip." % [name_d["en"], tip])
+			_see_concept("margin", "seen")
+			_notebook_add("margin_tip")
+		_finish_customer(c, "sell")
+		return "accepted"
+	c["tries"] -= 1
+	if c["tries"] <= 0:
+		_add_rel(vid, -1)
+		add_log("%s desistiu e foi embora." % name_d["pt"], "%s gave up and left." % name_d["en"])
+		_finish_customer(c, "left")
+		return "left"
+	c["reply"] = "almost" if float(total) <= ref_total * (1.0 + Content.ALMOST_MARGIN) else "no"
+	_commit()
+	return c["reply"]
+
+
+## action: "sell" (offer the asking price, then the midpoint, then the floor), "friend" (offer the floor),
+## "decline". Kept as helpers for tests and scripted play; the UI uses propose().
 func serve(action: String) -> void:
 	var c: Dictionary = current_customer()
 	if c.is_empty():
 		return
-	var vid: String = c["v"]
-	var name_d: Dictionary = Content.VILLAGERS[vid]["short"]
-	var q := _both(c["good"], c["qty"])
-	match action:
-		"sell", "friend":
-			if not can_serve(c):
-				return
-			var price: int = c["price"] if action == "sell" else int(round(c["price"] * FRIEND_PRICE))
-			s["cash"] += price
-			_stock_out(c["good"], c["qty"])
-			if action == "friend":
-				_add_rel(vid, 1)
-				if Content.VILLAGERS[vid]["needy"] and not s["gift_trust_given"]:
-					s["gift_trust_given"] = true
-					s["trust"] += 1
-					_clamp_trust()
-			c["outcome"] = action
-			add_log("%s levou %s por %d moedas%s." % [name_d["pt"], q["pt"], price, " (preço de amigo)" if action == "friend" else ""],
-				"%s took %s for %d coins%s." % [name_d["en"], q["en"], price, " (friend's price)" if action == "friend" else ""])
-		"decline":
-			_add_rel(vid, -1)
-			if Content.VILLAGERS[vid]["needy"] and can_serve(c):
-				s["trust"] -= 1
-				_clamp_trust()
-			c["outcome"] = "decline"
-			add_log("Você recusou %s." % name_d["pt"], "You turned %s away." % name_d["en"])
-	c["done"] = true
-	s["cust_idx"] += 1
-	_commit()
+	if action == "decline":
+		var vid: String = c["v"]
+		var name_d: Dictionary = Content.VILLAGERS[vid]["short"]
+		_add_rel(vid, -1)
+		if Content.VILLAGERS[vid]["needy"] and can_serve(c):
+			s["trust"] -= 1
+			_clamp_trust()
+		add_log("Você recusou %s." % name_d["pt"], "You turned %s away." % name_d["en"])
+		_finish_customer(c, "decline")
+		return
+	if not can_serve(c):
+		return
+	var fl := price_floor(c["good"])
+	if action == "friend":
+		propose(fl)
+		return
+	var ask := get_ask(c["good"])
+	for p in [ask, int(round((ask + fl) / 2.0)), fl]:
+		var r := propose(p)
+		if r == "accepted" or r == "left":
+			return
 
 
 func customers_left() -> bool:
@@ -591,6 +674,12 @@ func _condition_holds_for_record(c: Dictionary) -> bool:
 func to_summary() -> void:
 	_charge_expense()
 	_resolve_broker()
+	if s["day"] == 2:
+		_see_concept("margin", "seen")
+		_notebook_add("margin_first")
+	if s["day"] == Content.DAYS:
+		_see_concept("margin", "lived")
+		_notebook_add("margin_end")
 	if s["day"] == 4:
 		_notebook_add("inflation_first")
 	if s["day"] == Content.DAYS:
@@ -612,7 +701,7 @@ func _see_concept(id: String, level: String) -> void:
 
 
 func _notebook_def(id: String) -> Dictionary:
-	for table in [Content.NOTEBOOK, Content.NOTEBOOK_VAULT, Content.NOTEBOOK_INFLATION, Content.NOTEBOOK_SCAM]:
+	for table in [Content.NOTEBOOK, Content.NOTEBOOK_VAULT, Content.NOTEBOOK_INFLATION, Content.NOTEBOOK_SCAM, Content.NOTEBOOK_MARGIN]:
 		if table.has(id):
 			return table[id]
 	return {}

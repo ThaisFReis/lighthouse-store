@@ -22,6 +22,8 @@ var wait_label: Label
 var day_len_choice := 120
 var use_testnet_choice := false
 var show_details := false
+var offer_unit := 0
+var offer_key := ""
 var _tick := 0.0
 
 
@@ -425,26 +427,50 @@ func _screen_morning() -> void:
 	cols.add_child(sup)
 	# window display
 	var win := _panel()
-	win.custom_minimum_size.x = 380
-	var wv := _vbox(8)
+	win.custom_minimum_size.x = 440
+	var wv := _vbox(6)
 	win.add_child(wv)
-	wv.add_child(_label(Loc.p("Vitrine (escolha 2)", "Window display (pick 2)"), 22))
-	wv.add_child(_label(Loc.p("Quem passa olha a vitrine: os clientes tendem a pedir o que está nela.", "Passers-by look at the window: customers tend to ask for what is in it."), 14, MUTED))
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
+	wv.add_child(_label(Loc.p("Vitrine (escolha 2)", "Window display (pick 2)"), 20))
+	var grid := HBoxContainer.new()
+	grid.add_theme_constant_override("separation", 6)
 	for g in Content.GOODS:
 		var on: bool = g in Game.s["display"]
-		var b := _button(_cap(Content.good_name(g, 2)), _toggle_display.bind(g), on, 170)
-		b.icon = null
+		var b := _button(_cap(Content.good_name(g, 2)), _toggle_display.bind(g), on, 0)
+		b.add_theme_font_size_override("font_size", 14)
 		grid.add_child(b)
 	wv.add_child(grid)
+	wv.add_child(_label(Loc.p("Seus preços de venda", "Your selling prices"), 20))
+	for g in Content.GOODS:
+		var pr := _hbox(6)
+		var pn := _label(_cap(Content.good_name(g, 2)), 15, INK, false)
+		pn.custom_minimum_size.x = 92
+		pr.add_child(pn)
+		var fl := Game.price_floor(g)
+		var ceil_p := maxi(Game.market_price(g), fl)
+		var ask := Game.get_ask(g)
+		var minus := _button("−", _change_ask.bind(g, -1), false, 0)
+		minus.custom_minimum_size = Vector2(34, 32)
+		minus.disabled = ask <= fl
+		var plus := _button("+", _change_ask.bind(g, 1), false, 0)
+		plus.custom_minimum_size = Vector2(34, 32)
+		plus.disabled = ask >= ceil_p
+		var val := _label(str(ask), 17, INK, false)
+		val.custom_minimum_size.x = 30
+		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		pr.add_child(minus)
+		pr.add_child(val)
+		pr.add_child(plus)
+		pr.add_child(_label(Loc.p("custo %s · mercado %d", "cost %s · market %d") % [_fmt(Game.avg_cost(g) if Game.s["stock"][g] > 0 else float(Content.BUY_PRICE[g])), Game.market_price(g)], 13, MUTED, false))
+		wv.add_child(pr)
 	cols.add_child(win)
 	var foot := _hbox()
 	foot.add_child(_spacer())
 	foot.add_child(_button(Loc.p("Abrir a loja", "Open the shop"), Game.open_shop, true, 220))
 	v.add_child(foot)
+
+
+func _change_ask(g: String, delta: int) -> void:
+	Game.set_ask(g, Game.get_ask(g) + delta)
 
 
 func _toggle_display(g: String) -> void:
@@ -487,22 +513,52 @@ func _customer_card(v: VBoxContainer) -> void:
 	col.add_child(_label("\"" + Game.customer_line(c) + "\"", 19))
 	var req := _hbox(8)
 	req.add_child(GoodIcon.new(c["good"], 34))
-	req.add_child(_label(Loc.p("Pede %s e oferece %d moedas.", "Asks for %s and offers %d coins.") % [Content.good_qty(c["good"], c["qty"]), c["price"]], 17, INK, false))
+	var ask: int = Game.get_ask(c["good"])
+	req.add_child(_label(Loc.p("Pede %s. Seu preço: %d por unidade (%d no total).", "Asks for %s. Your price: %d each (%d in total).") % [Content.good_qty(c["good"], c["qty"]), ask, ask * c["qty"]], 17, INK, false))
 	col.add_child(req)
+	var mood := "●".repeat(c["tries"]) + "○".repeat(Content.NEGOTIATION_TRIES - c["tries"])
+	var reply := ""
+	if c["reply"] == "almost":
+		reply = Loc.p("\"Hmm… está um pouco caro.\"", "\"Hmm... that's a bit steep.\"")
+	elif c["reply"] == "no":
+		reply = Loc.p("\"Isso é caro demais!\"", "\"That's far too expensive!\"")
+	col.add_child(_label(Loc.p("Paciência: %s   %s", "Patience: %s   %s") % [mood, reply], 15, WARN_RED if c["reply"] == "no" else MUTED))
 	var can := Game.can_serve(c)
 	if not can:
 		col.add_child(_label(Loc.p("Você não tem estoque suficiente para este pedido.", "You don't have enough stock for this order."), 15, WARN_RED))
+	var fl := Game.price_floor(c["good"])
+	if str(Game.s["day"]) + ":" + str(Game.s["cust_idx"]) != offer_key:
+		offer_key = str(Game.s["day"]) + ":" + str(Game.s["cust_idx"])
+		offer_unit = ask
+	offer_unit = clampi(offer_unit, fl, maxi(ask, fl))
+	var sl := HBoxContainer.new()
+	sl.add_theme_constant_override("separation", 10)
+	var offer_label := _label(Loc.p("Proposta: %d por unidade", "Offer: %d each") % offer_unit, 16, INK, false)
+	offer_label.custom_minimum_size.x = 210
+	var slider := HSlider.new()
+	slider.min_value = fl
+	slider.max_value = maxi(ask, fl + 1)
+	slider.step = 1
+	slider.value = offer_unit
+	slider.editable = can and ask > fl
+	slider.custom_minimum_size = Vector2(220, 28)
+	slider.value_changed.connect(func(x):
+		offer_unit = int(x)
+		offer_label.text = Loc.p("Proposta: %d por unidade", "Offer: %d each") % offer_unit)
+	sl.add_child(offer_label)
+	sl.add_child(slider)
+	col.add_child(sl)
 	var btns := _hbox(10)
-	var friend_price := int(round(c["price"] * Game.FRIEND_PRICE))
-	var b1 := _button(Loc.p("Vender (%d)", "Sell (%d)") % c["price"], Game.serve.bind("sell"), true, 180)
+	var b1 := _button(Loc.p("Propor", "Offer"), _propose, true, 150)
 	b1.disabled = not can
-	var b2 := _button(Loc.p("Preço de amigo (%d)", "Friend's price (%d)") % friend_price, Game.serve.bind("friend"), false, 220)
-	b2.disabled = not can
 	btns.add_child(b1)
-	btns.add_child(b2)
-	btns.add_child(_button(Loc.p("Recusar", "Decline"), Game.serve.bind("decline"), false, 130))
+	btns.add_child(_button(Loc.p("Deixar ir", "Let go"), Game.serve.bind("decline"), false, 130))
 	col.add_child(btns)
 	v.add_child(p)
+
+
+func _propose() -> void:
+	Game.propose(offer_unit)
 
 
 func _market_card(v: VBoxContainer) -> void:
