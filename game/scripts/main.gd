@@ -615,7 +615,16 @@ func _screen_summary() -> void:
 	var mem := Game.memory_of_tonight()
 	right.add_child(_label(Loc.p("A loja lembra", "The shop remembers"), 20))
 	right.add_child(_label(Loc.s(mem) if not mem.is_empty() else "…", 17))
-	if not Game.is_last_day():
+	for entry in Game.notebook_today():
+		var nb := _panel()
+		nb.add_theme_stylebox_override("panel", _box(Color("fbe9c6"), ACCENT, 10, 2, 8))
+		var nv := _vbox(3)
+		nb.add_child(nv)
+		nv.add_child(_label(Loc.s(entry["title"]), 15, ACCENT_DARK))
+		for line in entry["lines"][Loc.lang]:
+			nv.add_child(_label(line, 14, INK))
+		right.add_child(nb)
+	if not Game.is_last_day() and show_details:
 		var tomorrow: int = Game.s["day"] + 1
 		var c := Chain.commitment(tomorrow)
 		right.add_child(_label(Loc.p("O sorteio de amanhã já está selado: ", "Tomorrow's draw is already sealed: ") + (c.substr(0, 14) + "…" if c != "" else "?"), 14, MUTED))
@@ -660,6 +669,8 @@ func _screen_epilogue() -> void:
 	left.add_child(_label(Loc.s(end["title"]), 30, ACCENT_DARK))
 	left.add_child(_label(Loc.s(end["text"]), 17))
 	left.add_child(_label(Loc.p("Moedas finais: %d   Confiança: %d/10", "Final coins: %d   Trust: %d/10") % [Game.s["cash"], Game.s["trust"]], 16, MUTED))
+	left.add_child(_label(Loc.p("Caderno do Farol: %d de %d ideias vividas, %d vistas. É um registro do que você viu, separado das moedas.",
+		"Lighthouse Notebook: %d of %d ideas lived, %d seen. It records what you met, apart from your coins.") % [Game.concepts_lived(), Content.CONCEPTS.size(), Game.concepts_seen()], 15, INK))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED

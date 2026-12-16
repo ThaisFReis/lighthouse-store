@@ -4,6 +4,7 @@ extends Node
 signal changed
 
 const SAVE_PATH := "user://save.json"
+const SAVE_VERSION := 2
 const SUPPLIER_STOCK := 6
 const SCARCE_SUPPLIER_STOCK := 2
 const CUSTOMERS_PER_DAY := 4
@@ -28,6 +29,7 @@ func reset(season_seed: int = 0) -> void:
 		"log": [], "cash_at_dawn": Content.START_CASH, "trust_at_dawn": Content.START_TRUST,
 		"bought": {}, "customers": [], "cust_idx": 0, "market": [],
 		"night_choice": "", "night_extra": [], "gift_trust_given": false,
+		"save_version": SAVE_VERSION, "marks": {}, "concepts": {}, "notebook": [], "liquidated_loss": 0,
 		"season_id": randi() if season_seed == 0 else hash(["season", season_seed]), "done_days": 0,
 	}
 
@@ -59,6 +61,16 @@ func load_game() -> bool:
 		s["value"] = {}
 		for k in s["stock"]:
 			s["value"][k] = float(s["stock"][k] * Content.BUY_PRICE[k])
+	# save_version 1 -> 2: finance fields
+	for k in ["marks", "concepts"]:
+		if typeof(s.get(k)) != TYPE_DICTIONARY:
+			s[k] = {}
+	if typeof(s.get("notebook")) != TYPE_ARRAY:
+		s["notebook"] = []
+	s["liquidated_loss"] = int(s.get("liquidated_loss", 0))
+	s["save_version"] = SAVE_VERSION
+	for n in s["notebook"]:
+		n["day"] = int(n.get("day", 0))
 	for k in s["rel"]:
 		s["rel"][k] = int(s["rel"][k])
 	for k in s["bought"]:
@@ -545,8 +557,79 @@ func _condition_holds_for_record(c: Dictionary) -> bool:
 
 
 func to_summary() -> void:
+	_charge_expense()
 	s["phase"] = "summary"
 	_commit()
+
+
+# ---------- unexpected costs and the Caderno ----------
+
+func _see_concept(id: String, level: String) -> void:
+	var cur: String = s["concepts"].get(id, "")
+	if level == "lived" or cur == "":
+		s["concepts"][id] = level
+
+
+func _notebook_add(id: String) -> void:
+	for n in s["notebook"]:
+		if n["id"] == id and n["day"] == s["day"]:
+			return
+	s["notebook"].append({"id": id, "day": s["day"]})
+	_see_concept(Content.NOTEBOOK[id]["concept"], "seen")
+
+
+func notebook_today() -> Array:
+	var out: Array = []
+	for n in s["notebook"]:
+		if n["day"] == s["day"]:
+			out.append(Content.NOTEBOOK[n["id"]])
+	return out
+
+
+## Pays the day's unexpected cost, selling stock at half the sell price if cash is short.
+func _charge_expense() -> void:
+	var ex: Dictionary = Content.EXPENSES.get(s["day"], {})
+	if ex.is_empty() or s["marks"].has("reserve_%d" % s["day"]):
+		return
+	var cost: int = ex["cost"]
+	var covered: bool = s["cash"] >= cost
+	s["marks"]["reserve_%d" % s["day"]] = covered
+	var lost := 0
+	if not covered:
+		var goods: Array = Content.GOODS.duplicate()
+		goods.sort_custom(func(a, b): return Content.SELL_PRICE[a] < Content.SELL_PRICE[b])
+		for g in goods:
+			while s["cash"] < cost and s["stock"][g] > 0:
+				var price: int = maxi(1, int(Content.SELL_PRICE[g] * Content.LIQUIDATION_SHARE))
+				s["cash"] += price
+				lost += Content.SELL_PRICE[g] - price
+				_stock_out(g, 1)
+		s["liquidated_loss"] += lost
+	var paid: int = mini(cost, s["cash"])
+	s["cash"] -= paid
+	var title: Dictionary = ex["title"]
+	if covered:
+		add_log("%s: -%d moedas." % [title["pt"], paid], "%s: -%d coins." % [title["en"], paid])
+	elif paid < cost:
+		add_log("%s: faltaram %d moedas, mesmo vendendo o estoque." % [title["pt"], cost - paid], "%s: %d coins short even after selling stock." % [title["en"], cost - paid])
+	else:
+		add_log("%s: -%d moedas, com estoque vendido por metade do preço (perda de %d)." % [title["pt"], paid, lost], "%s: -%d coins, with stock sold at half price (lost %d)." % [title["en"], paid, lost])
+	var first: bool = not s["marks"].has("reserve_3") or s["day"] == 3
+	var id := ("reserve_ok" if covered else "reserve_short") if first else ("reserve_again_ok" if covered else "reserve_again_short")
+	_see_concept("reserve", "lived")
+	_notebook_add(id)
+
+
+func concepts_lived() -> int:
+	var n := 0
+	for k in s["concepts"]:
+		if s["concepts"][k] == "lived":
+			n += 1
+	return n
+
+
+func concepts_seen() -> int:
+	return s["concepts"].size()
 
 
 # ---------- after the night ----------

@@ -435,3 +435,69 @@ func good_qty(good: String, qty: int) -> String:
 
 func scarce_name(good: String) -> String:
 	return Loc.s(GOOD[good]["scarce"])
+
+
+# ---------- finance: unexpected costs, concepts, Caderno do Farol ----------
+
+## Unexpected costs charged at the end of the day (DEC-006). Liquidation sells stock at this share of the sell price.
+const LIQUIDATION_SHARE := 0.5
+const EXPENSES := {
+	3: {"cost": 15, "title": {"pt": "O telhado do depósito cedeu", "en": "The storeroom roof gave way"}},
+	5: {"cost": 20, "title": {"pt": "A balança quebrou", "en": "The scale broke"}},
+}
+
+const CONCEPTS := {
+	"reserve": {"pt": "Reserva de emergência", "en": "Emergency reserve"},
+	"compound": {"pt": "Juros compostos", "en": "Compound interest"},
+	"inflation": {"pt": "Inflação", "en": "Inflation"},
+	"scam": {"pt": "Golpes e promessas fáceis", "en": "Scams and easy promises"},
+	"liquidity": {"pt": "Liquidez", "en": "Liquidity"},
+	"cooperation": {"pt": "Poupar em grupo", "en": "Saving together"},
+	"margin": {"pt": "Margem e custo médio", "en": "Margin and average cost"},
+	"planning": {"pt": "Planejar antes de gastar", "en": "Planning before spending"},
+	"risk": {"pt": "Risco e retorno", "en": "Risk and return"},
+}
+
+## Three short lines each: what happened, the idea, one thing to try. Rates and time are compressed on purpose.
+const NOTEBOOK := {
+	"reserve_ok": {
+		"concept": "reserve",
+		"title": {"pt": "Caderno: o dinheiro guardado pagou o susto", "en": "Notebook: saved money paid for the scare"},
+		"lines": {
+			"pt": ["Você tinha moedas em caixa e pagou o imprevisto sem vender nada às pressas.",
+				"Isso é uma reserva de emergência: dinheiro separado para o que não dá para prever.",
+				"Para tentar: antes de gastar tudo no fornecedor, deixe um pouco de lado."],
+			"en": ["You had coins on hand and paid the surprise without selling anything in a hurry.",
+				"That is an emergency reserve: money set aside for what cannot be predicted.",
+				"To try: before spending it all at the supplier, keep a little aside."],
+		},
+	},
+	"reserve_short": {
+		"concept": "reserve",
+		"title": {"pt": "Caderno: vender com pressa custa caro", "en": "Notebook: selling in a hurry costs you"},
+		"lines": {
+			"pt": ["Faltou caixa e você vendeu estoque pela metade do preço para cobrir o imprevisto.",
+				"Quando o dinheiro está preso em mercadoria, pagar depressa tem um custo: a liquidez.",
+				"Para tentar: mantenha moedas em caixa antes dos dias em que costuma dar problema."],
+			"en": ["You were short of cash and sold stock at half price to cover the surprise.",
+				"When money is tied up in goods, paying quickly has a cost: liquidity.",
+				"To try: keep coins on hand before the days when trouble tends to come."],
+		},
+	},
+	"reserve_again_ok": {
+		"concept": "reserve",
+		"title": {"pt": "Caderno: de novo, e dessa vez estava pronto", "en": "Notebook: again, and this time you were ready"},
+		"lines": {
+			"pt": ["Outro imprevisto, e o caixa cobriu.", "Imprevistos voltam; a reserva é o que os torna pequenos.", "Para tentar: veja quanto de caixa você manteria se soubesse que vem outro."],
+			"en": ["Another surprise, and the cash covered it.", "Surprises come back; a reserve is what makes them small.", "To try: see how much cash you would keep if you knew another was coming."],
+		},
+	},
+	"reserve_again_short": {
+		"concept": "reserve",
+		"title": {"pt": "Caderno: o mesmo susto, o mesmo preço", "en": "Notebook: same scare, same price"},
+		"lines": {
+			"pt": ["Outro imprevisto e outra venda apressada.", "Repetir o erro mostra o padrão: sem reserva, o imprevisto sai mais caro.", "Para tentar: separe a reserva primeiro e compre mercadoria com o resto."],
+			"en": ["Another surprise and another hurried sale.", "Repeating it shows the pattern: without a reserve, the surprise costs more.", "To try: set the reserve aside first and buy goods with the rest."],
+		},
+	},
+}
