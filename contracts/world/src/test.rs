@@ -1,7 +1,10 @@
 #![cfg(test)]
 
 use super::*;
-use soroban_sdk::{testutils::{Address as _, Ledger}, Address, Bytes, BytesN, Env};
+use soroban_sdk::{
+    testutils::{Address as _, Ledger},
+    Address, Bytes, BytesN, Env,
+};
 
 const START: u64 = 1_000_000;
 const DAY: u64 = 120;
@@ -50,7 +53,10 @@ fn world_day_follows_the_clock_and_caps_at_the_season_end() {
 #[test]
 fn init_runs_once() {
     let (env, c, admin) = setup();
-    assert_eq!(c.try_init(&admin, &START, &DAY, &7), Err(Ok(Error::AlreadyInitialized)));
+    assert_eq!(
+        c.try_init(&admin, &START, &DAY, &7),
+        Err(Ok(Error::AlreadyInitialized))
+    );
     let _ = env;
 }
 
@@ -81,7 +87,10 @@ fn a_wrong_omen_or_salt_is_rejected() {
     c.commit(&1, &hash_of(&env, 1, 1, &s));
     at(&env, START);
     assert_eq!(c.try_reveal(&1, &2, &s), Err(Ok(Error::RevealMismatch)));
-    assert_eq!(c.try_reveal(&1, &1, &salt(&env, 4)), Err(Ok(Error::RevealMismatch)));
+    assert_eq!(
+        c.try_reveal(&1, &1, &salt(&env, 4)),
+        Err(Ok(Error::RevealMismatch))
+    );
     assert_eq!(c.omen_of(&1), None);
     c.reveal(&1, &1, &s);
     assert_eq!(c.try_reveal(&1, &1, &s), Err(Ok(Error::AlreadyRevealed)));
@@ -91,8 +100,14 @@ fn a_wrong_omen_or_salt_is_rejected() {
 fn reveal_needs_a_prior_commitment_and_a_valid_omen() {
     let (env, c, _) = setup();
     at(&env, START);
-    assert_eq!(c.try_reveal(&1, &0, &salt(&env, 1)), Err(Ok(Error::NotCommitted)));
-    assert_eq!(c.try_reveal(&1, &9, &salt(&env, 1)), Err(Ok(Error::BadOmen)));
+    assert_eq!(
+        c.try_reveal(&1, &0, &salt(&env, 1)),
+        Err(Ok(Error::NotCommitted))
+    );
+    assert_eq!(
+        c.try_reveal(&1, &9, &salt(&env, 1)),
+        Err(Ok(Error::BadOmen))
+    );
 }
 
 #[test]
@@ -116,14 +131,23 @@ fn a_night_is_recorded_once_and_never_ahead_of_the_world_day() {
 
     at(&env, START);
     // sealed: the night cannot be played yet
-    assert_eq!(c.try_play_night(&player, &1, &0), Err(Ok(Error::NotRevealed)));
+    assert_eq!(
+        c.try_play_night(&player, &1, &0),
+        Err(Ok(Error::NotRevealed))
+    );
     c.reveal(&1, &3, &s1);
     c.play_night(&player, &1, &2);
     assert_eq!(c.night_choice(&player, &1), Some(2));
     assert_eq!(c.nights_played(&player), 1);
-    assert_eq!(c.try_play_night(&player, &1, &1), Err(Ok(Error::AlreadyPlayed)));
+    assert_eq!(
+        c.try_play_night(&player, &1, &1),
+        Err(Ok(Error::AlreadyPlayed))
+    );
     // day 2 has not begun
-    assert_eq!(c.try_play_night(&player, &2, &0), Err(Ok(Error::DayNotStarted)));
+    assert_eq!(
+        c.try_play_night(&player, &2, &0),
+        Err(Ok(Error::DayNotStarted))
+    );
 
     // a player who was away can still catch up on a past night
     at(&env, START + DAY * 3);

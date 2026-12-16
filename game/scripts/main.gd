@@ -40,6 +40,8 @@ func _ready() -> void:
 	content.offset_right = -36
 	content.offset_bottom = -16
 	add_child(content)
+	if OS.is_debug_build() and not OS.has_feature("web"):
+		add_child(load("res://scripts/dev_panel.gd").new())
 	Game.changed.connect(_render)
 	Loc.language_changed.connect(_render)
 	Chain.updated.connect(_on_chain_updated)

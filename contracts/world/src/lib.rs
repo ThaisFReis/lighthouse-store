@@ -7,8 +7,7 @@
 #![no_std]
 
 use soroban_sdk::{
-    contract, contracterror, contractevent, contractimpl, contracttype, Address, Bytes, BytesN,
-    Env,
+    contract, contracterror, contractevent, contractimpl, contracttype, Address, Bytes, BytesN, Env,
 };
 
 /// Number of distinct omens (bread, candles, oil, blankets).
@@ -106,7 +105,13 @@ fn preimage(env: &Env, day: u32, omen: u32, salt: &BytesN<32>) -> Bytes {
 #[contractimpl]
 impl World {
     /// Sets the season clock. Callable once.
-    pub fn init(env: Env, admin: Address, start: u64, day_len: u64, days: u32) -> Result<(), Error> {
+    pub fn init(
+        env: Env,
+        admin: Address,
+        start: u64,
+        day_len: u64,
+        days: u32,
+    ) -> Result<(), Error> {
         if env.storage().instance().has(&Key::Config) {
             return Err(Error::AlreadyInitialized);
         }
@@ -116,7 +121,12 @@ impl World {
         }
         env.storage().instance().set(
             &Key::Config,
-            &Config { admin, start, day_len, days },
+            &Config {
+                admin,
+                start,
+                day_len,
+                days,
+            },
         );
         env.storage().instance().extend_ttl(TTL_THRESHOLD, TTL_BUMP);
         Ok(())
@@ -134,7 +144,9 @@ impl World {
             return Err(Error::AlreadyCommitted);
         }
         env.storage().persistent().set(&key, &hash);
-        env.storage().persistent().extend_ttl(&key, TTL_THRESHOLD, TTL_BUMP);
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, TTL_THRESHOLD, TTL_BUMP);
         Ok(())
     }
 
@@ -160,12 +172,17 @@ impl World {
             .persistent()
             .get(&Key::Commit(day))
             .ok_or(Error::NotCommitted)?;
-        let digest = env.crypto().sha256(&preimage(&env, day, omen, &salt)).to_bytes();
+        let digest = env
+            .crypto()
+            .sha256(&preimage(&env, day, omen, &salt))
+            .to_bytes();
         if digest != committed {
             return Err(Error::RevealMismatch);
         }
         env.storage().persistent().set(&omen_key, &omen);
-        env.storage().persistent().extend_ttl(&omen_key, TTL_THRESHOLD, TTL_BUMP);
+        env.storage()
+            .persistent()
+            .extend_ttl(&omen_key, TTL_THRESHOLD, TTL_BUMP);
         Revealed { day, omen }.publish(&env);
         Ok(())
     }
@@ -188,12 +205,21 @@ impl World {
             return Err(Error::AlreadyPlayed);
         }
         env.storage().persistent().set(&key, &choice);
-        env.storage().persistent().extend_ttl(&key, TTL_THRESHOLD, TTL_BUMP);
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, TTL_THRESHOLD, TTL_BUMP);
         let count_key = Key::Played(player.clone());
         let n: u32 = env.storage().persistent().get(&count_key).unwrap_or(0);
         env.storage().persistent().set(&count_key, &(n + 1));
-        env.storage().persistent().extend_ttl(&count_key, TTL_THRESHOLD, TTL_BUMP);
-        NightPlayed { player, day, choice }.publish(&env);
+        env.storage()
+            .persistent()
+            .extend_ttl(&count_key, TTL_THRESHOLD, TTL_BUMP);
+        NightPlayed {
+            player,
+            day,
+            choice,
+        }
+        .publish(&env);
         Ok(())
     }
 
@@ -223,7 +249,10 @@ impl World {
     }
 
     pub fn nights_played(env: Env, player: Address) -> u32 {
-        env.storage().persistent().get(&Key::Played(player)).unwrap_or(0)
+        env.storage()
+            .persistent()
+            .get(&Key::Played(player))
+            .unwrap_or(0)
     }
 }
 
