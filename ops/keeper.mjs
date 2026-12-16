@@ -150,12 +150,21 @@ async function run() {
       }
     }
     const end = (start + dayLen * days) * 1000;
-    if (Date.now() < end) await sleep(end - Date.now() + 2000);
+    if (Date.now() < end) await sleep(end - Date.now() + 15000);
     if (process.argv.includes('--once')) break;
-    const next = nowSec() + gap;
-    console.log('new_season', await send(kp, 'new_season', u64(next), u64(dayLen), u32(days)));
+    // The ledger clock trails the wall clock by a few seconds, so retry while the season is "not over" yet.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        console.log('new_season', await send(kp, 'new_season', u64(nowSec() + gap), u64(dayLen), u32(days)));
+        break;
+      } catch (e) {
+        if (attempt >= 8) throw e;
+        console.log(`new_season attempt ${attempt + 1}: ${e.message}`);
+        await sleep(6000);
+      }
+    }
     await sealSeason(kp, season + 1, days);
-    console.log(`season ${season + 1} starts at ${new Date(next * 1000).toISOString()}`);
+    console.log(`season ${season + 1} sealed`);
   }
   console.log('stopped');
 }
