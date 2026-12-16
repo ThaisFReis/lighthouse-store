@@ -4,7 +4,7 @@ extends Node
 signal changed
 
 const SAVE_PATH := "user://save.json"
-const SAVE_VERSION := 2
+const SAVE_VERSION := 3
 const SUPPLIER_STOCK := 6
 const SCARCE_SUPPLIER_STOCK := 2
 const CUSTOMERS_PER_DAY := 4
@@ -29,7 +29,7 @@ func reset(season_seed: int = 0) -> void:
 		"log": [], "cash_at_dawn": Content.START_CASH, "trust_at_dawn": Content.START_TRUST,
 		"bought": {}, "customers": [], "cust_idx": 0, "market": [],
 		"night_choice": "", "night_extra": [], "gift_trust_given": false,
-		"save_version": SAVE_VERSION, "marks": {}, "concepts": {}, "notebook": [], "liquidated_loss": 0,
+		"save_version": SAVE_VERSION, "marks": {}, "concepts": {}, "notebook": [], "liquidated_loss": 0, "vault": 0.0, "vault_in": 0.0, "vault_hist": [],
 		"season_id": randi() if season_seed == 0 else hash(["season", season_seed]), "done_days": 0,
 	}
 
@@ -68,6 +68,10 @@ func load_game() -> bool:
 	if typeof(s.get("notebook")) != TYPE_ARRAY:
 		s["notebook"] = []
 	s["liquidated_loss"] = int(s.get("liquidated_loss", 0))
+	s["vault"] = float(s.get("vault", 0.0))
+	s["vault_in"] = float(s.get("vault_in", 0.0))
+	if typeof(s.get("vault_hist")) != TYPE_ARRAY:
+		s["vault_hist"] = []
 	s["save_version"] = SAVE_VERSION
 	for n in s["notebook"]:
 		n["day"] = int(n.get("day", 0))
@@ -108,6 +112,7 @@ func start_testnet_season() -> void:
 
 func _begin_day(d: int) -> void:
 	s["day"] = d
+	_record_vault()
 	s["cash_at_dawn"] = s["cash"]
 	s["trust_at_dawn"] = s["trust"]
 	s["log"] = []
@@ -558,6 +563,9 @@ func _condition_holds_for_record(c: Dictionary) -> bool:
 
 func to_summary() -> void:
 	_charge_expense()
+	if s["day"] == Content.DAYS and (s["vault"] > 0.0 or s["vault_in"] > 0.0):
+		_see_concept("compound", "lived")
+		_notebook_add("compound_end")
 	s["phase"] = "summary"
 	_commit()
 
@@ -570,19 +578,23 @@ func _see_concept(id: String, level: String) -> void:
 		s["concepts"][id] = level
 
 
+func _notebook_def(id: String) -> Dictionary:
+	return Content.NOTEBOOK[id] if Content.NOTEBOOK.has(id) else Content.NOTEBOOK_VAULT[id]
+
+
 func _notebook_add(id: String) -> void:
 	for n in s["notebook"]:
 		if n["id"] == id and n["day"] == s["day"]:
 			return
 	s["notebook"].append({"id": id, "day": s["day"]})
-	_see_concept(Content.NOTEBOOK[id]["concept"], "seen")
+	_see_concept(_notebook_def(id)["concept"], "seen")
 
 
 func notebook_today() -> Array:
 	var out: Array = []
 	for n in s["notebook"]:
 		if n["day"] == s["day"]:
-			out.append(Content.NOTEBOOK[n["id"]])
+			out.append(_notebook_def(n["id"]))
 	return out
 
 
@@ -620,6 +632,50 @@ func _charge_expense() -> void:
 	_notebook_add(id)
 
 
+# ---------- free vault ----------
+
+func vault_whole() -> int:
+	return int(floor(s["vault"] + 0.000001))
+
+
+func vault_deposit(amount: int) -> bool:
+	if amount <= 0 or amount > s["cash"]:
+		return false
+	s["cash"] -= amount
+	s["vault"] += amount
+	s["vault_in"] += amount
+	_see_concept("compound", "seen")
+	_notebook_add("compound_first")
+	_commit()
+	return true
+
+
+func vault_withdraw(amount: int) -> bool:
+	if amount <= 0 or amount > vault_whole():
+		return false
+	var before: float = s["vault"]
+	s["vault"] -= amount
+	s["cash"] += amount
+	s["vault_in"] = maxf(0.0, s["vault_in"] - amount * (s["vault_in"] / before if before > 0.0 else 0.0))
+	_commit()
+	return true
+
+
+## One world day of interest.
+func vault_accrue() -> void:
+	s["vault"] *= 1.0 + Content.VAULT_RATE
+
+
+func _record_vault(day: int = -1) -> void:
+	var d: int = s["day"] if day < 0 else day
+	var point := {"day": d, "vault": s["vault"], "plain": s["vault_in"]}
+	for i in s["vault_hist"].size():
+		if int(s["vault_hist"][i]["day"]) == d:
+			s["vault_hist"][i] = point
+			return
+	s["vault_hist"].append(point)
+
+
 func concepts_lived() -> int:
 	var n := 0
 	for k in s["concepts"]:
@@ -643,7 +699,14 @@ func can_start_next_day() -> bool:
 
 
 func next_day() -> void:
+	vault_accrue()
 	if is_last_day():
+		_record_vault(s["day"] + 1)
+		var out := vault_whole()
+		if out > 0:
+			s["cash"] += out
+			add_log("O cofre foi pago: +%d moedas." % out, "The vault was paid out: +%d coins." % out)
+		s["vault"] = 0.0
 		s["phase"] = "epilogue"
 		_commit()
 		return

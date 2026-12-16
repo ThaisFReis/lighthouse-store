@@ -389,7 +389,10 @@ func _screen_morning() -> void:
 	content.add_child(v)
 	var banner := _panel()
 	banner.add_theme_stylebox_override("panel", _box(Color("fbe9c6"), ACCENT, 12, 2, 10))
-	banner.add_child(_label(_omen_line(), 16, INK))
+	var brow := _hbox(16)
+	brow.add_child(_label(_omen_line(), 16, INK))
+	brow.add_child(_vault_panel(false))
+	banner.add_child(brow)
 	v.add_child(banner)
 	if Game.s["day"] == 1:
 		v.add_child(_label(Loc.p("Como jogar: de manhã compre no fornecedor e escolha a vitrine; à tarde atenda os clientes; à noite decida. Cada escolha custa algo.",
@@ -609,6 +612,7 @@ func _screen_summary() -> void:
 	for e in Game.s["log"]:
 		lv.add_child(_label("• " + Loc.s(e), 15, MUTED))
 	left.add_child(scroll)
+	left.add_child(_vault_panel(true))
 	var right := _vbox(8)
 	right.custom_minimum_size.x = 420
 	h.add_child(right)
@@ -639,6 +643,33 @@ func _screen_summary() -> void:
 		right.add_child(_button(Loc.p("Seguir e esperar", "Continue and wait"), Game.next_day, true, 240))
 		if Chain.backend == "local":
 			right.add_child(_button(Loc.p("Pular a espera (só demo)", "Skip the wait (demo only)"), _skip_wait, false, 240))
+
+
+func _vault_panel(with_chart: bool) -> Control:
+	var box := _vbox(4)
+	var row := _hbox(8)
+	row.size_flags_horizontal = Control.SIZE_SHRINK_END
+	var bal: float = Game.s["vault"]
+	row.add_child(_label(Loc.p("Cofre da vila (2%% ao dia, sem multa): %.1f moedas", "Village vault (2%% per day, no penalty): %.1f coins") % bal, 16, INK, false))
+	for a in [10, 25]:
+		var b := _button(Loc.p("Guardar %d", "Save %d") % a, _vault_put.bind(a), false, 0)
+		b.disabled = Game.s["cash"] < a
+		row.add_child(b)
+	var w := _button(Loc.p("Tirar tudo", "Take all"), _vault_take_all, false, 0)
+	w.disabled = Game.vault_whole() <= 0
+	row.add_child(w)
+	box.add_child(row)
+	if with_chart:
+		box.add_child(VaultChart.new())
+	return box
+
+
+func _vault_put(a: int) -> void:
+	Game.vault_deposit(a)
+
+
+func _vault_take_all() -> void:
+	Game.vault_withdraw(Game.vault_whole())
 
 
 func _screen_waiting() -> void:
