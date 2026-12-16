@@ -393,7 +393,7 @@ func _screen_morning() -> void:
 	v.add_child(banner)
 	if Game.s["day"] == 1:
 		v.add_child(_label(Loc.p("Como jogar: de manhã compre no fornecedor e escolha a vitrine; à tarde atenda os clientes; à noite decida. Cada escolha custa algo.",
-			"How to play: in the morning buy from the supplier and pick the display; in the afternoon serve customers; at night decide. Every choice costs something."), 15, INK))
+			"How to play: in the morning buy from the supplier and pick the display; in the afternoon serve customers; at night decide. Every choice costs something."), 15, PAPER))
 	var cols := _hbox(12)
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(cols)
