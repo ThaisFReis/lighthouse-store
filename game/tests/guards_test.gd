@@ -28,7 +28,7 @@ func _initialize() -> void:
 # INV-09: every dictionary that carries a language key carries both, and neither is empty.
 func _i18n(content) -> void:
 	var walked := [0]
-	for name in ["GOOD", "VILLAGERS", "MEMORY", "NIGHTS", "ENDINGS", "PEERS", "EXPENSES", "CONCEPTS", "NOTEBOOK", "NOTEBOOK_VAULT", "NOTEBOOK_INFLATION", "BROKER", "NOTEBOOK_SCAM"]:
+	for name in ["GOOD", "VILLAGERS", "MEMORY", "NIGHTS", "ENDINGS", "PEERS", "EXPENSES", "CONCEPTS", "NOTEBOOK", "NOTEBOOK_VAULT", "NOTEBOOK_INFLATION", "BROKER", "NOTEBOOK_SCAM", "NOTEBOOK_MARGIN"]:
 		_walk(content.get(name), name, walked)
 	check(walked[0] > 100, "i18n walk visited the content tables (%d text pairs)" % walked[0])
 

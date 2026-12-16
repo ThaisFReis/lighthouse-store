@@ -46,13 +46,11 @@ func _initialize() -> void:
 	var p1: float = game.power_for(1)
 	var p7: float = game.power_for(7)
 	check(p1 > p7 and absf(p1 - 100.0 / 3.0) < 0.01, "100 coins buy fewer breads on day 7 (%.1f vs %.1f)" % [p1, p7])
-	# customers: offers grow slowly with the customer index
+	# customers: what they pay follows the customer index (market price), never the supplier index
 	game.start_season(100000, 6)
 	game.dev_jump(7)
-	game.open_shop()
-	for c in game.s["customers"]:
-		var floor_price: float = content.SELL_PRICE[c["good"]] * c["qty"] * (0.6 if content.VILLAGERS[c["v"]]["needy"] else 1.0)
-		check(c["price"] >= int(round(floor_price)), "offers never fall below the base price")
+	var gd: String = "bread" if game.scarce_good() != "bread" else "candle"
+	check(absf(game.market_unit(gd) - content.SELL_PRICE[gd] * game.customer_index(7)) < 0.001, "market price grows with the customer index")
 	# Caderno entries on days 4 and 7, concept lived at the end
 	game.start_season(100000, 6)
 	for d in range(1, 8):
