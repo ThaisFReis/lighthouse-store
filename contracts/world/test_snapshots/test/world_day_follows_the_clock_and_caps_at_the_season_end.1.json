@@ -101,6 +101,14 @@
                           },
                           {
                             "key": {
+                              "symbol": "season"
+                            },
+                            "val": {
+                              "u32": 1
+                            }
+                          },
+                          {
+                            "key": {
                               "symbol": "start"
                             },
                             "val": {

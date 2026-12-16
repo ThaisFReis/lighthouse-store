@@ -161,6 +161,9 @@
                   },
                   {
                     "u32": 1
+                  },
+                  {
+                    "u32": 1
                   }
                 ]
               },
@@ -187,6 +190,9 @@
                     "symbol": "Commit"
                   },
                   {
+                    "u32": 1
+                  },
+                  {
                     "u32": 2
                   }
                 ]
@@ -211,7 +217,76 @@
               "key": {
                 "vec": [
                   {
+                    "symbol": "Count"
+                  },
+                  {
+                    "u32": 1
+                  },
+                  {
+                    "u32": 1
+                  },
+                  {
+                    "u32": 2
+                  }
+                ]
+              },
+              "durability": "persistent",
+              "val": {
+                "u32": 1
+              }
+            }
+          },
+          "ext": "v0"
+        },
+        "live_until": 518400
+      },
+      {
+        "entry": {
+          "last_modified_ledger_seq": 0,
+          "data": {
+            "contract_data": {
+              "ext": "v0",
+              "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM",
+              "key": {
+                "vec": [
+                  {
+                    "symbol": "Count"
+                  },
+                  {
+                    "u32": 1
+                  },
+                  {
+                    "u32": 2
+                  },
+                  {
+                    "u32": 1
+                  }
+                ]
+              },
+              "durability": "persistent",
+              "val": {
+                "u32": 1
+              }
+            }
+          },
+          "ext": "v0"
+        },
+        "live_until": 518400
+      },
+      {
+        "entry": {
+          "last_modified_ledger_seq": 0,
+          "data": {
+            "contract_data": {
+              "ext": "v0",
+              "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM",
+              "key": {
+                "vec": [
+                  {
                     "symbol": "Night"
+                  },
+                  {
+                    "u32": 1
                   },
                   {
                     "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHK3M"
@@ -242,6 +317,9 @@
                 "vec": [
                   {
                     "symbol": "Night"
+                  },
+                  {
+                    "u32": 1
                   },
                   {
                     "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHK3M"
@@ -275,6 +353,9 @@
                   },
                   {
                     "u32": 1
+                  },
+                  {
+                    "u32": 1
                   }
                 ]
               },
@@ -299,6 +380,9 @@
                 "vec": [
                   {
                     "symbol": "Omen"
+                  },
+                  {
+                    "u32": 1
                   },
                   {
                     "u32": 2
@@ -326,6 +410,9 @@
                 "vec": [
                   {
                     "symbol": "Played"
+                  },
+                  {
+                    "u32": 1
                   },
                   {
                     "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHK3M"
@@ -389,6 +476,14 @@
                             },
                             "val": {
                               "u32": 7
+                            }
+                          },
+                          {
+                            "key": {
+                              "symbol": "season"
+                            },
+                            "val": {
+                              "u32": 1
                             }
                           },
                           {
