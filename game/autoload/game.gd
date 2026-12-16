@@ -176,6 +176,19 @@ func go_title() -> void:
 	_commit()
 
 
+## Shows the prologue before the first morning of a new season (the UI calls this after starting one).
+func show_prologue() -> void:
+	s["after_prologue"] = s["phase"]
+	s["phase"] = "prologue"
+	_commit()
+
+
+func end_prologue() -> void:
+	if s["phase"] == "prologue":
+		s["phase"] = s.get("after_prologue", "morning")
+		_commit()
+
+
 func resume() -> void:
 	if s.get("phase", "title") == "title":
 		s["phase"] = "morning"

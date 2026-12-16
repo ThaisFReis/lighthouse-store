@@ -317,11 +317,11 @@ func _refresh_chrome() -> void:
 	scene_view.set_phase(ph)
 	top_left.text = Loc.p("Armazém do Farol", "The Lighthouse Store") + ("" if ph == "title" else "  ·  " + Chain.backend_label())
 	var phase_names := {
-		"title": "", "morning": Loc.p("Manhã", "Morning"), "afternoon": Loc.p("Tarde", "Afternoon"), "broker": Loc.p("Entardecer", "Dusk"),
+		"title": "", "prologue": "", "morning": Loc.p("Manhã", "Morning"), "afternoon": Loc.p("Tarde", "Afternoon"), "broker": Loc.p("Entardecer", "Dusk"),
 		"night": Loc.p("Noite", "Night"), "summary": Loc.p("Balanço", "Summary"),
 		"waiting": Loc.p("Espera", "Waiting"), "epilogue": Loc.p("Epílogo", "Epilogue"),
 	}
-	if ph in ["title", "epilogue"]:
+	if ph in ["title", "epilogue", "prologue"]:
 		top_mid.text = ""
 	else:
 		top_mid.text = (Loc.p("Dia %d/%d", "Day %d/%d") % [Game.s["day"], Content.DAYS] if compact else Loc.p("Dia %d de %d", "Day %d of %d") % [Game.s["day"], Content.DAYS]) + "  ·  " + phase_names[ph]
@@ -357,6 +357,7 @@ func _render() -> void:
 	wait_label = null
 	match Game.s["phase"]:
 		"title": _screen_title()
+		"prologue": _screen_prologue()
 		"morning": _screen_morning()
 		"afternoon": _screen_afternoon()
 		"broker": _screen_broker()
@@ -448,6 +449,21 @@ func _new_season() -> void:
 	else:
 		Chain.use_local()
 		Game.start_season(day_len_choice)
+	Game.show_prologue()
+
+
+# ---------- prologue ----------
+
+func _screen_prologue() -> void:
+	var p := _panel()
+	var v := _vbox(14)
+	p.add_child(v)
+	v.add_child(_label(Loc.p("A Grande Maré", "The Great Tide"), 32, ACCENT_DARK))
+	v.add_child(_label(Loc.s(Content.PROLOGUE), 18))
+	v.add_child(_label(Loc.p("Como jogar: de manhã compre no fornecedor e escolha a vitrine; à tarde atenda os clientes e negocie o preço; à noite decida. Cada escolha custa algo. Doações às obras da vila ajudam todos, mas saem do seu caixa.",
+		"How to play: in the morning buy from the supplier and pick the display; in the afternoon serve customers and haggle; at night decide. Every choice costs something. Donations to the village works help everyone, but come out of your cash."), 15, MUTED))
+	v.add_child(_button(Loc.p("Abrir o armazém", "Open the store"), Game.end_prologue, true, 240))
+	_center(p, 860)
 
 
 # ---------- morning ----------
@@ -473,9 +489,6 @@ func _screen_morning() -> void:
 	brow.add_child(_vault_panel(false))
 	banner.add_child(brow)
 	v.add_child(banner)
-	if Game.s["day"] == 1:
-		var pro := _label(Loc.s(Content.PROLOGUE), 15, PAPER)
-		v.add_child(pro)
 	v.add_child(_works_panel())
 	if Game.s["day"] == 1:
 		v.add_child(_label(Loc.p("Como jogar: de manhã compre no fornecedor e escolha a vitrine; à tarde atenda os clientes; à noite decida. Cada escolha custa algo.",

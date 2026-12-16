@@ -64,5 +64,12 @@ func _initialize() -> void:
 	check(game.load_game() and game.work_progress("quay") == 0 and not game.work_built("quay"), "old save migrates")
 	# prologue text exists in both languages
 	check(content.PROLOGUE.has("pt") and content.PROLOGUE.has("en"), "prologue in both languages")
+	game.start_season(100000, 6)
+	game.show_prologue()
+	check(game.s["phase"] == "prologue", "a new season opens with the prologue")
+	game.end_prologue()
+	check(game.s["phase"] == "morning" and game.s["day"] == 1, "the prologue leads to the first morning")
+	game.end_prologue()
+	check(game.s["phase"] == "morning", "ending the prologue twice changes nothing")
 	print("village: checks ", checks, ", failures ", failures)
 	quit(1 if failures > 0 else 0)
