@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // Season operator for the Lighthouse Store world contract (Stellar testnet).
 //
-//   ADMIN_SECRET=S... node keeper.mjs start [--day-len 300] [--delay 60]
-//   ADMIN_SECRET=S... node keeper.mjs run
+//   ADMIN_SECRET=S... node keeper.mjs init [--day-len 120] [--delay 60]   (first season of a fresh contract)
+//   ADMIN_SECRET=S... node keeper.mjs run [--once] [--gap 90]            (reveals days; starts new seasons)
 //   node keeper.mjs status
 //
-// `start` seals the omen of every day of the season (commit) and sets the clock (init).
-// `run` reveals each day's omen when that world day begins. The omens and salts live in
-// season.json, which stays private to the operator until each day is revealed.
+// `init` sets the clock of season 1 and seals the omen of every day (commit).
+// `run` reveals each day's omen when that world day begins and, when a season is over, starts the
+// next one on the same contract. Omens and salts live in season.json, private to the operator.
 import { randomBytes } from 'node:crypto';
 import { commitment } from './commitment.mjs';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -64,66 +64,114 @@ async function send(kp, method, ...args) {
 const u32 = (n) => nativeToScVal(n, { type: 'u32' });
 const u64 = (n) => nativeToScVal(BigInt(n), { type: 'u64' });
 const bytes = (buf) => xdr.ScVal.scvBytes(buf);
+const nowSec = () => Math.floor(Date.now() / 1000);
 
-async function start() {
-  const kp = adminKeypair();
-  const dayLen = Number(arg('day-len', 300));
-  const delay = Number(arg('delay', 60));
-  const startAt = Math.floor(Date.now() / 1000) + delay;
-  const season = { contract: cfg.contract, start: startAt, dayLen, days: DAYS, omens: [], salts: [], commits: [] };
-  for (let d = 1; d <= DAYS; d++) {
-    const omen = randomBytes(1)[0] % OMENS;
-    const salt = randomBytes(32);
-    season.omens.push(omen);
-    season.salts.push(salt.toString('hex'));
-    season.commits.push(commitment(d, omen, salt).toString('hex'));
-  }
-  writeFileSync(seasonFile, JSON.stringify(season, null, 2));
-  console.log('init  ', await send(kp, 'init', new Address(kp.publicKey()).toScVal(), u64(startAt), u64(dayLen), u32(DAYS)));
-  for (let d = 1; d <= DAYS; d++) {
-    console.log(`commit day ${d}`, await send(kp, 'commit', u32(d), bytes(Buffer.from(season.commits[d - 1], 'hex'))));
-  }
-  console.log(`season starts at ${new Date(startAt * 1000).toISOString()}, ${dayLen}s per world day`);
+// season.json keeps the private omens and salts of each season: { "<season>": { omens, salts, commits } }.
+function loadSeasons() {
+  return existsSync(seasonFile) ? JSON.parse(readFileSync(seasonFile, 'utf8')) : {};
 }
 
-async function run() {
-  const kp = adminKeypair();
-  const season = JSON.parse(readFileSync(seasonFile, 'utf8'));
-  for (let d = 1; d <= season.days; d++) {
-    const at = (season.start + (d - 1) * season.dayLen) * 1000;
-    const wait = at - Date.now();
-    if (wait > 0) {
-      console.log(`waiting ${Math.ceil(wait / 1000)}s for world day ${d}`);
-      await sleep(wait + 2000);
+function saveSeasons(all) {
+  writeFileSync(seasonFile, JSON.stringify(all, null, 2));
+}
+
+// Draws and records the omens of a season locally, then seals every day on chain.
+async function sealSeason(kp, season, days) {
+  const all = loadSeasons();
+  if (!all[season]) {
+    const entry = { omens: [], salts: [], commits: [] };
+    for (let d = 1; d <= days; d++) {
+      const omen = randomBytes(1)[0] % OMENS;
+      const salt = randomBytes(32);
+      entry.omens.push(omen);
+      entry.salts.push(salt.toString('hex'));
+      entry.commits.push(commitment(d, omen, salt).toString('hex'));
     }
-    const already = await read('omen_of', u32(d));
-    if (already !== undefined && already !== null) {
-      console.log(`day ${d} already revealed: omen ${already}`);
-      continue;
-    }
-    for (let attempt = 0; attempt < 5; attempt++) {
-      try {
-        console.log(`reveal day ${d} omen ${season.omens[d - 1]}`, await send(kp, 'reveal', u32(d), u32(season.omens[d - 1]), bytes(Buffer.from(season.salts[d - 1], 'hex'))));
-        break;
-      } catch (e) {
-        console.log(`day ${d} attempt ${attempt + 1}: ${e.message}`);
-        await sleep(4000);
-      }
+    all[season] = entry;
+    saveSeasons(all);
+  }
+  const entry = all[season];
+  for (let d = 1; d <= days; d++) {
+    const sealed = await read('commitment', u32(season), u32(d));
+    if (sealed) continue;
+    try {
+      console.log(`season ${season} commit day ${d}`, await send(kp, 'commit', u32(d), bytes(Buffer.from(entry.commits[d - 1], 'hex'))));
+    } catch (e) {
+      console.log(`season ${season} day ${d} not sealed: ${e.message}`);
     }
   }
-  console.log('season complete');
+}
+
+// First season of a fresh contract.
+async function init() {
+  const kp = adminKeypair();
+  const dayLen = Number(arg('day-len', 120));
+  const delay = Number(arg('delay', 60));
+  const startAt = nowSec() + delay;
+  console.log('init', await send(kp, 'init', new Address(kp.publicKey()).toScVal(), u64(startAt), u64(dayLen), u32(DAYS)));
+  await sealSeason(kp, 1, DAYS);
+  console.log(`season 1 starts at ${new Date(startAt * 1000).toISOString()}, ${dayLen}s per world day`);
+}
+
+// Runs forever: reveals each day when it begins, and starts the next season when one ends.
+async function run() {
+  const kp = adminKeypair();
+  const gap = Number(arg('gap', 90));
+  for (;;) {
+    const conf = await read('config');
+    const season = Number(conf.season);
+    const start = Number(conf.start);
+    const dayLen = Number(conf.day_len);
+    const days = Number(conf.days);
+    const all = loadSeasons();
+    if (!all[season]) {
+      console.log(`no local omens for season ${season}: it cannot be revealed by this keeper`);
+    } else {
+      await sealSeason(kp, season, days);
+    }
+    for (let d = 1; d <= days && all[season]; d++) {
+      const at = (start + (d - 1) * dayLen) * 1000;
+      const wait = at - Date.now();
+      if (wait > 0) {
+        console.log(`season ${season}: waiting ${Math.ceil(wait / 1000)}s for world day ${d}`);
+        await sleep(wait + 2000);
+      }
+      const already = await read('omen_of', u32(season), u32(d));
+      if (already !== undefined && already !== null) continue;
+      const entry = all[season];
+      for (let attempt = 0; attempt < 5; attempt++) {
+        try {
+          console.log(`season ${season} reveal day ${d} omen ${entry.omens[d - 1]}`, await send(kp, 'reveal', u32(d), u32(entry.omens[d - 1]), bytes(Buffer.from(entry.salts[d - 1], 'hex'))));
+          break;
+        } catch (e) {
+          console.log(`season ${season} day ${d} attempt ${attempt + 1}: ${e.message}`);
+          await sleep(4000);
+        }
+      }
+    }
+    const end = (start + dayLen * days) * 1000;
+    if (Date.now() < end) await sleep(end - Date.now() + 2000);
+    if (process.argv.includes('--once')) break;
+    const next = nowSec() + gap;
+    console.log('new_season', await send(kp, 'new_season', u64(next), u64(dayLen), u32(days)));
+    await sealSeason(kp, season + 1, days);
+    console.log(`season ${season + 1} starts at ${new Date(next * 1000).toISOString()}`);
+  }
+  console.log('stopped');
 }
 
 async function status() {
   const c = await read('config');
   const day = await read('current_day');
+  const season = Number(c.season);
   console.log('config', JSON.stringify(c, (k, v) => (typeof v === 'bigint' ? Number(v) : v)));
   console.log('current_day', day);
-  for (let d = 1; d <= DAYS; d++) {
-    const o = await read('omen_of', u32(d));
+  for (let d = 1; d <= Number(c.days); d++) {
+    const o = await read('omen_of', u32(season), u32(d));
     console.log(`day ${d}: omen ${o ?? 'sealed'}`);
   }
+  console.log('marks summary', JSON.stringify(await read('marks_summary', u32(season)), (k, v) => (typeof v === 'bigint' ? Number(v) : v)));
 }
 
 const cmd = process.argv[2];
-({ start, run, status }[cmd] ?? (() => { console.log('usage: keeper.mjs start|run|status'); }))().catch((e) => { console.error(e.message); process.exit(1); });
+({ init, run, status }[cmd] ?? (() => { console.log('usage: keeper.mjs init|run [--once]|status'); }))().catch((e) => { console.error(e.message); process.exit(1); });

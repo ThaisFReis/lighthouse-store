@@ -66,6 +66,7 @@ func load_game() -> bool:
 			s[k] = {}
 	if typeof(s.get("notebook")) != TYPE_ARRAY:
 		s["notebook"] = []
+	s["chain_season"] = int(s.get("chain_season", 0))
 	s["liquidated_loss"] = int(s.get("liquidated_loss", 0))
 	s["broker_stake"] = int(s.get("broker_stake", 0))
 	if typeof(s.get("ask")) != TYPE_DICTIONARY:
@@ -111,6 +112,7 @@ func start_season(day_len: int, rng_seed: int = 0) -> void:
 
 func start_testnet_season() -> void:
 	reset()
+	s["chain_season"] = Chain.season()
 	_begin_day(1)
 	s["phase"] = "morning" if Chain.world_day() >= 1 else "waiting"
 	_commit()
@@ -156,6 +158,11 @@ func dev_set_cash(value: int) -> void:
 func dev_set_trust(value: int) -> void:
 	s["trust"] = clampi(value, 0, Content.MAX_TRUST)
 	_commit()
+
+
+## True when this run was started on a testnet season that the contract has since left behind.
+func season_ended() -> bool:
+	return Chain.backend == "testnet" and int(s.get("chain_season", 0)) > 0 and Chain.season() > 0 and int(s["chain_season"]) != Chain.season()
 
 
 func go_title() -> void:
@@ -574,7 +581,8 @@ func choose(choice_id: String) -> void:
 	s["night_choice"] = choice_id
 	s["night_extra"] = extra
 	s["done_days"] = maxi(s["done_days"], s["day"])
-	Chain.record_night(s["day"], idx)
+	if not season_ended():
+		Chain.record_night(s["day"], idx)
 	_commit()
 
 

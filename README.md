@@ -31,9 +31,8 @@ pay-to-skip. Testnet only.
 | Season operator (commit / reveal) | `ops/keeper.mjs` |
 | Web export | `web` |
 
-Deployed on testnet: contract `CCGLHZ5KL5VS6W346525LYSBIQOAZNYS7WRCSVX2JDONSYFCOMSODC4V`
-([view](https://lab.stellar.org/r/testnet/contract/CCGLHZ5KL5VS6W346525LYSBIQOAZNYS7WRCSVX2JDONSYFCOMSODC4V)).
-Deploy tx: `2eb63b402126fd7a568c3c36324780d5fbdd32272755149141dec9186c4d9e46`.
+Deployed on testnet: contract `CCDNQAO67KDYVGFXLPJJZX7OSPTLG2W2PNAYOJMAVK5GO76OE3DXS626`
+([view](https://lab.stellar.org/r/testnet/contract/CCDNQAO67KDYVGFXLPJJZX7OSPTLG2W2PNAYOJMAVK5GO76OE3DXS626)).
 That season used 300-second world days, so it has already ended. `init` runs once per contract:
 for a new season, deploy a new instance (below).
 
@@ -67,8 +66,8 @@ stellar contract deploy --wasm target/wasm32v1-none/release/world.wasm --source 
 # put the new contract ID in ops/deployment.json and web/config.json
 cd ops && npm install
 export ADMIN_SECRET=<secret of the operator identity>
-node keeper.mjs start --day-len 120 --delay 60    # seals 7 days; use 86400 for real days
-node keeper.mjs run                                # reveals each day when it begins
+node keeper.mjs init --day-len 120 --delay 60     # first season of a fresh contract (86400 for real days)
+node keeper.mjs run                                # reveals each day and starts the next season when one ends
 node keeper.mjs status
 node test-bridge.mjs                               # runs web/chain.js against the contract
 ```

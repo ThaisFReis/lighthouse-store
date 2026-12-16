@@ -1,14 +1,14 @@
 // Browser bridge between the Godot web export and the Lighthouse Store world contract.
-// Exposes window.StellarWorld { snapshot(), recordNight(day, choiceIndex) }.
+// Exposes window.StellarWorld { snapshot(), recordNight(day, choiceIndex), recordMarks(packed) }.
 // Godot reads snapshot() (a JSON string) and never awaits a promise: this module refreshes in the background.
 //
 // Prototype scope: a throw-away "guest" keypair is generated in localStorage and funded by friendbot
 // (testnet only). Passkey smart accounts and a fee relayer are the production path, not built yet.
 (function () {
   const SDK = window.StellarSdk;
-  const DAYS = 7;
-  const state = { day: 0, next_in: 0, omens: [], commits: [], played: {}, contract: '', player: '', error: '', start: 0, dayLen: 0 };
-  let cfg = null, server = null, contract = null, keypair = null, ready = false, sending = false;
+  const MAX_CHOICES = 4;
+  const state = { day: 0, season: 0, days: 7, next_in: 0, omens: [], commits: [], played: {}, counts: {}, marks_done: false, summary: {}, contract: '', player: '', error: '', start: 0, dayLen: 0 };
+  let cfg = null, server = null, contract = null, keypair = null, ready = false, sending = false, refreshing = false;
 
   const u32 = (n) => SDK.nativeToScVal(n, { type: 'u32' });
   const hex = (u8) => Array.from(u8, (b) => b.toString(16).padStart(2, '0')).join('');
@@ -49,32 +49,52 @@
   }
 
   async function refresh() {
+    if (refreshing) return;
+    refreshing = true;
     try {
-      const day = Number(await simulate('current_day'));
       const conf = await simulate('config');
+      const day = Number(await simulate('current_day'));
+      const season = Number(conf.season);
+      const days = Number(conf.days);
       state.start = Number(conf.start);
       state.dayLen = Number(conf.day_len);
+      state.season = season;
+      state.days = days;
       state.day = day;
       const next = state.start + day * state.dayLen;
       state.next_in = Math.max(0, next - Math.floor(Date.now() / 1000));
-      const omens = [], commits = [];
-      for (let d = 1; d <= DAYS; d++) {
-        const o = await simulate('omen_of', u32(d));
+      const me = new SDK.Address(keypair.publicKey()).toScVal();
+      const omens = [], commits = [], counts = {}, played = {};
+      for (let d = 1; d <= days; d++) {
+        const o = await simulate('omen_of', u32(season), u32(d));
         omens.push(o === undefined || o === null ? -1 : Number(o));
-        const c = await simulate('commitment', u32(d));
+        const c = await simulate('commitment', u32(season), u32(d));
         commits.push(c ? hex(c) : '');
+        if (d <= day) {
+          const mine = await simulate('night_choice', u32(season), me, u32(d));
+          if (mine !== undefined && mine !== null) {
+            played[String(d)] = Number(mine);
+            const row = [];
+            for (let k = 0; k < MAX_CHOICES; k++) row.push(Number(await simulate('choice_count', u32(season), u32(d), u32(k))));
+            counts[String(d)] = row;
+          }
+        }
       }
       state.omens = omens;
       state.commits = commits;
-      const played = {};
-      for (let d = 1; d <= Math.min(day, DAYS); d++) {
-        const c = await simulate('night_choice', new SDK.Address(keypair.publicKey()).toScVal(), u32(d));
-        if (c !== undefined && c !== null) played[String(d)] = Number(c);
-      }
       state.played = played;
+      state.counts = counts;
+      const mk = await simulate('marks_of', u32(season), me);
+      state.marks_done = mk !== undefined && mk !== null;
+      if (state.marks_done) {
+        const s = await simulate('marks_summary', u32(season));
+        state.summary = { players: Number(s.players), reserve_3: Number(s.reserve_3), reserve_5: Number(s.reserve_5), vault: Number(s.vault), scam: Number(s.scam) };
+      }
       state.error = '';
     } catch (e) {
       state.error = String(e.message || e).slice(0, 160);
+    } finally {
+      refreshing = false;
     }
   }
 
@@ -97,7 +117,23 @@
     setInterval(refresh, 8000);
   }
 
+  async function recordMarks(packed) {
+    if (!ready || sending || state.marks_done) return;
+    sending = true;
+    try {
+      await send('record_marks', new SDK.Address(keypair.publicKey()).toScVal(), u32(packed));
+      state.error = '';
+      sending = false;
+      await refresh();
+    } catch (e) {
+      state.error = String(e.message || e).slice(0, 160);
+    } finally {
+      sending = false;
+    }
+  }
+
   window.StellarWorld = {
+    recordMarks,
     snapshot() {
       const next = state.start + state.day * state.dayLen;
       state.next_in = state.start ? Math.max(0, next - Math.floor(Date.now() / 1000)) : 0;
@@ -110,6 +146,7 @@
         await send('play_night', new SDK.Address(keypair.publicKey()).toScVal(), u32(day), u32(choiceIndex));
         state.played[String(day)] = choiceIndex;
         state.error = '';
+        await refresh();
       } catch (e) {
         state.error = String(e.message || e).slice(0, 160);
       } finally {
