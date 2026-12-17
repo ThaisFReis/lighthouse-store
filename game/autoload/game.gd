@@ -54,7 +54,7 @@ func reset(season_seed: int = 0) -> void:
 		"log": [], "cash_at_dawn": Content.START_CASH, "trust_at_dawn": Content.START_TRUST,
 		"bought": {}, "customers": [], "cust_idx": 0, "market": [],
 		"night_choice": "", "night_extra": [], "gift_trust_given": false,
-		"save_version": SAVE_VERSION, "marks": {}, "concepts": {}, "notebook": [], "liquidated_loss": 0, "vault": 0.0, "vault_in": 0.0, "vault_hist": [], "broker_stake": 0, "ask": {}, "fund": {}, "built": {}, "terms": [], "pots": [], "used": {}, "sold": {}, "decor": {},
+		"save_version": SAVE_VERSION, "marks": {}, "concepts": {}, "notebook": [], "liquidated_loss": 0, "vault": 0.0, "vault_in": 0.0, "vault_hist": [], "broker_stake": 0, "ask": {}, "fund": {}, "built": {}, "terms": [], "pots": [], "used": {}, "sold": {}, "day_sales": {}, "day_tips": 0, "decor": {},
 		"season_id": randi() if season_seed == 0 else hash(["season", season_seed]), "done_days": 0,
 	}
 
@@ -101,6 +101,10 @@ func load_game() -> bool:
 	# the last sale to each villager (counter notebook); saves from before it have none
 	if typeof(s.get("sold")) != TYPE_DICTIONARY:
 		s["sold"] = {}
+	# what was sold today, by good (end-of-day list), and the tips
+	if typeof(s.get("day_sales")) != TYPE_DICTIONARY:
+		s["day_sales"] = {}
+	s["day_tips"] = int(s.get("day_tips", 0))
 	s["chain_season"] = int(s.get("chain_season", 0))
 	s["liquidated_loss"] = int(s.get("liquidated_loss", 0))
 	s["broker_stake"] = int(s.get("broker_stake", 0))
@@ -181,6 +185,8 @@ func _begin_day(d: int) -> void:
 	s["cash_at_dawn"] = s["cash"]
 	s["trust_at_dawn"] = s["trust"]
 	s["log"] = []
+	s["day_sales"] = {}
+	s["day_tips"] = 0
 	s["bought"] = {}
 	s["customers"] = []
 	s["cust_idx"] = 0
@@ -705,6 +711,7 @@ func propose(unit: int) -> String:
 		s["cash"] += total
 		_stock_out(c["good"], c["qty"], true)
 		s["sold"][vid] = {"good": c["good"], "unit": unit, "qty": c["qty"], "day": s["day"]}
+		_count_sale(c["good"], c["qty"], total)
 		add_log("%s levou %s por %d moedas." % [name_d["pt"], q["pt"], total], "%s took %s for %d coins." % [name_d["en"], q["en"], total])
 		if first and float(total) <= round(ref_total * 0.9):
 			_add_rel(vid, 1)
@@ -715,6 +722,7 @@ func propose(unit: int) -> String:
 		if was_friend:
 			var tip := maxi(1, int(round(total * Content.TIP_SHARE)))
 			s["cash"] += tip
+			s["day_tips"] = int(s["day_tips"]) + tip
 			add_log("%s deixou %d de gorjeta." % [name_d["pt"], tip], "%s left %d as a tip." % [name_d["en"], tip])
 			_see_concept("margin", "seen")
 			_notebook_add("margin_tip")
@@ -804,9 +812,17 @@ func take_offer(i: int) -> void:
 	else:
 		s["cash"] += total
 		_stock_out(o["good"], o["qty"])
+		_count_sale(o["good"], o["qty"], total)
 		add_log("Vendeu %s a %s por %d moedas." % [q["pt"], peer["pt"], total], "Sold %s to %s for %d coins." % [q["en"], peer["en"], total])
 	o["done"] = true
 	_commit()
+
+
+func _count_sale(good: String, qty: int, coins: int) -> void:
+	var row: Dictionary = s["day_sales"].get(good, {"qty": 0, "coins": 0})
+	row["qty"] = int(row["qty"]) + qty
+	row["coins"] = int(row["coins"]) + coins
+	s["day_sales"][good] = row
 
 
 func end_afternoon() -> void:
