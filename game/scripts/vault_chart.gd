@@ -42,4 +42,9 @@ func _draw() -> void:
 	for i in n:
 		draw_circle(pts_v[i], 3.0, GREEN)
 	var last: Dictionary = hist[n - 1]
-	draw_string(font, Vector2(left, h - 3.0), Loc.p("verde: cofre %.1f   cinza: o mesmo dinheiro parado %.1f", "green: vault %.1f   grey: the same money idle %.1f") % [float(last["vault"]), float(last["plain"])], HORIZONTAL_ALIGNMENT_LEFT, w - 16, 13, INK)
+	draw_string(font, Vector2(left, h - 3.0), Loc.p("verde: cofre %s   cinza: o mesmo dinheiro parado %s", "green: vault %s   grey: the same money idle %s") % [_num(float(last["vault"])), _num(float(last["plain"]))], HORIZONTAL_ALIGNMENT_LEFT, w - 16, 13, INK)
+
+
+func _num(x: float) -> String:
+	var s := "%.1f" % x
+	return s.replace(".", ",") if Loc.lang == "pt" else s

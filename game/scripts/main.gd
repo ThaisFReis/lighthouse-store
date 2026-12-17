@@ -928,8 +928,8 @@ func _term_panel() -> Control:
 	p.add_theme_stylebox_override("panel", _box(Color(PAPER, 0.95), EDGE, 12, 2, 8))
 	var v := _vbox(4)
 	p.add_child(v)
-	v.add_child(_label(Loc.p("Cofre a prazo (%d dias, %.1f%% ao dia; sair antes devolve o principal e manda o rendimento para as obras)",
-		"Term vault (%d days, %.1f%% a day; leaving early returns the principal and sends the yield to the works)") % [Content.TERM_DAYS, Content.TERM_RATE * 100.0], 15, INK))
+	v.add_child(_label(Loc.p("Cofre a prazo (%d dias, %s%% ao dia; sair antes devolve o principal e manda o rendimento para as obras)",
+		"Term vault (%d days, %s%% a day; leaving early returns the principal and sends the yield to the works)") % [Content.TERM_DAYS, _fmt(Content.TERM_RATE * 100.0)], 15, INK))
 	var row := _flow(8)
 	for a in [10, 25]:
 		var b := _button(Loc.p("Trancar %d", "Lock %d") % a, _term_put.bind(a), false, 0)
@@ -939,7 +939,7 @@ func _term_panel() -> Control:
 	for i in Game.s["terms"].size():
 		var tm: Dictionary = Game.s["terms"][i]
 		var r := _flow(8)
-		r.add_child(_label(Loc.p("%d moedas, dia %d de %d, valendo %.1f", "%d coins, day %d of %d, worth %.1f") % [tm["principal"], tm["age"] + 1, Content.TERM_DAYS, tm["value"]], 14, INK, false))
+		r.add_child(_label(Loc.p("%d moedas, dia %d de %d, valendo %s", "%d coins, day %d of %d, worth %s") % [tm["principal"], tm["age"] + 1, Content.TERM_DAYS, _fmt(tm["value"])], 14, INK, false))
 		r.add_child(_button(Loc.p("Sair antes", "Leave early"), _term_out.bind(i), false, 0))
 		v.add_child(r)
 	return p
@@ -962,7 +962,7 @@ func _vault_panel(with_chart: bool) -> Control:
 	var row := _flow(8)
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL if compact else Control.SIZE_SHRINK_END
 	var bal: float = Game.s["vault"]
-	row.add_child(_label(Loc.p("Cofre da vila (2%% ao dia, sem multa): %.1f moedas", "Village vault (2%% per day, no penalty): %.1f coins") % bal, 16, INK, false))
+	row.add_child(_label(Loc.p("Cofre da vila (2%% ao dia, sem multa): %s moedas", "Village vault (2%% per day, no penalty): %s coins") % _fmt(bal), 16, INK, false))
 	for a in [10, 25]:
 		var b := _button(Loc.p("Guardar %d", "Save %d") % a, _vault_put.bind(a), false, 0)
 		b.disabled = Game.s["cash"] < a
