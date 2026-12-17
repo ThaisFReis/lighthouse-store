@@ -204,6 +204,44 @@ func _initialize() -> void:
 	check(tip_bg != null and tip_bg.bg_color.a >= 0.99 and tip_bg.bg_color.get_luminance() < 0.2, "the tooltip background is opaque and dark")
 	check(tt.get_color("font_color", "TooltipLabel").get_luminance() > 0.8, "the tooltip text is light")
 
+	# T-032: less clutter, and wooden controls instead of paper ones
+	check(tt.get_stylebox("normal", "Button") is StyleBoxTexture and tt.get_stylebox("hover", "Button") is StyleBoxTexture, "plain buttons are wooden planks")
+	check(not main.top_left.visible, "the title label is out of the top bar (the mode moved into the menu)")
+	check(main.hud_trust_label.visible and main.hud_hearts.get_child_count() == 1, "trust is one heart and the number")
+	game.s["phase"] = "morning"
+	main._refresh_chrome()
+	check(main.hud_day.tooltip_text == main._omen_line() and main._omen_line() != "", "the day plaque's tooltip carries the omen (no omen card on the scene)")
+	main._go_room("stock")
+	main._render()
+	check(main.find_children("*", "Label", true, false).all(func(l): return not l.text.begins_with("Como jogar") and not l.text.begins_with("How to play") and not l.text.begins_with("O mar anda")), "the stock room shows no how-to text and no omen card")
+	# the tutorial: steps, back, start; closing counts as seen; the menu reopens it
+	game.tutorial_seen = false
+	main._show_tutorial()
+	check(main.find_child("TutorialBoard", true, false) != null and main.find_child("TutorialBack", true, false).disabled, "the tutorial opens on its first step")
+	var steps: int = main.TUTORIAL.size()
+	for i in steps - 1:
+		main.find_child("TutorialNext", true, false).pressed.emit()
+	check(main.find_child("TutorialNext", true, false).text in ["Começar", "Start"], "the last step ends with Start")
+	main.find_child("TutorialNext", true, false).pressed.emit()
+	check(game.tutorial_seen and main.tutorial_layer == null, "finishing the tutorial marks it seen and closes it")
+	game.tutorial_seen = false
+	main._show_tutorial()
+	main._close_tutorial()
+	check(game.tutorial_seen, "closing it early counts as seen too")
+	main._toggle_menu()
+	main.find_child("MenuTutorial", true, false).pressed.emit()
+	check(main.menu_layer == null and main.tutorial_layer != null, "the menu's How to play button opens the tutorial")
+	main._close_tutorial()
+	for lang in ["pt", "en"]:
+		loc.set_lang(lang)
+		for d in main.TUTORIAL:
+			check(d[0] != "" and d[1] != "" and d[2] != "" and d[3] != "" and d[2] != d[3], "%s: every tutorial step has both languages" % lang)
+	loc.set_lang("pt")
+	main._toggle_menu()
+	check(main.find_child("MenuBoard", true, false).find_children("*", "Label", true, false).any(func(l): return l.text == main.get_node("/root/Chain").backend_label()), "the menu shows the mode (local or testnet)")
+	main._close_menu()
+	check(main.menu_layer == null, "the menu closes")
+
 	# not outside the morning
 	game.s["phase"] = "day"
 	main.shelf_focus = false
