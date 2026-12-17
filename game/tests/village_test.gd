@@ -15,7 +15,7 @@ func _initialize() -> void:
 	check(content.WORK_ORDER == ["quay", "bakery", "school", "lantern"], "four works in order")
 	check(content.WORKS["quay"]["cost"] == 30 and content.WORKS["bakery"]["cost"] == 40 and content.WORKS["school"]["cost"] == 50 and content.WORKS["lantern"]["cost"] == 60, "costs 30/40/50/60")
 	check(content.VILLAGER_DAILY == 6, "villagers add 6 per day")
-	game.start_season(100000, 5)
+	game.start_season(5)
 	check(game.work_progress("quay") == 0 and not game.work_built("quay"), "starts empty")
 	# daily simulated contribution goes to the first unbuilt work
 	game.s["phase"] = "summary"
@@ -65,7 +65,7 @@ func _initialize() -> void:
 	# the prologue itself is covered by prologue_test.gd; here only that it leads to the first morning
 	game.profile_path = "user://test_profile_village.cfg"
 	game.prologue_seen = false
-	game.start_season(100000, 6)
+	game.start_season(6)
 	game.show_prologue()
 	check(game.s["phase"] == "prologue", "a new season opens with the prologue")
 	game.end_prologue()

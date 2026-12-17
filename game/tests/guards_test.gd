@@ -82,10 +82,8 @@ func _determinism(game, chain, content) -> void:
 func _play(game, chain, content, seed_i: int) -> String:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_i
-	game.start_season(100000, seed_i)
+	game.start_season(seed_i)
 	for day in range(1, 8):
-		while chain.world_day() < day:
-			chain.skip_wait()
 		game.s["phase"] = "morning"
 		for g in content.GOODS:
 			game.buy(g, rng.randi() % 3)
@@ -103,7 +101,7 @@ func _play(game, chain, content, seed_i: int) -> String:
 
 # T-001: dev helpers jump to a day in local mode and set coins and trust.
 func _dev_jump(game, chain) -> void:
-	game.start_season(100000, 5)
+	game.start_season(5)
 	check(game.dev_jump(5), "dev_jump(5) works in local mode")
 	check(game.s["day"] == 5 and game.s["phase"] == "morning", "dev_jump lands on the morning of day 5")
 	check(chain.omen(5) >= 0, "the omen of day 5 is revealed after the jump")

@@ -40,7 +40,7 @@ func _initialize() -> void:
 		_texts(main, t)
 		check("\n".join(t).contains("testnet"), "Details reveals the clock source (%s)" % lang)
 	root.get_node("Loc").set_lang("pt")
-	game.start_season(100000, 4)
+	game.start_season(4)
 	main.show_details = false
 	main._render()
 	await create_timer(0.1).timeout

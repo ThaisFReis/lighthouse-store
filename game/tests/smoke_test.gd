@@ -22,10 +22,8 @@ func _initialize() -> void:
 	for seed_i in range(1, 41):
 		var rng := RandomNumberGenerator.new()
 		rng.seed = seed_i
-		game.start_season(100000, seed_i)
+		game.start_season(seed_i)
 		for day in range(1, 8):
-			while chain.world_day() < day:
-				chain.skip_wait()
 			check(game.s["phase"] in ["morning", "waiting"], "day %d starts in the morning (seed %d)" % [day, seed_i])
 			game.s["phase"] = "morning"
 			check(game.scarce_good() != "", "omen revealed on day %d" % day)

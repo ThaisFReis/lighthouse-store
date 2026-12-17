@@ -19,7 +19,7 @@ func _initialize() -> void:
 	check(is_equal_approx(content.TERM_RATE, 0.035) and content.TERM_DAYS == 3, "3 days at 3.5% a day")
 	check(absf(100.0 * pow(1.0 + content.TERM_RATE, content.TERM_DAYS) - 110.87) < 0.01, "100 becomes 110.87 over the term")
 	# maturity
-	game.start_season(100000, 4)
+	game.start_season(4)
 	game.dev_set_cash(100)
 	check(not game.term_deposit(0) and not game.term_deposit(101), "rejects zero and more than cash")
 	check(game.term_deposit(100) and game.s["cash"] == 0 and game.term_total() == 100, "deposit moves cash into the term vault")
@@ -31,7 +31,7 @@ func _initialize() -> void:
 	check(game.s["cash"] == 110 and game.term_total() == 0, "paid out whole coins at maturity (%d)" % game.s["cash"])
 	check(game.s["concepts"].get("liquidity", "") == "lived", "liquidity lived at maturity")
 	# early withdrawal
-	game.start_season(100000, 4)
+	game.start_season(4)
 	game.dev_set_cash(40)
 	game.term_deposit(40)
 	_day(game)
@@ -47,7 +47,7 @@ func _initialize() -> void:
 	check(seen, "notebook entry on liquidity after an early exit")
 	# principal is never lost on any day
 	for d in 3:
-		game.start_season(100000, 4)
+		game.start_season(4)
 		game.dev_set_cash(50)
 		game.term_deposit(50)
 		for i in d:
@@ -56,7 +56,7 @@ func _initialize() -> void:
 			game.term_withdraw(0)
 		check(game.s["cash"] >= 50, "principal intact when leaving after %d days" % d)
 	# open term at the end of the season is paid at its accrued value, no penalty
-	game.start_season(100000, 4)
+	game.start_season(4)
 	game.dev_jump(7)
 	game.dev_set_cash(100)
 	game.term_deposit(100)
@@ -64,7 +64,7 @@ func _initialize() -> void:
 	game.next_day()
 	check(game.s["phase"] == "epilogue" and game.s["cash"] >= 103 and game.term_total() == 0, "season end pays an open term (%d)" % game.s["cash"])
 	# save round trip and old save
-	game.start_season(100000, 4)
+	game.start_season(4)
 	game.dev_set_cash(30)
 	game.term_deposit(30)
 	game.save_game()

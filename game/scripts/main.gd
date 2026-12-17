@@ -64,7 +64,6 @@ var stock_strip: PanelContainer
 var stock_row: HBoxContainer
 var content: Control
 var wait_label: Label
-var day_len_choice := 120
 var use_testnet_choice := false
 var show_details := false
 var compact := false
@@ -1096,13 +1095,8 @@ func _screen_title() -> void:
 		p.add_theme_stylebox_override("panel", _box(Color(PAPER, 0.94), EDGE, 12, 2, 10))
 		var v := _vbox(8)
 		p.add_child(v)
-		var row := _flow(8)
-		row.add_child(_label(Loc.p("Duração do dia do mundo:", "World day length:"), 16, INK, false))
-		for opt in [[60, Loc.p("1 min (demo)", "1 min (demo)")], [120, Loc.p("2 min (demo)", "2 min (demo)")], [86400, Loc.p("24 h (real)", "24 h (real)")]]:
-			row.add_child(_button(opt[1], _set_len.bind(opt[0]), day_len_choice == opt[0]))
-		v.add_child(row)
 		var src := _flow(8)
-		src.add_child(_label(Loc.p("Relógio do mundo:", "World clock:"), 16, INK, false))
+		src.add_child(_label(Loc.p("Temporada:", "Season:"), 16, INK, false))
 		src.add_child(_button(Loc.p("Local (simulado)", "Local (simulated)"), _set_source.bind(false), not use_testnet_choice))
 		var tb := _button("Stellar testnet", _set_source.bind(true), use_testnet_choice)
 		tb.disabled = not Chain.web_ready
@@ -1112,7 +1106,7 @@ func _screen_title() -> void:
 		v.add_child(src)
 		if use_testnet_choice:
 			var err := Chain.web_error()
-			var info := Loc.p("Contrato: ", "Contract: ") + str(Chain.web.get("contract", "?")) + "  ·  " + Loc.p("dia do mundo ", "world day ") + str(Chain.world_day())
+			var info := Loc.p("Contrato: ", "Contract: ") + str(Chain.web.get("contract", "?")) + "  ·  " + Loc.p("dia ", "day ") + str(Chain.world_day()) + "/30"
 			v.add_child(_label(info + ("\n" + err if err != "" else ""), 13, WARN_RED if err != "" else MUTED))
 		p.custom_minimum_size.x = sign_w
 		col.add_child(p)
@@ -1130,23 +1124,12 @@ func _toggle_details() -> void:
 	_render()
 
 
-func _set_len(n: int) -> void:
-	day_len_choice = n
-	_render()
-
-
 func _set_source(testnet: bool) -> void:
 	if testnet:
 		use_testnet_choice = Chain.use_testnet()
 	else:
 		use_testnet_choice = false
 		Chain.use_local()
-	_render()
-
-
-func _skip_wait() -> void:
-	Chain.skip_wait()
-	Game.check_waiting()
 	_render()
 
 
@@ -1159,7 +1142,7 @@ func _new_season() -> void:
 		Game.start_testnet_season()
 	else:
 		Chain.use_local()
-		Game.start_season(day_len_choice)
+		Game.start_season()
 	prologue_page = 0
 	Game.show_prologue()
 
@@ -2803,15 +2786,12 @@ func _night_icon(_id: String, def: Dictionary) -> Texture2D:
 
 func _wait_text() -> String:
 	var secs := Chain.seconds_to_next_day()
-	var nxt: int = Game.s["day"] + 1
-	if Game.s["phase"] == "waiting":
-		nxt = Game.s["day"]
-	if Chain.world_day() >= nxt:
-		return Loc.p("O dia %d do mundo já começou.", "World day %d has begun.") % nxt
+	if Chain.open_days() >= 1:
+		return Loc.p("A temporada já abriu.", "The season has opened.")
 	var m := secs / 60
 	var h := m / 60
 	var when := "%dh %02dmin" % [h, m % 60] if h > 0 else "%d:%02d" % [m, secs % 60]
-	return Loc.p("O dia %d do mundo começa em %s.", "World day %d begins in %s.") % [nxt, when]
+	return Loc.p("A temporada abre em %s.", "The season opens in %s.") % when
 
 
 func _screen_summary() -> void:
@@ -2898,21 +2878,11 @@ func _screen_summary() -> void:
 	var by := 0.0
 	if Game.is_last_day():
 		go = _button(Loc.p("Ver o epílogo", "See the epilogue"), Game.next_day, true, 320)
-	elif Game.can_start_next_day():
-		go = _button(Loc.p("Amanhã", "Tomorrow"), Game.next_day, true, 320)
 	else:
-		wait_label = _label(_wait_text(), 17, CREAM)
-		wait_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-		wait_label.position = Vector2(300, 604)
-		scene.add_child(wait_label)
-		go = _button(Loc.p("Seguir e esperar", "Continue and wait"), Game.next_day, true, 320)
+		go = _button(Loc.p("Amanhã", "Tomorrow"), Game.next_day, true, 320)
 	go.name = "NextDay"
 	go.position = Vector2(300, 640)
 	scene.add_child(go)
-	if not Game.is_last_day() and not Game.can_start_next_day() and Chain.backend == "local":
-		var sk := _button(Loc.p("Pular a espera (só demo)", "Skip the wait (demo only)"), _skip_wait, false, 260)
-		sk.position = Vector2(720, 640)
-		scene.add_child(sk)
 
 
 ## A right-aligned amount of coins on the ledger.
@@ -3155,9 +3125,7 @@ func _screen_waiting() -> void:
 	v.add_child(_label(Loc.p("O mar descansa.", "The sea rests."), 28))
 	wait_label = _label(_wait_text(), 20)
 	v.add_child(wait_label)
-	v.add_child(_label(Loc.p("O jogo só avança até o dia atual do mundo. Quem espera encontra o sorteio do dia já revelado.", "You can only play up to the current world day. Those who wait find the day's draw already revealed."), 15, MUTED))
-	if Chain.backend == "local":
-		v.add_child(_button(Loc.p("Pular a espera (só demo)", "Skip the wait (demo only)"), _skip_wait, false, 260))
+	v.add_child(_label(Loc.p("Quando a temporada abre, os sete dias ficam à sua espera e você joga no seu ritmo.", "When the season opens, all seven days wait for you and you play at your own pace."), 15, MUTED))
 	_center(p, 760)
 
 

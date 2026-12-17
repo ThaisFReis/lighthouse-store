@@ -162,8 +162,8 @@ func _commit() -> void:
 
 # ---------- seasons and days ----------
 
-func start_season(day_len: int, rng_seed: int = 0) -> void:
-	Chain.new_local_season(day_len, rng_seed)
+func start_season(rng_seed: int = 0) -> void:
+	Chain.new_local_season(rng_seed)
 	reset(rng_seed)
 	_begin_day(1)
 	s["phase"] = "morning"
@@ -174,7 +174,7 @@ func start_testnet_season() -> void:
 	reset()
 	s["chain_season"] = Chain.season()
 	_begin_day(1)
-	s["phase"] = "morning" if Chain.world_day() >= 1 else "waiting"
+	s["phase"] = "morning" if Chain.open_days() >= 1 else "waiting"
 	_commit()
 
 
@@ -201,10 +201,7 @@ func _begin_day(d: int) -> void:
 ## Jumps to the morning of `day` (local backend only). Earlier days are not replayed.
 func dev_jump(day: int) -> bool:
 	day = clampi(day, 1, Content.DAYS)
-	if Chain.backend == "local":
-		while Chain.world_day() < day:
-			Chain.skip_wait()
-	if Chain.world_day() < day:
+	if Chain.open_days() < day:
 		return false
 	_begin_day(day)
 	s["phase"] = "morning"
@@ -1221,7 +1218,7 @@ func is_last_day() -> bool:
 
 
 func can_start_next_day() -> bool:
-	return Chain.world_day() >= s["day"] + 1
+	return Chain.open_days() >= s["day"] + 1
 
 
 func next_day() -> void:
@@ -1242,12 +1239,12 @@ func next_day() -> void:
 		_commit()
 		return
 	_begin_day(s["day"] + 1)
-	s["phase"] = "morning" if Chain.world_day() >= s["day"] else "waiting"
+	s["phase"] = "morning" if Chain.open_days() >= s["day"] else "waiting"
 	_commit()
 
 
 func check_waiting() -> void:
-	if s["phase"] == "waiting" and Chain.world_day() >= s["day"]:
+	if s["phase"] == "waiting" and Chain.open_days() >= s["day"]:
 		s["phase"] = "morning"
 		_commit()
 

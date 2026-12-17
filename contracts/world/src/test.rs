@@ -37,17 +37,43 @@ fn at(env: &Env, t: u64) {
     env.ledger().set_timestamp(t);
 }
 
-/// Commits and reveals a day (moves the clock to the start of that day).
-fn open_day(env: &Env, c: &WorldClient, day: u32, omen: u32) {
+/// Seven omens of a test season, in day order.
+const OMENS7: [u32; 7] = [2, 0, 3, 1, 1, 0, 2];
+/// The scoring window of a season: WINDOW_DAYS rate days.
+const WINDOW: u64 = DAY * WINDOW_DAYS as u64;
+
+/// Commits the seven days of the current season (the opening has not happened yet).
+fn commit_all(env: &Env, c: &WorldClient) {
+    for d in 1..=7u32 {
+        let s = salt(env, d as u8);
+        c.commit(&d, &hash_of(env, d, OMENS7[d as usize - 1], &s));
+    }
+}
+
+/// Reveals the seven days of the current season (the season has opened).
+fn reveal_all(env: &Env, c: &WorldClient) {
+    for d in 1..=7u32 {
+        c.reveal(&d, &OMENS7[d as usize - 1], &salt(env, d as u8));
+    }
+}
+
+/// Commits the first season before it opens, moves the clock to the opening and reveals every day.
+fn open_season(env: &Env, c: &WorldClient) {
     at(env, START - 10);
-    let s = salt(env, day as u8);
-    c.commit(&day, &hash_of(env, day, omen, &s));
-    at(env, START + DAY * (day as u64 - 1));
-    c.reveal(&day, &omen, &s);
+    commit_all(env, c);
+    at(env, START);
+    reveal_all(env, c);
+}
+
+/// A player plays the whole week of the current season, one night after the other.
+fn play_week(c: &WorldClient, p: &Address) {
+    for d in 1..=7u32 {
+        c.play_night(p, &d, &(d % MAX_CHOICES));
+    }
 }
 
 #[test]
-fn world_day_follows_the_clock_and_caps_at_the_season_end() {
+fn the_day_clock_counts_rate_days_and_caps_at_the_window() {
     let (env, c, _) = setup();
     assert_eq!(c.current_day(), 0);
     at(&env, START);
@@ -56,8 +82,13 @@ fn world_day_follows_the_clock_and_caps_at_the_season_end() {
     assert_eq!(c.current_day(), 1);
     at(&env, START + DAY);
     assert_eq!(c.current_day(), 2);
-    at(&env, START + DAY * 100);
-    assert_eq!(c.current_day(), 7);
+    // the story has 7 days but the season window is 30 rate days
+    at(&env, START + DAY * 20);
+    assert_eq!(c.current_day(), 21);
+    at(&env, START + DAY * 1000);
+    assert_eq!(c.current_day(), WINDOW_DAYS);
+    assert_eq!(WINDOW_DAYS, 30);
+    assert_eq!(c.window_end(), START + WINDOW);
 }
 
 #[test]
@@ -82,31 +113,44 @@ fn commit_then_reveal_publishes_the_omen_for_everyone() {
 }
 
 #[test]
-fn a_commitment_cannot_be_added_once_its_day_has_started() {
+fn commitments_close_when_the_season_opens() {
     let (env, c, _) = setup();
     let h = hash_of(&env, 1, 0, &salt(&env, 1));
-    at(&env, START); // day 1 has started
-    assert_eq!(c.try_commit(&1, &h), Err(Ok(Error::DayAlreadyStarted)));
-    // a later day can still be committed
     c.commit(&2, &hash_of(&env, 2, 0, &salt(&env, 2)));
-    at(&env, START + DAY);
+    at(&env, START - 1);
+    c.commit(&3, &hash_of(&env, 3, 0, &salt(&env, 3)));
+    at(&env, START); // the season is open: no day can be sealed any more, not even a later one
+    assert_eq!(c.try_commit(&1, &h), Err(Ok(Error::DayAlreadyStarted)));
     assert_eq!(
-        c.try_commit(&3, &hash_of(&env, 3, 0, &salt(&env, 3))),
-        Ok(Ok(()))
-    );
-    assert_eq!(
-        c.try_commit(&2, &hash_of(&env, 2, 1, &salt(&env, 2))),
+        c.try_commit(&4, &hash_of(&env, 4, 0, &salt(&env, 4))),
         Err(Ok(Error::DayAlreadyStarted))
     );
 }
 
 #[test]
-fn a_day_cannot_be_revealed_before_it_starts() {
+fn no_day_can_be_revealed_before_the_season_opens() {
     let (env, c, _) = setup();
     let s = salt(&env, 1);
     c.commit(&2, &hash_of(&env, 2, 0, &s));
-    at(&env, START); // only day 1 has started
+    at(&env, START - 1);
     assert_eq!(c.try_reveal(&2, &0, &s), Err(Ok(Error::DayNotStarted)));
+    at(&env, START); // day 2 is revealable at once: it does not wait for its world day
+    c.reveal(&2, &0, &s);
+    assert_eq!(c.omen_of(&S1, &2), Some(0));
+}
+
+#[test]
+fn all_seven_days_are_revealed_at_the_opening_in_any_order() {
+    let (env, c, _) = setup();
+    at(&env, START - 10);
+    commit_all(&env, &c);
+    at(&env, START);
+    for d in [7u32, 3, 1, 5, 2, 6, 4] {
+        c.reveal(&d, &OMENS7[d as usize - 1], &salt(&env, d as u8));
+    }
+    for d in 1..=7u32 {
+        assert_eq!(c.omen_of(&S1, &d), Some(OMENS7[d as usize - 1]));
+    }
 }
 
 #[test]
@@ -140,7 +184,7 @@ fn reveal_needs_a_prior_commitment_and_a_valid_omen() {
 }
 
 #[test]
-fn a_day_can_be_committed_only_once_and_only_within_the_season() {
+fn a_day_can_be_committed_only_once_and_only_within_the_story() {
     let (env, c, _) = setup();
     let h = hash_of(&env, 1, 0, &salt(&env, 1));
     c.commit(&1, &h);
@@ -150,14 +194,13 @@ fn a_day_can_be_committed_only_once_and_only_within_the_season() {
 }
 
 #[test]
-fn a_night_is_recorded_once_and_never_ahead_of_the_world_day() {
+fn a_night_needs_its_omen_and_is_recorded_once() {
     let (env, c, _) = setup();
     let player = Address::generate(&env);
     let s1 = salt(&env, 1);
     let s2 = salt(&env, 2);
     c.commit(&1, &hash_of(&env, 1, 3, &s1));
     c.commit(&2, &hash_of(&env, 2, 0, &s2));
-
     at(&env, START);
     // sealed: the night cannot be played yet
     assert_eq!(
@@ -172,24 +215,68 @@ fn a_night_is_recorded_once_and_never_ahead_of_the_world_day() {
         c.try_play_night(&player, &1, &1),
         Err(Ok(Error::AlreadyPlayed))
     );
-    // day 2 has not begun
+    // day 2 is in order but still sealed
     assert_eq!(
         c.try_play_night(&player, &2, &0),
-        Err(Ok(Error::DayNotStarted))
+        Err(Ok(Error::NotRevealed))
     );
-
-    // a player who was away can still catch up on a past night
-    at(&env, START + DAY * 3);
+    // revealed at the same instant: the player does not wait for a world day
     c.reveal(&2, &0, &s2);
     c.play_night(&player, &2, &1);
     assert_eq!(c.nights_played(&S1, &player), 2);
 }
 
 #[test]
+fn nights_are_played_in_order_and_inside_the_story() {
+    let (env, c, _) = setup();
+    let p = Address::generate(&env);
+    open_season(&env, &c);
+    assert_eq!(c.try_play_night(&p, &2, &0), Err(Ok(Error::NotInOrder)));
+    assert_eq!(c.try_play_night(&p, &7, &0), Err(Ok(Error::NotInOrder)));
+    assert_eq!(c.try_play_night(&p, &0, &0), Err(Ok(Error::BadDay)));
+    assert_eq!(c.try_play_night(&p, &8, &0), Err(Ok(Error::BadDay)));
+    c.play_night(&p, &1, &0);
+    assert_eq!(c.try_play_night(&p, &3, &0), Err(Ok(Error::NotInOrder)));
+    c.play_night(&p, &2, &1);
+    assert_eq!(c.try_play_night(&p, &2, &1), Err(Ok(Error::AlreadyPlayed)));
+    assert_eq!(c.nights_played(&S1, &p), 2);
+}
+
+#[test]
+fn a_player_plays_the_whole_week_back_to_back_with_no_clock() {
+    let (env, c, _) = setup();
+    let p = Address::generate(&env);
+    open_season(&env, &c);
+    // the ledger clock never moves: there is nothing to wait for
+    play_week(&c, &p);
+    assert_eq!(c.nights_played(&S1, &p), 7);
+    assert_eq!(c.night_choice(&S1, &p, &7), Some(7 % MAX_CHOICES));
+}
+
+#[test]
+fn players_of_a_season_see_the_same_omens_and_keep_their_own_pace() {
+    let (env, c, _) = setup();
+    let (a, b) = (Address::generate(&env), Address::generate(&env));
+    open_season(&env, &c);
+    c.play_night(&a, &1, &0);
+    c.play_night(&a, &2, &0);
+    c.play_night(&a, &3, &0);
+    c.play_night(&b, &1, &1);
+    assert_eq!(c.nights_played(&S1, &a), 3);
+    assert_eq!(c.nights_played(&S1, &b), 1);
+    for d in 1..=7u32 {
+        assert_eq!(c.omen_of(&S1, &d), Some(OMENS7[d as usize - 1]));
+    }
+    assert_eq!(c.choice_count(&S1, &1, &0), 1);
+    assert_eq!(c.choice_count(&S1, &1, &1), 1);
+    assert_eq!(c.choice_count(&S1, &2, &0), 1);
+}
+
+#[test]
 fn a_choice_outside_the_valid_range_is_rejected() {
     let (env, c, _) = setup();
     let player = Address::generate(&env);
-    open_day(&env, &c, 1, 0);
+    open_season(&env, &c);
     assert_eq!(
         c.try_play_night(&player, &1, &u32::MAX),
         Err(Ok(Error::BadChoice))
@@ -205,7 +292,7 @@ fn a_choice_outside_the_valid_range_is_rejected() {
 #[test]
 fn choices_are_counted_for_everyone_to_read() {
     let (env, c, _) = setup();
-    open_day(&env, &c, 1, 0);
+    open_season(&env, &c);
     let (a, b, d) = (
         Address::generate(&env),
         Address::generate(&env),
@@ -223,7 +310,7 @@ fn choices_are_counted_for_everyone_to_read() {
 #[test]
 fn players_are_independent() {
     let (env, c, _) = setup();
-    open_day(&env, &c, 1, 0);
+    open_season(&env, &c);
     let (a, b) = (Address::generate(&env), Address::generate(&env));
     c.play_night(&a, &1, &1);
     assert_eq!(c.night_choice(&S1, &b, &1), None);
@@ -237,15 +324,23 @@ fn pack(reserve_3: bool, reserve_5: bool, vault_day: u32, scam: bool) -> u32 {
 }
 
 #[test]
-fn marks_are_written_once_per_player_per_season_and_only_on_the_last_day() {
+fn marks_are_written_once_after_the_seventh_night() {
     let (env, c, _) = setup();
     let p = Address::generate(&env);
-    at(&env, START + DAY * 2); // day 3
+    open_season(&env, &c);
+    // a player who has not played yet, and one who has played six nights, cannot share marks
     assert_eq!(
         c.try_record_marks(&p, &pack(true, true, 1, false)),
         Err(Ok(Error::SeasonNotOver))
     );
-    at(&env, START + DAY * 6); // day 7
+    for d in 1..=6u32 {
+        c.play_night(&p, &d, &0);
+    }
+    assert_eq!(
+        c.try_record_marks(&p, &pack(true, true, 1, false)),
+        Err(Ok(Error::SeasonNotOver))
+    );
+    c.play_night(&p, &7, &0);
     c.record_marks(&p, &pack(true, false, 1, true));
     assert_eq!(c.marks_of(&S1, &p), Some(pack(true, false, 1, true)));
     assert_eq!(
@@ -258,8 +353,9 @@ fn marks_are_written_once_per_player_per_season_and_only_on_the_last_day() {
 fn marks_are_validated() {
     let (env, c, _) = setup();
     let p = Address::generate(&env);
-    at(&env, START + DAY * 6);
-    // vault day above the season length
+    open_season(&env, &c);
+    play_week(&c, &p);
+    // vault day above the story length
     assert_eq!(
         c.try_record_marks(&p, &pack(false, false, 8, false)),
         Err(Ok(Error::BadMarks))
@@ -272,12 +368,15 @@ fn marks_are_validated() {
 #[test]
 fn the_marks_summary_counts_each_mark() {
     let (env, c, _) = setup();
-    at(&env, START + DAY * 6);
+    open_season(&env, &c);
     let (a, b, d) = (
         Address::generate(&env),
         Address::generate(&env),
         Address::generate(&env),
     );
+    for p in [&a, &b, &d] {
+        play_week(&c, p);
+    }
     c.record_marks(&a, &pack(true, true, 1, false));
     c.record_marks(&b, &pack(false, true, 0, true));
     c.record_marks(&d, &pack(true, false, 3, true));
@@ -290,53 +389,84 @@ fn the_marks_summary_counts_each_mark() {
 }
 
 #[test]
-fn a_new_season_needs_the_previous_one_to_be_over() {
+fn marks_written_after_the_window_closes_are_kept_but_not_counted() {
     let (env, c, _) = setup();
-    let next = START + DAY * 20;
+    let (inside, late) = (Address::generate(&env), Address::generate(&env));
+    open_season(&env, &c);
+    play_week(&c, &inside);
+    play_week(&c, &late);
+    at(&env, START + WINDOW - 1);
+    c.record_marks(&inside, &pack(true, true, 2, false));
+    // the window is over: a player may still finish, but the scoreboard is closed
+    at(&env, START + WINDOW);
+    c.record_marks(&late, &pack(true, false, 3, true));
+    assert_eq!(c.marks_of(&S1, &late), Some(pack(true, false, 3, true)));
+    let s = c.marks_summary(&S1);
+    assert_eq!(s.players, 1);
+    assert_eq!(s.scam, 0);
+    assert_eq!(s.reserve_3, 1);
+    // nights are still playable after the close
+    let latecomer = Address::generate(&env);
+    play_week(&c, &latecomer);
+    assert_eq!(c.nights_played(&S1, &latecomer), 7);
+}
+
+#[test]
+fn a_new_season_needs_the_window_of_the_previous_one_to_close() {
+    let (env, c, _) = setup();
+    let next = START + WINDOW * 2;
     at(&env, START + DAY * 3);
     assert_eq!(
         c.try_new_season(&next, &DAY, &7),
         Err(Ok(Error::SeasonNotOver))
     );
-    at(&env, START + DAY * 7 - 1);
+    // the seven story days being over is not enough: the window is a month
+    at(&env, START + DAY * 7);
     assert_eq!(
         c.try_new_season(&next, &DAY, &7),
         Err(Ok(Error::SeasonNotOver))
     );
-    at(&env, START + DAY * 7);
+    at(&env, START + WINDOW - 1);
+    assert_eq!(
+        c.try_new_season(&next, &DAY, &7),
+        Err(Ok(Error::SeasonNotOver))
+    );
+    at(&env, START + WINDOW);
     assert_eq!(c.new_season(&next, &DAY, &7), 2);
     assert_eq!(c.config().season, 2);
     assert_eq!(c.config().start, next);
+    assert_eq!(c.window_end(), next + WINDOW);
 }
 
 #[test]
 fn seasons_keep_their_own_history() {
     let (env, c, _) = setup();
     let p = Address::generate(&env);
-    open_day(&env, &c, 1, 2);
+    open_season(&env, &c);
     c.play_night(&p, &1, &1);
-    at(&env, START + DAY * 7);
-    let start2 = START + DAY * 10;
+    at(&env, START + WINDOW);
+    let start2 = START + WINDOW + DAY * 10;
     c.new_season(&start2, &DAY, &7);
     // season 1 data stays readable, season 2 starts empty
-    assert_eq!(c.omen_of(&1, &1), Some(2));
+    assert_eq!(c.omen_of(&1, &1), Some(OMENS7[0]));
     assert_eq!(c.night_choice(&1, &p, &1), Some(1));
     assert_eq!(c.omen_of(&2, &1), None);
     assert_eq!(c.night_choice(&2, &p, &1), None);
     assert_eq!(c.nights_played(&2, &p), 0);
-    // season 2: commit, reveal and play work again, and day 1 of season 2 is separate
-    let s = salt(&env, 9);
-    c.commit(&1, &hash_of(&env, 1, 3, &s));
+    // season 2: commit before its opening, reveal at the opening, and the player starts again from day 1
+    commit_all(&env, &c);
     at(&env, start2);
-    c.reveal(&1, &3, &s);
-    assert_eq!(c.omen_of(&2, &1), Some(3));
+    reveal_all(&env, &c);
+    assert_eq!(c.omen_of(&2, &1), Some(OMENS7[0]));
     c.play_night(&p, &1, &0);
     assert_eq!(c.night_choice(&2, &p, &1), Some(0));
     assert_eq!(c.night_choice(&1, &p, &1), Some(1));
     assert_eq!(c.choice_count(&1, &1, &1), 1);
     assert_eq!(c.choice_count(&2, &1, &0), 1);
     // marks are per season too
-    at(&env, start2 + DAY * 6);
+    for d in 2..=7u32 {
+        c.play_night(&p, &d, &0);
+    }
     c.record_marks(&p, &pack(true, true, 1, false));
     assert_eq!(c.marks_summary(&1).players, 0);
     assert_eq!(c.marks_summary(&2).players, 1);
@@ -374,13 +504,21 @@ fn instance_storage_stays_alive_through_every_write() {
     let low = ttl(&env);
     assert!(low < TTL_THRESHOLD, "low ttl expected, got {low}");
     // every kind of write bumps it again
-    c.commit(&1, &hash_of(&env, 1, 0, &salt(&env, 1)));
+    c.commit(&1, &hash_of(&env, 1, OMENS7[0], &salt(&env, 1)));
     assert!(ttl(&env) >= TTL_THRESHOLD, "commit must bump the instance");
+    for d in 2..=7u32 {
+        c.commit(
+            &d,
+            &hash_of(&env, d, OMENS7[d as usize - 1], &salt(&env, d as u8)),
+        );
+    }
     env.ledger().set_sequence_number(base + 450_000 + 450_000);
     at(&env, START);
-    let s = salt(&env, 1);
-    c.reveal(&1, &0, &s);
+    c.reveal(&1, &OMENS7[0], &salt(&env, 1));
     assert!(ttl(&env) >= TTL_THRESHOLD, "reveal must bump the instance");
+    for d in 2..=7u32 {
+        c.reveal(&d, &OMENS7[d as usize - 1], &salt(&env, d as u8));
+    }
     env.ledger().set_sequence_number(base + 450_000 * 3);
     let p = Address::generate(&env);
     c.play_night(&p, &1, &0);
@@ -388,8 +526,10 @@ fn instance_storage_stays_alive_through_every_write() {
         ttl(&env) >= TTL_THRESHOLD,
         "play_night must bump the instance"
     );
+    for d in 2..=7u32 {
+        c.play_night(&p, &d, &0);
+    }
     env.ledger().set_sequence_number(base + 450_000 * 4);
-    at(&env, START + DAY * 6);
     c.record_marks(&p, &0);
     assert!(
         ttl(&env) >= TTL_THRESHOLD,
@@ -539,7 +679,8 @@ fn rolling_needs_the_oracle_and_a_started_day_and_sticks_once_done() {
     o.set(&R0, &env.ledger().timestamp());
     assert_eq!(c.try_roll_rate(&2), Err(Ok(Error::DayNotStarted)));
     assert_eq!(c.try_roll_rate(&0), Err(Ok(Error::BadDay)));
-    assert_eq!(c.try_roll_rate(&8), Err(Ok(Error::BadDay)));
+    assert_eq!(c.try_roll_rate(&8), Err(Ok(Error::DayNotStarted)));
+    assert_eq!(c.try_roll_rate(&(WINDOW_DAYS + 1)), Err(Ok(Error::BadDay)));
     assert_eq!(c.roll_rate(&1), R0);
     // a later oracle move cannot rewrite the day
     o.set(&(R0 * 11 / 10), &env.ledger().timestamp());
@@ -656,11 +797,12 @@ fn a_new_season_starts_with_no_decorations_and_its_own_reference_rate() {
     let p = Address::generate(&env);
     roll(&env, &c, &o, 1, R0);
     c.buy_decor(&p, &1, &0, &DECOR_BASE[0]);
-    at(&env, START + DAY * 7);
-    c.new_season(&(START + DAY * 8), &DAY, &7);
+    at(&env, START + WINDOW);
+    let start2 = START + WINDOW + DAY;
+    c.new_season(&start2, &DAY, &7);
     assert_eq!(c.decor_of(&2, &p), 0);
     assert_eq!(c.decor_of(&S1, &p), 1);
-    at(&env, START + DAY * 8);
+    at(&env, start2);
     o.set(&(R0 * 2), &env.ledger().timestamp());
     // season 2 begins from the oracle price, with its own reference
     assert_eq!(c.roll_rate(&1), R0 * 2);

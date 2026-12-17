@@ -23,14 +23,14 @@ func _initialize() -> void:
 	var game = root.get_node("Game")
 	var content = root.get_node("Content")
 	# INV-06: nothing is locked on day 1, no concept needed
-	game.start_season(100000, 8)
+	game.start_season(8)
 	check(game.s["concepts"].is_empty(), "no concept known at the start")
 	check(game.buy("bread", 1), "can buy on day 1")
 	check(content.EXPENSES.has(3) and content.EXPENSES.has(5), "expenses on days 3 and 5")
 	check(content.EXPENSES[3]["cost"] == 15 and content.EXPENSES[5]["cost"] == 20, "costs 15 and 20")
 	check(content.CONCEPTS.size() == 9, "nine concepts")
 	# enough cash: paid, stock untouched, reserve mark true
-	game.start_season(100000, 8)
+	game.start_season(8)
 	game.dev_set_cash(100)
 	var stock_before: Dictionary = game.s["stock"].duplicate()
 	_to_night_end(game, 3)
@@ -42,7 +42,7 @@ func _initialize() -> void:
 	check(game.s["concepts"].get("reserve", "") == "lived", "reserve concept lived")
 	check(game.notebook_today().size() == 1, "one Caderno entry today")
 	# short on cash: liquidation at 50% of sell price
-	game.start_season(100000, 8)
+	game.start_season(8)
 	game.dev_set_cash(0)
 	game.dev_jump(3)
 	game.s["phase"] = "night"
@@ -58,7 +58,7 @@ func _initialize() -> void:
 		kept += game.s["stock"][g] * content.SELL_PRICE[g]
 	check(kept < worth, "some stock was sold")
 	# total shortfall: no stock at all
-	game.start_season(100000, 8)
+	game.start_season(8)
 	game.dev_set_cash(0)
 	game.dev_jump(5)
 	game.s["phase"] = "night"
@@ -67,14 +67,14 @@ func _initialize() -> void:
 	game.to_summary()
 	check(game.s["cash"] == 0, "cash stays at 0 when nothing can be sold")
 	# other days have no cost
-	game.start_season(100000, 8)
+	game.start_season(8)
 	game.dev_set_cash(100)
 	_to_night_end(game, 2)
 	var c2: int = game.s["cash"]
 	game.to_summary()
 	check(game.s["cash"] == c2, "no cost on day 2")
 	# save migration: an old save without the new fields loads
-	game.start_season(100000, 8)
+	game.start_season(8)
 	var old: Dictionary = game.s.duplicate(true)
 	for k in ["marks", "concepts", "notebook", "liquidated_loss", "save_version"]:
 		old.erase(k)

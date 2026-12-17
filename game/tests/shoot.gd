@@ -35,7 +35,7 @@ func _run(main) -> void:
 	# prologue pages (T-020); the profile flag is only read here, never written
 	Game.profile_path = "user://shoot_profile.cfg"
 	Game.prologue_seen = false
-	Game.start_season(100000, 3)
+	Game.start_season(3)
 	Game.show_prologue()
 	for i in Content.PROLOGUE_PAGES.size():
 		main.prologue_page = i
@@ -46,7 +46,7 @@ func _run(main) -> void:
 	main._render()
 	await _shot(main, "01c_prologue_skip")
 	Game.prologue_seen = false
-	Game.start_season(100000, 3)
+	Game.start_season(3)
 	Game.buy("bread", 3)
 	Game.buy("oil", 1)
 	await _shot(main, "02_morning")
@@ -138,7 +138,6 @@ func _run(main) -> void:
 	await _shot(main, "07_summary")
 	# play through to the end quickly, always the generous choice when possible
 	for d in range(2, 8):
-		Chain.skip_wait()
 		Game.next_day()
 		Game.open_shop()
 		while Game.customers_left():
@@ -154,7 +153,7 @@ func _run(main) -> void:
 	# the waiting screen
 	Chain.new_local_season(300, 5)
 	Game.reset()
-	Game.start_season(300, 5)
+	Game.start_season(5)
 	Game.open_shop()
 	while Game.customers_left():
 		Game.serve("decline")

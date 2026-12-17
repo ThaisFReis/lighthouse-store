@@ -1,5 +1,5 @@
 extends SceneTree
-## T-009: testnet read-back helpers (fed with a fake snapshot), marks packing, catch-up (INV-03).
+## T-009, T-040: testnet read-back helpers (fed with a fake snapshot), marks packing, no waiting between days.
 ## Run: godot --headless --path game --script res://tests/chain_test.gd
 var failures := 0
 var checks := 0
@@ -28,19 +28,17 @@ func _initialize() -> void:
 	check(chain.choice_stats(3).is_empty(), "no stats for an unrecorded night")
 	check(chain.marks_summary().get("players", 0) == 10, "summary read-back")
 	# sharing needs the testnet backend, the epilogue and a single write (INV-12)
-	game.start_season(100000, 3)
+	game.start_season(3)
 	game.s["phase"] = "epilogue"
 	chain.backend = "local"
 	check(not game.share_marks(), "refused on the local backend")
 	chain.use_local()
-	# catch-up (INV-03): waiting never costs anything, missed days can be played back to back
-	game.start_season(100000, 5)
+	# no waiting (DEC-033): the whole week is open from the first morning, nothing is lost by taking time
+	game.start_season(5)
 	var cash := int(game.s["cash"])
 	var trust := int(game.s["trust"])
-	for i in 4:
-		chain.skip_wait()
-	check(chain.world_day() == 5, "the world moved to day 5 while the player was away")
-	check(game.s["cash"] == cash and game.s["trust"] == trust, "absence changes nothing")
+	check(chain.open_days() == 7, "all seven days are open from the start")
+	check(game.s["cash"] == cash and game.s["trust"] == trust, "taking time changes nothing")
 	for d in range(1, 6):
 		game.s["phase"] = "morning"
 		game.open_shop()
@@ -51,10 +49,10 @@ func _initialize() -> void:
 			game.broker_decide(0)
 		game.choose(game.night_choices().filter(func(x): return x["enabled"])[0]["id"])
 		game.to_summary()
-		check(game.can_start_next_day() or d == 5, "day %d can be followed by the next one without waiting" % d)
+		check(game.can_start_next_day(), "day %d can be followed by the next one without waiting" % d)
 		if d < 5:
 			game.next_day()
-			check(game.s["phase"] == "morning", "catching up lands in the morning of day %d" % (d + 1))
-	check(chain.recorded.size() == 5, "all five caught-up nights were recorded")
+			check(game.s["phase"] == "morning", "the next day starts in the morning of day %d" % (d + 1))
+	check(chain.recorded.size() == 5, "all five nights were recorded")
 	print("chain: checks %d, failures %d" % [checks, failures])
 	quit(1 if failures > 0 else 0)

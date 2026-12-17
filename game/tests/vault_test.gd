@@ -13,7 +13,7 @@ func _initialize() -> void:
 	var game = root.get_node("Game")
 	var content = root.get_node("Content")
 	check(is_equal_approx(content.VAULT_RATE, 0.02), "vault rate 2%")
-	game.start_season(100000, 9)
+	game.start_season(9)
 	game.dev_set_cash(100)
 	check(not game.vault_deposit(101), "cannot deposit more than cash")
 	check(not game.vault_deposit(0), "cannot deposit zero")
@@ -29,7 +29,7 @@ func _initialize() -> void:
 	check(game.s["cash"] == 114, "withdrew 114 whole coins")
 	check(game.vault_whole() == 0, "fraction below one coin stays")
 	# a real season: deposit on day 1, nothing else, interest accrues once per day passed
-	game.start_season(100000, 9)
+	game.start_season(9)
 	game.dev_set_cash(100)
 	game.vault_deposit(40)
 	var plain := 40
@@ -50,7 +50,7 @@ func _initialize() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
 	for trial in 50:
-		game.start_season(100000, 20 + trial)
+		game.start_season(20 + trial)
 		game.dev_set_cash(500)
 		var put := 0
 		var got := 0
@@ -70,7 +70,7 @@ func _initialize() -> void:
 		game.vault_withdraw(game.vault_whole())
 		check(got >= put, "INV-05: out %d >= in %d (trial %d)" % [got, put, trial])
 	# save roundtrip with vault
-	game.start_season(100000, 9)
+	game.start_season(9)
 	game.dev_set_cash(50)
 	game.vault_deposit(30)
 	game.save_game()

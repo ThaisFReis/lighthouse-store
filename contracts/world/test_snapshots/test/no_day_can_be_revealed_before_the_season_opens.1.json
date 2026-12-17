@@ -34,7 +34,6 @@
         }
       ]
     ],
-    [],
     [
       [
         "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFCT4",
@@ -48,7 +47,7 @@
                   "u32": 2
                 },
                 {
-                  "bytes": "986fd4868f96d72151164d4fce8508e0b11c368766b5c0dc95431a0bc4c3d76f"
+                  "bytes": "f88ea398d14c21d707426e21465e1872ab3aad6cb5536ed8d9ce5ac7b4ecb4c6"
                 }
               ]
             }
@@ -57,34 +56,14 @@
         }
       ]
     ],
-    [
-      [
-        "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFCT4",
-        {
-          "function": {
-            "contract_fn": {
-              "contract_address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM",
-              "function_name": "commit",
-              "args": [
-                {
-                  "u32": 3
-                },
-                {
-                  "bytes": "7d85d84f7f84a1e5a353bfd28a11f884a780bd913debecffa2fc19f309d9e9a7"
-                }
-              ]
-            }
-          },
-          "sub_invocations": []
-        }
-      ]
-    ],
+    [],
+    [],
     []
   ],
   "ledger": {
     "protocol_version": 30,
     "sequence_number": 0,
-    "timestamp": 1000120,
+    "timestamp": 1000000,
     "network_id": "0000000000000000000000000000000000000000000000000000000000000000",
     "base_reserve": 0,
     "min_persistent_entry_ttl": 4096,
@@ -113,7 +92,7 @@
               },
               "durability": "persistent",
               "val": {
-                "bytes": "986fd4868f96d72151164d4fce8508e0b11c368766b5c0dc95431a0bc4c3d76f"
+                "bytes": "f88ea398d14c21d707426e21465e1872ab3aad6cb5536ed8d9ce5ac7b4ecb4c6"
               }
             }
           },
@@ -131,19 +110,19 @@
               "key": {
                 "vec": [
                   {
-                    "symbol": "Commit"
+                    "symbol": "Omen"
                   },
                   {
                     "u32": 1
                   },
                   {
-                    "u32": 3
+                    "u32": 2
                   }
                 ]
               },
               "durability": "persistent",
               "val": {
-                "bytes": "7d85d84f7f84a1e5a353bfd28a11f884a780bd913debecffa2fc19f309d9e9a7"
+                "u32": 0
               }
             }
           },
@@ -257,27 +236,7 @@
               "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFCT4",
               "key": {
                 "ledger_key_nonce": {
-                  "nonce": "1033654523790656264"
-                }
-              },
-              "durability": "temporary",
-              "val": "void"
-            }
-          },
-          "ext": "v0"
-        },
-        "live_until": 6311999
-      },
-      {
-        "entry": {
-          "last_modified_ledger_seq": 0,
-          "data": {
-            "contract_data": {
-              "ext": "v0",
-              "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFCT4",
-              "key": {
-                "ledger_key_nonce": {
-                  "nonce": "4837995959683129791"
+                  "nonce": "5541220902715666415"
                 }
               },
               "durability": "temporary",

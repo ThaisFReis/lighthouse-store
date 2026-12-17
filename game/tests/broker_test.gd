@@ -29,12 +29,12 @@ func _initialize() -> void:
 		check(offer.contains("2") and offer.length() > 60, "offer text exists (%s)" % lang)
 	check(content.BROKER["max_stake"] == 30, "stake capped at 30")
 	# other days: no broker
-	game.start_season(100000, 7)
+	game.start_season(7)
 	_afternoon(game, 3)
 	game.end_afternoon()
 	check(game.s["phase"] == "night", "no broker on day 3")
 	# day 4: broker phase, then night
-	game.start_season(100000, 7)
+	game.start_season(7)
 	game.dev_set_cash(100)
 	_afternoon(game, 4)
 	game.end_afternoon()
@@ -63,7 +63,7 @@ func _initialize() -> void:
 		_night_summary(game)
 	check(not game.s["notebook"].any(func(n): return n["id"] == "scam_loss"), "no loss entry when declined")
 	# accept: stake leaves the cash, nothing comes back, loss on day 6, no trust penalty
-	game.start_season(100000, 7)
+	game.start_season(7)
 	game.dev_set_cash(100)
 	_afternoon(game, 4)
 	game.end_afternoon()

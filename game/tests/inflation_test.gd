@@ -22,7 +22,7 @@ func _initialize() -> void:
 	var game = root.get_node("Game")
 	var content = root.get_node("Content")
 	check(is_equal_approx(content.SUPPLIER_INFLATION, 0.015) and is_equal_approx(content.CUSTOMER_INFLATION, 0.005), "rates 1.5% and 0.5%")
-	game.start_season(100000, 6)
+	game.start_season(6)
 	check(is_equal_approx(game.supplier_index(1), 1.0), "index is 1 on day 1")
 	check(absf(game.supplier_index(7) - pow(1.015, 6)) < 1e-9, "supplier index on day 7 = 1.015^6")
 	check(absf(game.customer_index(7) - pow(1.005, 6)) < 1e-9, "customer index on day 7 = 1.005^6")
@@ -47,12 +47,12 @@ func _initialize() -> void:
 	var p7: float = game.power_for(7)
 	check(p1 > p7 and absf(p1 - 100.0 / 3.0) < 0.01, "100 coins buy fewer breads on day 7 (%.1f vs %.1f)" % [p1, p7])
 	# customers: what they pay follows the customer index (market price), never the supplier index
-	game.start_season(100000, 6)
+	game.start_season(6)
 	game.dev_jump(7)
 	var gd: String = "bread" if game.scarce_good() != "bread" else "candle"
 	check(absf(game.market_unit(gd) - content.SELL_PRICE[gd] * game.customer_index(7)) < 0.001, "market price grows with the customer index")
 	# Caderno entries on days 4 and 7, concept lived at the end
-	game.start_season(100000, 6)
+	game.start_season(6)
 	for d in range(1, 8):
 		game.dev_jump(d)
 		_play_day(game)

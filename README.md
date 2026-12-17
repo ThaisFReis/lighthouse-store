@@ -26,14 +26,17 @@ risk and return). The game does not claim to measure learning.
 
 ## How the chain is used
 
-The season is 7 "world days". An on-chain clock advances (24 h in real mode, 2 minutes in the demo
-mode). You can play up to the current world day, never beyond it, and missed nights can be caught
-up without punishment.
+The story is 7 days and you play them at your own pace: there is no waiting between days. A season
+opens on the chain, stays open for a 30-day window, and then the operator opens the next one. Nights
+are played in order, each once, and nothing is lost by taking your time or joining late. The 30
+"rate days" of the window only price the decoration store and close the opt-in scoreboard.
 
 Each day's event ("omen": which good is scarce) is drawn ahead of time and **sealed** with a
-commitment `sha256(day u32 BE | omen u32 BE | salt 32 bytes)`. A commitment cannot be added once its
-day has started. The operator reveals the omen when that world day begins and the contract checks it
-against the commitment; the game shows "verified" next to the day. The preimage is identical in Rust,
+commitment `sha256(day u32 BE | omen u32 BE | salt 32 bytes)`. A commitment cannot be added once the
+season has opened. The operator reveals all seven omens when the season opens and the contract checks
+each against its commitment; the game shows "verified" next to the day. Because the omens are public
+from the opening, the draw of a day is no longer a surprise of the morning: the commitment shows the
+operator did not choose them after seeing the players. The preimage is identical in Rust,
 JavaScript and GDScript (golden vector test).
 
 Your night choice is recorded on-chain (`play_night`, once per player per day), and after the night
@@ -58,6 +61,8 @@ Deployed on testnet (v3 contract, with the decoration store): `CB3ATB5M63JF7I7P6
 ([view](https://lab.stellar.org/r/testnet/contract/CB3ATB5M63JF7I7P6XPR747YWJCZV2RC7HRHJVBEFMLCPM2PZJITRQI5)),
 first season started by init transaction `52cae80740145f591e574b612f27a7360c1b29bd4d3ec2c7e82622810448c205`
 on 2026-12-17 with 120-second world days. The v1 and v2 contracts from earlier in the week are abandoned.
+The contract source in this repository now follows the continuous-play rules above (T-040); it is not
+deployed yet, so the contract named here still runs the previous rules.
 Seasons roll on the same contract: when one ends, the operator calls `new_season`.
 
 ## Trust model
@@ -101,7 +106,7 @@ stellar contract deploy --wasm target/wasm32v1-none/release/world.wasm --source 
 # put the new contract ID in ops/deployment.json and web/config.json
 cd ops && npm ci
 export ADMIN_SECRET=<secret of the operator identity>
-node keeper.mjs init --day-len 120 --delay 60     # first season of a fresh contract (86400 for real days)
+node keeper.mjs init --delay 60                    # first season of a fresh contract (rate day 86400 s, 30-day window)
 node keeper.mjs run                                # reveals each day and starts the next season
 node keeper.mjs status
 node test-bridge.mjs                               # runs web/chain.js against the contract
@@ -135,7 +140,7 @@ game rule.
 - **Guest key**: throw-away key, no passkeys, no fee relayer.
 - **Operator**: one admin key, run by the author on a personal machine. If it stops, testnet seasons
   stop advancing.
-- **Skip the wait** button exists only in local mode, for demos.
+- **Waiting**: the only wait left is for a season to open on the testnet. The local mode has no clock.
 - **Art and sound**: the scenes (title, prologue, shop shelf, stock room, supplier dock, village
   works, vault, term vault, notebook desk), the character portraits and the interface pieces are
   AI-generated images (see "Art provenance"), as are the six decorations; the rest of the interface is drawn in code. There is
