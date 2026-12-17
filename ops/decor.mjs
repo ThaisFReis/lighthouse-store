@@ -1,4 +1,4 @@
-// Day-rate helpers for the keeper (T-035): which world days still need `roll_rate`, and how to log a rate.
+// Day-rate helpers for the keeper (T-037): which world days still need `roll_rate`, and how to log a rate.
 
 // Days of the current season that have started and have no rate yet, oldest first.
 export function daysToRoll({ start, dayLen, days }, nowSec, rolled) {

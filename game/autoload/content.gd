@@ -427,7 +427,7 @@ const QUAY_EXTRA_STOCK := 2
 const BAKERY_BREAD_DISCOUNT := 0.1
 const WORK_ORDER := ["quay", "bakery", "school", "lantern"]
 
-## Decoration store (T-035, DEC-032). Same order and base prices as the `world` contract (DECOR_BASE).
+## Decoration store (T-037, DEC-032). Same order and base prices as the `world` contract (DECOR_BASE).
 ## The price in coins is the base scaled by the day rate over the season's reference rate, rounded up.
 const DECOR_BAND := 0.15   # the day rate moves at most 15% from the day before
 const DECOR_SHARE := 0.5   # share of a price that goes to the village works (rounded down)

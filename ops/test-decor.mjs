@@ -1,4 +1,4 @@
-// T-035: the keeper's day-rate helpers (no network). Usage: node test-decor.mjs
+// T-037: the keeper's day-rate helpers (no network). Usage: node test-decor.mjs
 import assert from 'node:assert/strict';
 import { daysToRoll, isSoftRollError, rateLine } from './decor.mjs';
 

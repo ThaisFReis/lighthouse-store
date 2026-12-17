@@ -1,5 +1,5 @@
 extends SceneTree
-## T-035: on the testnet backend the decoration prices come from the contract's day rates, with the same
+## T-037: on the testnet backend the decoration prices come from the contract's day rates, with the same
 ## integer rounding as the contract, and a purchase is also sent to the chain.
 ## Run: godot --headless --path game --script res://tests/decor_chain_test.gd
 var failures := 0

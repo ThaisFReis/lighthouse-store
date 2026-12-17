@@ -1,5 +1,5 @@
 extends SceneTree
-## T-035: the decoration store screen. Owned pieces are drawn in the shop at their painted spots, and a panel
+## T-037: the decoration store screen. Owned pieces are drawn in the shop at their painted spots, and a panel
 ## lists the six pieces with the day's price, what each gives, and a Buy button.
 ## Run: godot --headless --path game --script res://tests/decor_ui_test.gd
 var failures := 0

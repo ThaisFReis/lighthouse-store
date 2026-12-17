@@ -397,7 +397,7 @@ fn instance_storage_stays_alive_through_every_write() {
     );
 }
 
-// ---- T-035: decoration store priced from the oracle (DEC-032) ----
+// ---- T-037: decoration store priced from the oracle (DEC-032) ----
 
 mod mock_oracle {
     use super::super::{OracleAsset, PriceData};

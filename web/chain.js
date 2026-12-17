@@ -90,7 +90,7 @@
         const s = await simulate('marks_summary', u32(season));
         state.summary = { players: Number(s.players), reserve_3: Number(s.reserve_3), reserve_5: Number(s.reserve_5), vault: Number(s.vault), scam: Number(s.scam) };
       }
-      // Decoration store (T-035): the day rates (14 decimals, as strings) and the pieces this player owns.
+      // Decoration store (T-037): the day rates (14 decimals, as strings) and the pieces this player owns.
       // A contract without the store answers with errors: then there are simply no rates.
       try {
         const ref = await simulate('rate_ref', u32(season));
