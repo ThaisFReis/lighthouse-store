@@ -6,9 +6,10 @@ const START_CASH := 90
 const START_TRUST := 5
 const MAX_TRUST := 10
 const START_STOCK := {"bread": 4, "candle": 4, "oil": 2, "blanket": 1}
-## The shop shelf: 2 rows by 3 columns, one unit of a good per slot (T-023).
+## The shop shelf: 2 rows by 3 columns; a slot holds one good, up to SHELF_CAP units (T-023, T-030).
 const SHELF_SLOTS := 6
-const START_SHELF := ["bread", "bread", "candle", "candle", "", ""]
+const SHELF_CAP := 5   # units of one good a slot holds
+const START_SHELF := [{"good": "bread", "qty": 2}, {"good": "candle", "qty": 2}, {"good": "", "qty": 0}, {"good": "", "qty": 0}, {"good": "", "qty": 0}, {"good": "", "qty": 0}]
 
 const GOODS := ["bread", "candle", "oil", "blanket"]
 const BUY_PRICE := {"bread": 3, "candle": 2, "oil": 4, "blanket": 6}
@@ -869,3 +870,146 @@ const NOTEBOOK_MARGIN := {
 		},
 	},
 }
+
+
+## The old sailor who sells from the boat (T-027). Small talk while the player buys; flavor only, no effect on prices.
+const SUPPLIER_NAME := {"pt": "Seu Tomás", "en": "Old Tom"}
+const SUPPLIER_LINES := {
+	"greet": [
+		{"mood": "calm", "pt": "Bom dia, rapaz. A maré trouxe de tudo hoje, e o mar não pergunta o que você quer.", "en": "Morning, lad. The tide brought a bit of everything, and the sea never asks what you want."},
+		{"mood": "smile", "pt": "Olha quem apareceu! Sente aí, o café ainda tá quente. Quer dizer, tava.", "en": "Look who turned up! Sit down, the coffee's still warm. Well, it was."},
+		{"mood": "calm", "pt": "O farol piscou três vezes essa noite. Minha avó dizia que é sinal de pão fresco.", "en": "The lighthouse blinked three times last night. My grandmother said that means fresh bread."},
+		{"mood": "grumpy", "pt": "Cedo demais pra negócio, tarde demais pra dormir. Fala logo o que precisa.", "en": "Too early for business, too late for sleep. Say what you need."},
+	],
+	"buy": [
+		{"mood": "smile", "pt": "Boa escolha. Meu joelho prevê chuva pra quinta, mas isso é outra conversa.", "en": "Good pick. My knee says rain on Thursday, but that's another story."},
+		{"mood": "calm", "pt": "Isso aí viajou mais que eu. E olha que eu viajei.", "en": "That's travelled more than I have. And I've travelled."},
+		{"mood": "smile", "pt": "Já te contei do peixe que pesava mais que o barco? Não? Ainda bem.", "en": "Did I ever tell you about the fish heavier than the boat? No? Good."},
+		{"mood": "calm", "pt": "Leva com cuidado. Caixa mal carregada é a mãe de todo prejuízo.", "en": "Carry it gently. A badly loaded crate is the mother of every loss."},
+		{"mood": "smile", "pt": "Hum-hum. Seu avô comprava igualzinho. Devagar, olhando tudo.", "en": "Hm-hm. Your grandfather bought just like that. Slowly, looking at everything."},
+	],
+	"buy_scarce": [
+		{"mood": "grumpy", "pt": "Ah, esse aí tá em falta, e todo mundo vem rastejando atrás. Preço do mar, rapaz.", "en": "Ah, that one's scarce, and everybody comes crawling for it. Sea prices, lad."},
+		{"mood": "calm", "pt": "Quando falta, o preço sobe. Não fui eu que inventei, foi a maré.", "en": "When it runs short, the price climbs. I didn't invent it, the tide did."},
+		{"mood": "smile", "pt": "Tem faro pra negócio, hein? Os outros só descobrem quando a prateleira esvazia.", "en": "You've a nose for it, eh? The others only find out when the shelf is empty."},
+	],
+	"broke": [
+		{"mood": "calm", "pt": "Bolso vazio não é vergonha. Volta amanhã, o barco não vai a lugar nenhum.", "en": "An empty pocket is no shame. Come back tomorrow, the boat's going nowhere."},
+		{"mood": "grumpy", "pt": "Sem moeda não tem conversa, mas tem café. Vai por mim.", "en": "No coin, no deal, but there's coffee. Trust me."},
+		{"mood": "smile", "pt": "Guarde o resto pro dia ruim. Sempre vem um, e geralmente de manhã.", "en": "Save the rest for a bad day. One always comes, usually in the morning."},
+	],
+	"empty": [
+		{"mood": "grumpy", "pt": "Vendi o que tinha. O resto o mar ainda não devolveu.", "en": "I've sold what I had. The sea hasn't given back the rest."},
+		{"mood": "calm", "pt": "Acabou por hoje. Amanhã o barco volta mais cheio, se Deus e o vento quiserem.", "en": "That's all for today. Tomorrow the boat returns fuller, if God and the wind allow."},
+		{"mood": "smile", "pt": "Barco vazio, bolso cheio. Pra mim tá bom.", "en": "Empty boat, full pocket. Suits me fine."},
+	],
+	"bye": [
+		{"mood": "smile", "pt": "Vai com o vento. E manda lembranças à dona Marta, se ela ainda me deve um favor.", "en": "Go with the wind. And give my regards to Mrs. Marta, if she still owes me a favor."},
+		{"mood": "calm", "pt": "Até a próxima. Eu fico por aqui, falando com as cordas.", "en": "Until next time. I'll be here, talking to the ropes."},
+		{"mood": "grumpy", "pt": "Hmpf. Volta quando precisar. Ou quando o café acabar.", "en": "Hmpf. Come back when you need to. Or when the coffee runs out."},
+	],
+}
+
+
+## The master builder who runs the village works (T-028). Same idea as the sailor: small talk, flavor only.
+const BUILDER_NAME := {"pt": "Mestra Ilda", "en": "Foreman Ilda"}
+const BUILDER_LINES := {
+	"greet": [
+		{"mood": "calm", "pt": "Bom dia. Pedra, tábua e paciência: é disso que uma vila é feita.", "en": "Morning. Stone, plank and patience: that's what a village is made of."},
+		{"mood": "smile", "pt": "Olha só, o dono do armazém! Cuidado onde pisa, o chão aqui ainda não decidiu o que quer ser.", "en": "Well, the shopkeeper! Mind your step, the ground here hasn't decided what it wants to be yet."},
+		{"mood": "worried", "pt": "O inverno não espera obra pronta. Cada moeda aqui é uma tábua a menos de vento.", "en": "Winter won't wait for a finished job. Every coin here is one plank less wind."},
+		{"mood": "calm", "pt": "O sino da escola caiu no chão e ninguém teve coragem de levantar. Eu levanto, quando tiver teto.", "en": "The school bell fell on the ground and nobody had the heart to lift it. I will, once it has a roof."},
+	],
+	"donate": [
+		{"mood": "smile", "pt": "Isso vira prego, e prego vira parede. Obrigada.", "en": "That turns into nails, and nails turn into walls. Thank you."},
+		{"mood": "calm", "pt": "Anotado no caderno da obra. Pode conferir, não escondo nada.", "en": "Written in the works ledger. Check it, I hide nothing."},
+		{"mood": "smile", "pt": "Meu pai dizia: quem põe a primeira pedra volta pra ver a última.", "en": "My father said: whoever lays the first stone comes back to see the last."},
+		{"mood": "calm", "pt": "Pouco a pouco. A maré também faz assim e leva um cais inteiro.", "en": "Bit by bit. The tide does it that way too, and it takes a whole quay."},
+	],
+	"pot": [
+		{"mood": "calm", "pt": "Vaquinha trancada até o fim da semana. Eu guardo o recibo na gaveta que range.", "en": "Pot locked until the end of the week. I keep the receipt in the drawer that squeaks."},
+		{"mood": "smile", "pt": "Gente que espera costuma ser a primeira a ver a lanterna acender.", "en": "People who wait are usually the first to see the lantern light up."},
+		{"mood": "worried", "pt": "Se a meta não bater, o dinheiro volta, mas a obra para. Reze pro vizinho também contribuir.", "en": "If the goal isn't met the money comes back, but the work stops. Pray the neighbors chip in too."},
+	],
+	"built": [
+		{"mood": "smile", "pt": "Pronta! Vem ver. Dá até vontade de chorar, mas tem serragem no olho.", "en": "Finished! Come and see. I could cry, but there's sawdust in my eye."},
+		{"mood": "smile", "pt": "Mais uma de pé. A vila respira diferente quando tem telhado.", "en": "One more standing. The village breathes differently with a roof."},
+		{"mood": "calm", "pt": "Acabou esta. Falta o resto, mas hoje a gente toma café em pé e olha.", "en": "That one's done. The rest is still to do, but today we drink coffee standing up and look."},
+	],
+	"broke": [
+		{"mood": "worried", "pt": "Sem moeda não tem mal. Fica de olho: obra não foge, só demora.", "en": "No coin, no harm. Keep an eye out: a job doesn't run away, it just takes time."},
+		{"mood": "calm", "pt": "Guarda pro armazém. Uma vila sem loja também não se sustenta.", "en": "Keep it for the shop. A village without a store doesn't stand either."},
+		{"mood": "worried", "pt": "Hoje não dá, eu sei. Volta amanhã e eu te mostro o que mudou.", "en": "Not today, I know. Come back tomorrow and I'll show you what's changed."},
+	],
+	"done": [
+		{"mood": "smile", "pt": "Tudo de pé, a lanterna acesa. Nunca pensei que eu fosse ficar sem o que fazer.", "en": "Everything standing, the lantern lit. I never thought I'd run out of things to do."},
+		{"mood": "smile", "pt": "Acabamos. Agora é só cuidar. E cuidar dá mais trabalho que construir.", "en": "We're done. Now it's just upkeep. And upkeep is harder than building."},
+		{"mood": "calm", "pt": "Obra entregue. Se quiser, eu faço uma prateleira nova pro seu armazém.", "en": "Job delivered. If you like, I'll make a new shelf for your shop."},
+	],
+	"bye": [
+		{"mood": "calm", "pt": "Vai lá. Eu fico ouvindo a obra, ela tem muito a dizer.", "en": "Off you go. I'll stay and listen to the site, it has a lot to say."},
+		{"mood": "smile", "pt": "Até logo. Traz café, se passar pela padaria.", "en": "See you. Bring coffee if you pass the bakery."},
+		{"mood": "worried", "pt": "Cuidado no caminho. E não pise nas tábuas novas, ainda estão pensando.", "en": "Mind the way. And don't step on the new planks, they're still thinking."},
+	],
+}
+
+
+func _pick_line(table: Dictionary, kind: String, n: int, day: int) -> Dictionary:
+	var arr: Array = table.get(kind, table["greet"])
+	return arr[(maxi(day, 0) * 3 + maxi(n, 0)) % arr.size()]
+
+
+## The sailor's line for a situation. `n` counts the lines already shown this visit and `day` is the game day, so
+## the pick is deterministic (no randomness) and a new line comes up each time.
+func supplier_line(kind: String, n: int, day: int) -> Dictionary:
+	return _pick_line(SUPPLIER_LINES, kind, n, day)
+
+
+func builder_line(kind: String, n: int, day: int) -> Dictionary:
+	return _pick_line(BUILDER_LINES, kind, n, day)
+
+
+## The keeper of the village vaults (T-029). Small talk only; it never changes a rate or a rule.
+const KEEPER_NAME := {"pt": "Seu Aurélio", "en": "Mr. Aurelio"}
+const KEEPER_LINES := {
+	"greet": [
+		{"mood": "calm", "pt": "Boa manhã. Aqui o dinheiro dorme tranquilo, e eu também.", "en": "Good morning. Here money sleeps soundly, and so do I."},
+		{"mood": "calm", "pt": "As chaves são três e eu conto todas, todo dia. Pode perguntar.", "en": "There are three keys and I count them all, every day. Go ahead and ask."},
+		{"mood": "smile", "pt": "Ah, o dono do armazém. Venha, o cofre não morde. Só prende.", "en": "Ah, the shopkeeper. Come in, the vault doesn't bite. It only holds."},
+		{"mood": "stern", "pt": "Ordem, paciência e contas em dia. Meu lema, embora ninguém pergunte.", "en": "Order, patience and tidy accounts. My motto, though nobody asks."},
+	],
+	"save": [
+		{"mood": "smile", "pt": "Guardado. Pode confiar: eu anoto até a poeira que entra.", "en": "Stored. Rest easy: I note down even the dust that comes in."},
+		{"mood": "calm", "pt": "Dois por cento ao dia, sem multa. O tempo trabalha, o senhor descansa.", "en": "Two percent a day, no penalty. Time does the work, you rest."},
+		{"mood": "smile", "pt": "Moeda parada rende pouco, moeda guardada rende devagar. É outra coisa.", "en": "A coin lying around earns little, a coin kept earns slowly. It's different."},
+	],
+	"take": [
+		{"mood": "calm", "pt": "Aqui está, tudo o que era seu. O cofre nunca retém o que não deve.", "en": "Here it is, everything that was yours. The vault never keeps what it shouldn't."},
+		{"mood": "stern", "pt": "Tirou tudo? Espero que seja para algo bom. Eu só anoto, não julgo.", "en": "Took it all? I hope it's for something good. I only write it down, I don't judge."},
+		{"mood": "calm", "pt": "Retirada feita. A porta fica aberta para quando voltar.", "en": "Withdrawal made. The door stays open for when you return."},
+	],
+	"lock": [
+		{"mood": "calm", "pt": "Trancada pelo prazo inteiro. Sair antes custa o rendimento, que vai para as obras.", "en": "Locked for the full term. Leaving early costs the yield, which goes to the works."},
+		{"mood": "smile", "pt": "Bom prazo. Quem sabe esperar costuma colher em dobro. Quase.", "en": "A good term. Those who know how to wait tend to reap double. Almost."},
+		{"mood": "stern", "pt": "O relógio é o único que manda aqui. Eu só giro a chave.", "en": "The clock is the only one in charge here. I just turn the key."},
+	],
+	"early": [
+		{"mood": "stern", "pt": "Antes do prazo... devolvo o principal. O rendimento vai para a obra da vila, regra é regra.", "en": "Before the term... I return the principal. The yield goes to the village works, a rule is a rule."},
+		{"mood": "calm", "pt": "Aconteceu. Ao menos a obra ganhou uma tábua.", "en": "It happens. At least the works gained a plank."},
+		{"mood": "stern", "pt": "Pressa custa caro, mas não o principal. Esse eu protejo.", "en": "Haste is costly, but not the principal. That I protect."},
+	],
+	"broke": [
+		{"mood": "calm", "pt": "Sem moedas hoje? Não faz mal. O cofre espera, ele tem tempo de sobra.", "en": "No coins today? No matter. The vault waits, it has time to spare."},
+		{"mood": "stern", "pt": "Primeiro venda, depois guarde. Nessa ordem.", "en": "First sell, then save. In that order."},
+		{"mood": "calm", "pt": "Volte quando a loja tiver rendido. Eu não saio daqui.", "en": "Come back when the shop has paid. I'm not going anywhere."},
+	],
+	"bye": [
+		{"mood": "calm", "pt": "Até amanhã. As chaves ficam comigo.", "en": "Until tomorrow. The keys stay with me."},
+		{"mood": "smile", "pt": "Boa venda hoje. E cuidado com a escada, ela range.", "en": "Good sales today. And mind the ladder, it creaks."},
+		{"mood": "stern", "pt": "Passe bem. Se esquecer algo, eu guardo, mas anoto.", "en": "Farewell. If you forget anything, I'll keep it, but I'll note it."},
+	],
+}
+
+
+func keeper_line(kind: String, n: int, day: int) -> Dictionary:
+	return _pick_line(KEEPER_LINES, kind, n, day)

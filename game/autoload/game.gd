@@ -45,7 +45,7 @@ func reset(season_seed: int = 0) -> void:
 		rel[v] = 2
 	s = {
 		"phase": "title", "day": 1, "cash": Content.START_CASH, "trust": Content.START_TRUST,
-		"stock": Content.START_STOCK.duplicate(), "value": _start_value(), "shelf": Content.START_SHELF.duplicate(),
+		"stock": Content.START_STOCK.duplicate(), "value": _start_value(), "shelf": Content.START_SHELF.duplicate(true),
 		"rel": rel, "flags": {}, "flag_order": [],
 		"log": [], "cash_at_dawn": Content.START_CASH, "trust_at_dawn": Content.START_TRUST,
 		"bought": {}, "customers": [], "cust_idx": 0, "market": [],
@@ -81,6 +81,8 @@ func load_game() -> bool:
 	# save_version 8 -> 10 (two lines of work both wrote "9"): the displayed goods become shelf slots; "used" defaults below
 	if typeof(s.get("shelf")) != TYPE_ARRAY or s["shelf"].size() != Content.SHELF_SLOTS:
 		s["shelf"] = shelf_from_display(s.get("display", ["bread", "candle"]), s["stock"])
+	# save_version 9 -> 10: a slot is {good, qty} (up to 5 units) instead of a single good name
+	s["shelf"] = _normalize_shelf(s["shelf"])
 	s.erase("display")
 	if not s.has("value"):
 		s["value"] = {}
@@ -330,11 +332,7 @@ func _stock_in(good: String, qty: int, cost: float) -> void:
 func _stock_out(good: String, qty: int, from_shelf: bool = false) -> void:
 	var have: int = s["stock"][good]
 	if from_shelf:
-		var left := qty
-		for i in s["shelf"].size():
-			if left > 0 and s["shelf"][i] == good:
-				s["shelf"][i] = ""
-				left -= 1
+		_remove_units(good, qty)
 	var avg := avg_cost(good)
 	s["stock"][good] = have - qty
 	s["value"][good] = maxf(0.0, float(s["value"].get(good, 0.0)) - avg * minf(qty, have))
@@ -374,8 +372,8 @@ func buy(good: String, qty: int) -> bool:
 	return true
 
 
-## The shelf layout for a list of goods: each good gets about an equal share of the slots, grouped, never more
-## units than are in stock. Used by the old "display" migration and by `auto_shelf`.
+## The shelf layout for a list of goods in the old format (one good name per slot): each good gets about an equal
+## share of the slots, grouped, never more units than are in stock. Only used to migrate a version 8 save.
 func shelf_from_display(goods: Array, stock: Dictionary) -> Array:
 	var distinct: Array = []
 	for g in goods:
@@ -396,45 +394,164 @@ func shelf_from_display(goods: Array, stock: Dictionary) -> Array:
 	return out
 
 
+## A shelf in any saved shape (a good name per slot, or {good, qty}) as six clean {good, qty} slots.
+func _normalize_shelf(raw: Array) -> Array:
+	var out: Array = []
+	for i in Content.SHELF_SLOTS:
+		var g := ""
+		var n := 0
+		if i < raw.size():
+			var e = raw[i]
+			if typeof(e) == TYPE_DICTIONARY:
+				g = str(e.get("good", ""))
+				n = int(e.get("qty", 0))
+			elif typeof(e) == TYPE_STRING:
+				g = e
+				n = 1 if e != "" else 0
+		if not g in Content.GOODS or n <= 0:
+			g = ""
+			n = 0
+		out.append({"good": g, "qty": mini(n, Content.SHELF_CAP)})
+	for g in Content.GOODS:   # never more units than in stock
+		var extra := 0
+		for sl in out:
+			if sl["good"] == g:
+				extra += sl["qty"]
+		extra -= int(s["stock"].get(g, 0))
+		for i in range(out.size() - 1, -1, -1):
+			if extra > 0 and out[i]["good"] == g:
+				var take := mini(extra, out[i]["qty"])
+				out[i]["qty"] -= take
+				extra -= take
+				if out[i]["qty"] == 0:
+					out[i]["good"] = ""
+	return out
+
+
+func slot_good(i: int) -> String:
+	return s["shelf"][i]["good"]
+
+
+func slot_qty(i: int) -> int:
+	return int(s["shelf"][i]["qty"])
+
+
+## Units of a good on the shelf, over all slots.
 func shelf_count(good: String) -> int:
-	return s["shelf"].count(good)
+	var n := 0
+	for sl in s["shelf"]:
+		if sl["good"] == good:
+			n += int(sl["qty"])
+	return n
 
 
 ## The goods that are on the shelf, in slot order, without repeats.
 func shelf_goods() -> Array:
 	var out: Array = []
-	for g in s["shelf"]:
-		if g != "" and not g in out:
-			out.append(g)
+	for sl in s["shelf"]:
+		if sl["good"] != "" and int(sl["qty"]) > 0 and not sl["good"] in out:
+			out.append(sl["good"])
 	return out
 
 
-## Puts one unit of `good` in `slot` (replacing what is there). Morning only, and only with a unit not already on the shelf.
-func place_on_shelf(slot: int, good: String) -> bool:
+func _set_slot(i: int, good: String, qty: int) -> void:
+	s["shelf"][i] = {"good": good if qty > 0 else "", "qty": qty if good != "" else 0}
+
+
+## Puts up to `qty` units of `good` in `slot`: a slot holds one good and at most `SHELF_CAP` units, and only units
+## that are in stock and not already on the shelf can be placed. The same good adds to the slot; another good replaces
+## what was there (those units go back to the back room). Morning only. False when nothing was placed.
+func place_on_shelf(slot: int, good: String, qty: int = Content.SHELF_CAP) -> bool:
 	if s["phase"] != "morning" or slot < 0 or slot >= Content.SHELF_SLOTS or not good in Content.GOODS:
 		return false
-	var current: String = s["shelf"][slot]
-	var free: int = int(s["stock"][good]) - shelf_count(good) + (1 if current == good else 0)
-	if free < 1:
+	var same: bool = slot_good(slot) == good
+	var held: int = slot_qty(slot) if same else 0
+	var free: int = int(s["stock"][good]) - shelf_count(good)
+	var add := mini(qty, mini(Content.SHELF_CAP - held, free))
+	if add <= 0:
 		return false
-	s["shelf"][slot] = good
+	_set_slot(slot, good, held + add)
 	_commit()
 	return true
 
 
-func take_from_shelf(slot: int) -> bool:
-	if s["phase"] != "morning" or slot < 0 or slot >= Content.SHELF_SLOTS or s["shelf"][slot] == "":
+## Takes `qty` units (default all) off a slot. Morning only.
+func take_from_shelf(slot: int, qty: int = -1) -> bool:
+	if s["phase"] != "morning" or slot < 0 or slot >= Content.SHELF_SLOTS or slot_good(slot) == "":
 		return false
-	s["shelf"][slot] = ""
+	var left: int = 0 if qty < 0 else maxi(slot_qty(slot) - qty, 0)
+	_set_slot(slot, slot_good(slot), left)
 	_commit()
 	return true
 
 
-## Lays the shelf out for these goods (see `shelf_from_display`). Morning only.
+## Moves what is in slot `from` to slot `to`: into an empty slot, merging with the same good (up to five, the rest stays),
+## or swapping with another good. Morning only.
+func move_on_shelf(from: int, to: int) -> bool:
+	if s["phase"] != "morning" or from == to:
+		return false
+	if from < 0 or from >= Content.SHELF_SLOTS or to < 0 or to >= Content.SHELF_SLOTS or slot_good(from) == "":
+		return false
+	if slot_good(to) == slot_good(from):
+		var moved := mini(slot_qty(from), Content.SHELF_CAP - slot_qty(to))
+		if moved <= 0:
+			return false
+		_set_slot(to, slot_good(to), slot_qty(to) + moved)
+		_set_slot(from, slot_good(from), slot_qty(from) - moved)
+	else:
+		var tmp: Dictionary = s["shelf"][to]
+		s["shelf"][to] = s["shelf"][from]
+		s["shelf"][from] = tmp
+	_commit()
+	return true
+
+
+## Takes everything off the shelf (the stock is kept). Morning only.
+func clear_shelf() -> void:
+	if s["phase"] != "morning":
+		return
+	for i in Content.SHELF_SLOTS:
+		_set_slot(i, "", 0)
+	_commit()
+
+
+## One-click arrangement: every good in stock gets a slot, then the remaining slots go to the goods with the most
+## units left, five units a slot, grouped by good. Morning only.
+func fill_shelf() -> void:
+	auto_shelf(Content.GOODS)
+
+
+## Lays out the shelf for these goods (see `fill_shelf`). Morning only.
 func auto_shelf(goods: Array) -> void:
 	if s["phase"] != "morning":
 		return
-	s["shelf"] = shelf_from_display(goods, s["stock"])
+	var left := {}
+	var slots := {}
+	var order: Array = []
+	for g in goods:
+		if g in Content.GOODS and not g in order and int(s["stock"][g]) > 0:
+			order.append(g)
+			left[g] = int(s["stock"][g])
+			slots[g] = []
+	var used := 0
+	var progress := true
+	while used < Content.SHELF_SLOTS and progress:
+		progress = false
+		for g in order:
+			if used < Content.SHELF_SLOTS and left[g] > 0:
+				var n := mini(Content.SHELF_CAP, left[g])
+				slots[g].append(n)
+				left[g] -= n
+				used += 1
+				progress = true
+	var i := 0
+	for g in order:
+		for n in slots[g]:
+			_set_slot(i, g, n)
+			i += 1
+	while i < Content.SHELF_SLOTS:
+		_set_slot(i, "", 0)
+		i += 1
 	_commit()
 
 
@@ -443,15 +560,21 @@ func set_display(goods: Array) -> void:
 	auto_shelf(goods)
 
 
+## Takes `n` units of a good off the shelf, last slot first; a slot left with none loses its good.
+func _remove_units(good: String, n: int) -> void:
+	var left := n
+	for i in range(Content.SHELF_SLOTS - 1, -1, -1):
+		if left > 0 and slot_good(i) == good:
+			var take := mini(left, slot_qty(i))
+			_set_slot(i, good, slot_qty(i) - take)
+			left -= take
+
+
 ## Units on the shelf can never outnumber units in stock; takes the extra ones off, last slot first.
 func _trim_shelf(good: String) -> void:
 	var extra := shelf_count(good) - int(s["stock"][good])
-	var i: int = s["shelf"].size() - 1
-	while extra > 0 and i >= 0:
-		if s["shelf"][i] == good:
-			s["shelf"][i] = ""
-			extra -= 1
-		i -= 1
+	if extra > 0:
+		_remove_units(good, extra)
 
 
 func open_shop() -> void:
