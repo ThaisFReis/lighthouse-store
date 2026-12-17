@@ -3,5 +3,6 @@
   "rpc": "https://soroban-testnet.stellar.org",
   "passphrase": "Test SDF Network ; September 2015",
   "contract": "CCDNQAO67KDYVGFXLPJJZX7OSPTLG2W2PNAYOJMAVK5GO76OE3DXS626",
-  "explorer": "https://lab.stellar.org/r/testnet/contract/CCDNQAO67KDYVGFXLPJJZX7OSPTLG2W2PNAYOJMAVK5GO76OE3DXS626"
+  "explorer": "https://lab.stellar.org/r/testnet/contract/CCDNQAO67KDYVGFXLPJJZX7OSPTLG2W2PNAYOJMAVK5GO76OE3DXS626",
+  "oracle": "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63"
 }

@@ -220,6 +220,50 @@ func marks_summary() -> Dictionary:
 	return s if typeof(s) == TYPE_DICTIONARY else {}
 
 
+## Decoration purchases already sent to the chain this session: piece id -> {day, paid, index}.
+var decor_bought: Dictionary = {}
+
+
+## Where the decoration day rate comes from: the contract's oracle rate on the testnet, a seeded simulation locally.
+func decor_source() -> String:
+	return "oracle" if backend == "testnet" else "simulated"
+
+
+## The day rate over the season's reference rate as [numerator, denominator] integers, or [] when the day has no
+## rate (yet). The testnet rates have 14 decimals and arrive as strings; the local ones are millionths.
+func decor_rate(day: int) -> Array:
+	if day < 1 or day > DAYS:
+		return []
+	if backend == "testnet":
+		var rates: Dictionary = web.get("rates", {})
+		if not rates.has(str(day)) or not web.has("rate_ref"):
+			return []
+		var num := str(rates[str(day)]).to_int()
+		var den := str(web["rate_ref"]).to_int()
+		return [num, den] if num > 0 and den > 0 else []
+	return [Game.decor_local_ppm(day), 1000000]
+
+
+## Sends a decoration purchase to the contract (the web export only). The game's own state stays the source of truth.
+func buy_decor(day: int, id: String, paid: int) -> void:
+	var index := -1
+	for i in Content.DECOR.size():
+		if Content.DECOR[i]["id"] == id:
+			index = i
+	decor_bought[id] = {"day": day, "paid": paid, "index": index}
+	if backend == "testnet" and web_ready and index >= 0:
+		JavaScriptBridge.eval("window.StellarWorld.buyDecor(%d, %d, %d)" % [day, index, paid], true)
+	updated.emit()
+
+
+## Whether the contract lists this piece as owned by the player (bit i is piece i).
+func decor_on_chain(id: String) -> bool:
+	for i in Content.DECOR.size():
+		if Content.DECOR[i]["id"] == id:
+			return (int(web.get("decor", 0)) >> i) & 1 == 1
+	return false
+
+
 func is_recorded_on_chain(day: int) -> bool:
 	if backend == "testnet":
 		var played: Dictionary = web.get("played", {})

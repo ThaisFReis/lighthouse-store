@@ -2140,9 +2140,20 @@ func _build_decor(stage: Control, focus: bool) -> void:
 ## The decoration store: the day's rate, and the six pieces with their price today, what each gives and a Buy button.
 func _decor_panel() -> Control:
 	var v := _vbox(8)
-	var idx := float(Game.decor_index_ppm(int(Game.s["day"]))) / 1000000.0
-	var rate := _label(Loc.p("Cotação do dia: %s× a referência da temporada (simulada). O preço em moedas acompanha a cotação.",
-			"Today's rate: %s× the season's reference (simulated). The price in coins follows the rate.") % ("%.2f" % idx).replace(".", Loc.p(",", ".")), 14, MUTED)
+	var ppm := Game.decor_index_ppm(Game.decor_day())
+	var idx := float(ppm) / 1000000.0
+	var shown := ("%.2f" % idx).replace(".", Loc.p(",", "."))
+	var rate_text: String
+	if ppm < 0:
+		rate_text = Loc.p("Ainda não há cotação para hoje: ela é fixada quando o oráculo tem um preço novo. Compras em pausa.",
+				"No rate for today yet: it is fixed once the oracle has a fresh price. Buying is paused.")
+	elif Chain.decor_source() == "oracle":
+		rate_text = Loc.p("Cotação do dia: %s× a referência da temporada (oráculo Reflector, testnet). O preço em moedas acompanha a cotação.",
+				"Today's rate: %s× the season's reference (Reflector oracle, testnet). The price in coins follows the rate.") % shown
+	else:
+		rate_text = Loc.p("Cotação do dia: %s× a referência da temporada (simulada). O preço em moedas acompanha a cotação.",
+				"Today's rate: %s× the season's reference (simulated). The price in coins follows the rate.") % shown
+	var rate := _label(rate_text, 14, MUTED)
 	rate.name = "DecorRate"
 	v.add_child(rate)
 	v.add_child(_label(Loc.p("Metade do que você paga vai para as obras da vila.", "Half of what you pay goes to the village works."), 14, MUTED))
@@ -2165,11 +2176,11 @@ func _decor_panel() -> Control:
 		col.add_child(_label(Loc.s(d["note"]), 14, MUTED))
 		h.add_child(col)
 		var price: int = Game.decor_price(id)
-		h.add_child(_label(Loc.p("%d moedas", "%d coins") % price, 16, ACCENT_DARK, false))
+		h.add_child(_label("—" if price < 0 else Loc.p("%d moedas", "%d coins") % price, 16, ACCENT_DARK, false))
 		var owned: bool = Game.decor_owned(id)
 		var buy := _button(Loc.p("Comprada", "Owned") if owned else Loc.p("Comprar", "Buy"), _buy_decor.bind(id), not owned, 110)
 		buy.name = "DecorBuy_" + id
-		buy.disabled = owned or price > Game.s["cash"]
+		buy.disabled = owned or price < 0 or price > Game.s["cash"]
 		h.add_child(buy)
 		v.add_child(row)
 	return v

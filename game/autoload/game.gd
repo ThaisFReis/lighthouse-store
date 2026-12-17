@@ -1309,7 +1309,7 @@ func decor_owned(id: String) -> bool:
 
 ## The day rate over the season's reference rate, in millionths. Day 1 is 1.0. On the local backend the
 ## oracle is simulated (a declared mock): each day moves a seeded step inside the 15% band.
-func decor_index_ppm(day: int) -> int:
+func decor_local_ppm(day: int) -> int:
 	var ppm := 1000000
 	for d in range(2, day + 1):
 		var step := 851 + absi(hash([s["season_id"], "decor", d])) % 299   # 0.851 .. 1.149
@@ -1317,12 +1317,26 @@ func decor_index_ppm(day: int) -> int:
 	return ppm
 
 
-## Coins a piece costs today, rounded up; -1 for an unknown piece.
+## The day rate over the reference, in millionths; -1 when the day has no rate. Local: simulated; testnet: the contract's.
+func decor_index_ppm(day: int) -> int:
+	var r := Chain.decor_rate(day)
+	if r.is_empty():
+		return -1
+	return int(round(float(r[0]) * 1000000.0 / float(r[1])))
+
+
+## The world day a piece is priced for: the chain's current day on the testnet (the contract sells at today's rate only).
+func decor_day() -> int:
+	return Chain.world_day() if Chain.backend == "testnet" else int(s["day"])
+
+
+## Coins a piece costs today, rounded up with the contract's integer rule; -1 for an unknown piece or a day without a rate.
 func decor_price(id: String) -> int:
 	var d := decor_def(id)
-	if d.is_empty():
+	var r := Chain.decor_rate(decor_day())
+	if d.is_empty() or r.is_empty():
 		return -1
-	return (int(d["base"]) * decor_index_ppm(int(s["day"])) + 999999) / 1000000
+	return (int(d["base"]) * int(r[0]) + int(r[1]) - 1) / int(r[1])
 
 
 ## Buys a piece once: coins out, half the price (rounded down) to the first unfinished works, then its bonus.
@@ -1340,6 +1354,8 @@ func buy_decor(id: String) -> bool:
 			rest -= _add_to_work(w, rest)
 	s["trust"] += int(Content.DECOR_BONUS[id].get("trust", 0))
 	_clamp_trust()
+	if Chain.backend == "testnet":
+		Chain.buy_decor(decor_day(), id, price)
 	var nm: Dictionary = decor_def(id)["name"]
 	add_log("Você comprou: %s (%d moedas)." % [nm["pt"], price], "You bought: %s (%d coins)." % [nm["en"], price])
 	_commit()

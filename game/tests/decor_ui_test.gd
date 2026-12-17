@@ -153,5 +153,35 @@ func _initialize() -> void:
 	main._render()
 	await process_frame
 	check(_decor_nodes(main).is_empty(), "a new season has no decorations")
+	# testnet backend: the rate is the oracle's, and a day without a rate pauses buying
+	var chain = root.get_node("Chain")
+	chain.backend = "testnet"
+	chain.web = {"day": 2, "season": 2, "omens": [0, 1, 2, 3, 0, 1, 2], "commits": ["", "", "", "", "", "", ""], "rate_ref": "10000000000000", "rates": {"1": "10000000000000", "2": "11500000000000"}, "decor": 0}
+	game.reset(12)
+	game.s["phase"] = "morning"
+	game.dev_set_cash(500)
+	main._render()
+	main._go_room("shop")
+	main._open_morning_panel("decor")
+	await process_frame
+	var orate = main.find_child("DecorRate", true, false)
+	check(orate != null and orate.text.contains("Reflector") and orate.text.contains("1.15") and not orate.text.to_lower().contains("simulated"), "testnet panel names the oracle and shows its rate (%s)" % (orate.text if orate != null else "none"))
+	var obuy = main.find_child("DecorBuy_painting", true, false)
+	check(obuy != null and not obuy.disabled, "buying works with an oracle rate")
+	obuy.pressed.emit()
+	await process_frame
+	check(game.decor_owned("painting") and game.s["cash"] == 500 - 23 and chain.decor_bought.has("painting"), "the purchase uses the oracle price and goes to the chain")
+	chain.web["day"] = 3   # no rate for day 3 yet
+	main._render()
+	await process_frame
+	var nrate = main.find_child("DecorRate", true, false)
+	check(nrate != null and nrate.text.contains("No rate"), "a day without a rate says so (%s)" % (nrate.text if nrate != null else "none"))
+	for d in content.DECOR:
+		var nb = main.find_child("DecorBuy_" + d["id"], true, false)
+		check(nb != null and nb.disabled, d["id"] + ": buying is paused without a rate")
+	check(not game.buy_decor("clock"), "the game refuses too")
+	chain.backend = "local"
+	chain.web = {}
+	chain.decor_bought = {}
 	print("decor ui: checks ", checks, ", failures ", failures)
 	quit(1 if failures > 0 else 0)
