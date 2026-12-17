@@ -136,9 +136,10 @@ func _initialize() -> void:
 	var pavg := pcash / 40
 	# planning is rewarded (that is the lesson) but does not run away: at most about 1.5x the starting cash
 	check(pavg > cash / 40 and pavg <= 135, "planner (%d) beats the builder (%d) without running away" % [pavg, cash / 40])
-	# the baseline from T-007B was a saver at 47 coins and a trader at 37; the builder must stay in that range (no dominant path)
+	# the baseline from T-007B was a saver at 47 coins and a trader at 37; the builder must stay near that range (no dominant path).
+	# DEC-031: the ceiling went from 62 to 70 because a shelf slot now holds 5 units (DEC-030), so a full shelf sells more.
 	var avg := cash / 40
-	check(avg >= 30 and avg <= 62, "builder average final coins %d stays within the baseline range (30 to 62)" % avg)
+	check(avg >= 30 and avg <= 70, "builder average final coins %d stays within the baseline range (30 to 70)" % avg)
 	# all nine concepts can be lived across play styles: planning needs a low leftover, risk needs two vehicles
 	for seed_i in range(1, 41):
 		_property(game, chain, seed_i)
