@@ -6,6 +6,9 @@ const START_CASH := 90
 const START_TRUST := 5
 const MAX_TRUST := 10
 const START_STOCK := {"bread": 4, "candle": 4, "oil": 2, "blanket": 1}
+## The shop shelf: 2 rows by 3 columns, one unit of a good per slot (T-023).
+const SHELF_SLOTS := 6
+const START_SHELF := ["bread", "bread", "candle", "candle", "", ""]
 
 const GOODS := ["bread", "candle", "oil", "blanket"]
 const BUY_PRICE := {"bread": 3, "candle": 2, "oil": 4, "blanket": 6}
@@ -428,10 +431,50 @@ const WORKS := {
 	"school": {"cost": 50, "name": {"pt": "A escola", "en": "The school"}, "effect": {"pt": "confiança +1", "en": "trust +1"}},
 	"lantern": {"cost": 60, "name": {"pt": "A lanterna", "en": "The lantern"}, "effect": {"pt": "abre o final \"A luz da vila\"", "en": "unlocks the \"The village light\" ending"}},
 }
-const PROLOGUE := {
-	"pt": "Na Grande Maré, o mar levou o cais, a padaria, a escola e a lanterna da vila. Você abriu o armazém do farol. Moradores simulados ajudam a reconstruir um pouco por dia; as moedas que você doar aceleram a obra.",
-	"en": "In the Great Tide the sea took the village's quay, bakery, school and lantern. You opened the lighthouse store. Simulated villagers rebuild a little each day; coins you donate speed the work up.",
-}
+
+## Prologue "A carta do Farol" (T-020): five illustrated pages. Images carry no text; the words below are drawn by the UI.
+const PROLOGUE_PAGES := [
+	{
+		"image": "res://assets/scenes/prologue_1.webp",
+		"title": {"pt": "A carta", "en": "The letter"},
+		"text": {
+			"pt": "Chegou uma carta com selo de cera. Era do Olavo, o antigo faroleiro.\n\n\u201cFoi-se o cais, a padaria, a escola e a lanterna da vila. Fico em terra firme, com minha filha. O armazém do farol é seu. Anote tudo no Caderno: o mar devolve, mas só a quem guardou.\u201d\n\n— Olavo",
+			"en": "A letter arrived, sealed with red wax. It was from Olavo, the old lighthouse keeper.\n\n\u201cThe quay, the bakery, the school and the village lantern are gone. I'm staying on dry land with my daughter. The lighthouse store is yours. Write everything down in the Notebook: the sea gives back, but only to those who saved.\u201d\n\n— Olavo",
+		},
+	},
+	{
+		"image": "res://assets/scenes/prologue_2.webp",
+		"title": {"pt": "A vida de antes", "en": "Your old life"},
+		"text": {
+			"pt": "Todo dia você contava o dinheiro dos outros. O seu nunca durava até o fim do mês.",
+			"en": "Every day you counted other people's money. Yours never lasted until the end of the month.",
+		},
+	},
+	{
+		"image": "res://assets/scenes/prologue_3.webp",
+		"title": {"pt": "A decisão", "en": "The decision"},
+		"text": {
+			"pt": "Naquela noite você dobrou a carta e fechou a mala. Levou o que cabia nela: um suéter, uma lanterna, o caderno e poucas moedas.",
+			"en": "That night you folded the letter and shut the suitcase. You took what fit inside: a sweater, a lantern, a notebook and a few coins.",
+		},
+	},
+	{
+		"image": "res://assets/scenes/prologue_4.webp",
+		"title": {"pt": "A travessia", "en": "The crossing"},
+		"text": {
+			"pt": "O barqueiro parou longe da costa.\n\u201cCais já não tem\u201d, disse. \u201cPule com cuidado.\u201d",
+			"en": "The boatman stopped well off the coast.\n\u201cThere's no quay anymore,\u201d he said. \u201cJump carefully.\u201d",
+		},
+	},
+	{
+		"image": "res://assets/scenes/prologue_5.webp",
+		"title": {"pt": "A chegada", "en": "Arrival"},
+		"text": {
+			"pt": "Lá dentro, só o cheiro de sal e uma lanterna por acender. Hora de abrir o armazém.",
+			"en": "Inside, only the smell of salt and a lantern waiting to be lit. Time to open the store.",
+		},
+	},
+]
 
 const PEERS := [
 	{"pt": "Loja da Beira", "en": "Shoreline Store"},

@@ -88,7 +88,7 @@ func _initialize() -> void:
 	# save migration: old save has no broker fields
 	var old: Dictionary = game.s.duplicate(true)
 	old.erase("broker_stake")
-	var f := FileAccess.open(game.SAVE_PATH, FileAccess.WRITE)
+	var f := FileAccess.open(game.save_path, FileAccess.WRITE)
 	f.store_string(JSON.stringify(old))
 	f.close()
 	check(game.load_game() and game.s["broker_stake"] == 0, "old save loads with no stake")

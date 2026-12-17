@@ -39,6 +39,7 @@ func _builder(game, chain, content, seed_i: int) -> Dictionary:
 		if day == 2:
 			game.donate("quay", 5)
 		_buy_some(game, content, 2)
+		game.auto_shelf(game.s["stock"].keys().filter(func(g): return int(game.s["stock"][g]) > 0))   # sales come only from the shelf (T-023)
 		_sell_all(game)
 		game.choose(game.night_choices().filter(func(x): return x["enabled"])[0]["id"])
 		game.to_summary()
@@ -55,10 +56,11 @@ func _planner(game, chain, content, seed_i: int) -> Dictionary:
 		if day == 1:
 			game.vault_deposit(10)
 			game.pot_contribute("quay", 15)
-		for g in game.s["display"]:
+		for g in ["bread", "candle"]:
 			var need: int = 3 - int(game.s["stock"][g])
 			while need > 0 and not game.buy(g, need):
 				need -= 1
+		game.auto_shelf(["bread", "candle"])   # the shelf is restocked every morning (T-023)
 		_sell_all(game)
 		game.choose(game.night_choices().filter(func(x): return x["enabled"])[0]["id"])
 		game.to_summary()

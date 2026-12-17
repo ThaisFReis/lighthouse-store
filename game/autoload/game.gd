@@ -3,8 +3,8 @@ extends Node
 
 signal changed
 
-const SAVE_PATH := "user://save.json"
-const SAVE_VERSION := 9
+var save_path := "user://save.json"
+const SAVE_VERSION := 10
 const SUPPLIER_STOCK := 6
 const SCARCE_SUPPLIER_STOCK := 2
 const CUSTOMERS_PER_DAY := 4
@@ -13,10 +13,30 @@ const PLANNING_LEFTOVER := 13
 
 var s: Dictionary = {}
 
+## Player profile, kept apart from the season save (a new season wipes `s`). Today it only remembers that the prologue
+## was read once, which unlocks the Skip button from the second playthrough on (T-020).
+const PROFILE_PATH := "user://profile.cfg"
+var profile_path := PROFILE_PATH
+var prologue_seen := false
+
 
 func _ready() -> void:
+	load_profile()
 	if not load_game():
 		reset()
+
+
+func load_profile() -> void:
+	prologue_seen = false
+	var cf := ConfigFile.new()
+	if cf.load(profile_path) == OK:
+		prologue_seen = bool(cf.get_value("profile", "prologue_seen", false))
+
+
+func save_profile() -> void:
+	var cf := ConfigFile.new()
+	cf.set_value("profile", "prologue_seen", prologue_seen)
+	cf.save(profile_path)
 
 
 func reset(season_seed: int = 0) -> void:
@@ -25,7 +45,7 @@ func reset(season_seed: int = 0) -> void:
 		rel[v] = 2
 	s = {
 		"phase": "title", "day": 1, "cash": Content.START_CASH, "trust": Content.START_TRUST,
-		"stock": Content.START_STOCK.duplicate(), "value": _start_value(), "display": ["bread", "candle"],
+		"stock": Content.START_STOCK.duplicate(), "value": _start_value(), "shelf": Content.START_SHELF.duplicate(),
 		"rel": rel, "flags": {}, "flag_order": [],
 		"log": [], "cash_at_dawn": Content.START_CASH, "trust_at_dawn": Content.START_TRUST,
 		"bought": {}, "customers": [], "cust_idx": 0, "market": [],
@@ -38,19 +58,19 @@ func reset(season_seed: int = 0) -> void:
 # ---------- persistence ----------
 
 func save_game() -> void:
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	var f := FileAccess.open(save_path, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(s))
 
 
 func has_save() -> bool:
-	return FileAccess.file_exists(SAVE_PATH) and Chain.has_season()
+	return FileAccess.file_exists(save_path) and Chain.has_season()
 
 
 func load_game() -> bool:
-	if not FileAccess.file_exists(SAVE_PATH):
+	if not FileAccess.file_exists(save_path):
 		return false
-	var data = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+	var data = JSON.parse_string(FileAccess.get_file_as_string(save_path))
 	if typeof(data) != TYPE_DICTIONARY or not data.has("stock"):
 		return false
 	s = data
@@ -58,6 +78,10 @@ func load_game() -> bool:
 		s[k] = int(s.get(k, 0))
 	for k in s["stock"]:
 		s["stock"][k] = int(s["stock"][k])
+	# save_version 8 -> 10 (two lines of work both wrote "9"): the displayed goods become shelf slots; "used" defaults below
+	if typeof(s.get("shelf")) != TYPE_ARRAY or s["shelf"].size() != Content.SHELF_SLOTS:
+		s["shelf"] = shelf_from_display(s.get("display", ["bread", "candle"]), s["stock"])
+	s.erase("display")
 	if not s.has("value"):
 		s["value"] = {}
 		for k in s["stock"]:
@@ -198,10 +222,25 @@ func show_prologue() -> void:
 	_commit()
 
 
+## The Skip button exists only after the prologue has been read to the end once (T-020).
+func can_skip_prologue() -> bool:
+	return prologue_seen
+
+
+## Reading to the last page and pressing "Open the store" ends the prologue and remembers it was seen.
 func end_prologue() -> void:
 	if s["phase"] == "prologue":
+		if not prologue_seen:
+			prologue_seen = true
+			save_profile()
 		s["phase"] = s.get("after_prologue", "morning")
 		_commit()
+
+
+## Skip leads to the same state as reading it all, and is refused until the prologue has been seen once.
+func skip_prologue() -> void:
+	if can_skip_prologue():
+		end_prologue()
 
 
 func resume() -> void:
@@ -288,13 +327,20 @@ func _stock_in(good: String, qty: int, cost: float) -> void:
 	s["value"][good] = float(s["value"].get(good, 0.0)) + cost
 
 
-func _stock_out(good: String, qty: int) -> void:
+func _stock_out(good: String, qty: int, from_shelf: bool = false) -> void:
 	var have: int = s["stock"][good]
+	if from_shelf:
+		var left := qty
+		for i in s["shelf"].size():
+			if left > 0 and s["shelf"][i] == good:
+				s["shelf"][i] = ""
+				left -= 1
 	var avg := avg_cost(good)
 	s["stock"][good] = have - qty
 	s["value"][good] = maxf(0.0, float(s["value"].get(good, 0.0)) - avg * minf(qty, have))
 	if s["stock"][good] <= 0:
 		s["value"][good] = 0.0
+	_trim_shelf(good)
 
 
 ## Average price paid per unit of what is in stock (free items count as 0).
@@ -328,9 +374,84 @@ func buy(good: String, qty: int) -> bool:
 	return true
 
 
-func set_display(goods: Array) -> void:
-	s["display"] = goods.duplicate()
+## The shelf layout for a list of goods: each good gets about an equal share of the slots, grouped, never more
+## units than are in stock. Used by the old "display" migration and by `auto_shelf`.
+func shelf_from_display(goods: Array, stock: Dictionary) -> Array:
+	var distinct: Array = []
+	for g in goods:
+		if g in Content.GOODS and not g in distinct:
+			distinct.append(g)
+	var out: Array = []
+	if distinct.is_empty():
+		for i in Content.SHELF_SLOTS:
+			out.append("")
+		return out
+	var quota := int(ceil(float(Content.SHELF_SLOTS) / distinct.size()))
+	for g in distinct:
+		for i in mini(quota, int(stock.get(g, 0))):
+			if out.size() < Content.SHELF_SLOTS:
+				out.append(g)
+	while out.size() < Content.SHELF_SLOTS:
+		out.append("")
+	return out
+
+
+func shelf_count(good: String) -> int:
+	return s["shelf"].count(good)
+
+
+## The goods that are on the shelf, in slot order, without repeats.
+func shelf_goods() -> Array:
+	var out: Array = []
+	for g in s["shelf"]:
+		if g != "" and not g in out:
+			out.append(g)
+	return out
+
+
+## Puts one unit of `good` in `slot` (replacing what is there). Morning only, and only with a unit not already on the shelf.
+func place_on_shelf(slot: int, good: String) -> bool:
+	if s["phase"] != "morning" or slot < 0 or slot >= Content.SHELF_SLOTS or not good in Content.GOODS:
+		return false
+	var current: String = s["shelf"][slot]
+	var free: int = int(s["stock"][good]) - shelf_count(good) + (1 if current == good else 0)
+	if free < 1:
+		return false
+	s["shelf"][slot] = good
 	_commit()
+	return true
+
+
+func take_from_shelf(slot: int) -> bool:
+	if s["phase"] != "morning" or slot < 0 or slot >= Content.SHELF_SLOTS or s["shelf"][slot] == "":
+		return false
+	s["shelf"][slot] = ""
+	_commit()
+	return true
+
+
+## Lays the shelf out for these goods (see `shelf_from_display`). Morning only.
+func auto_shelf(goods: Array) -> void:
+	if s["phase"] != "morning":
+		return
+	s["shelf"] = shelf_from_display(goods, s["stock"])
+	_commit()
+
+
+## Kept for scripted play and tests: same as `auto_shelf`.
+func set_display(goods: Array) -> void:
+	auto_shelf(goods)
+
+
+## Units on the shelf can never outnumber units in stock; takes the extra ones off, last slot first.
+func _trim_shelf(good: String) -> void:
+	var extra := shelf_count(good) - int(s["stock"][good])
+	var i: int = s["shelf"].size() - 1
+	while extra > 0 and i >= 0:
+		if s["shelf"][i] == good:
+			s["shelf"][i] = ""
+			extra -= 1
+		i -= 1
 
 
 func open_shop() -> void:
@@ -351,7 +472,7 @@ func _make_customers() -> Array:
 	for v in ids:
 		var w := 1.0
 		for g in Content.VILLAGERS[v]["wants"]:
-			if g in s["display"]:
+			if g in shelf_goods():
 				w += 1.5
 		weights.append(w)
 	var out: Array = []
@@ -360,7 +481,7 @@ func _make_customers() -> Array:
 		weights[idx] = 0.0
 		var vid: String = ids[idx]
 		var wants: Array = Content.VILLAGERS[vid]["wants"]
-		var preferred: Array = wants.filter(func(g): return g in s["display"])
+		var preferred: Array = wants.filter(func(g): return g in shelf_goods())
 		var pool: Array = preferred if preferred.size() > 0 else wants
 		var good: String = pool[rng.randi() % pool.size()]
 		var qty := 1 + rng.randi() % 2
@@ -387,7 +508,7 @@ func customer_line(c: Dictionary) -> String:
 
 
 func can_serve(c: Dictionary) -> bool:
-	return s["stock"][c["good"]] >= c["qty"]
+	return shelf_count(c["good"]) >= c["qty"]
 
 
 # ---------- prices and haggling (DEC-016) ----------
@@ -443,7 +564,7 @@ func propose(unit: int) -> String:
 		var first: bool = c["tries"] == Content.NEGOTIATION_TRIES
 		var was_friend: bool = s["rel"][vid] >= Content.TIP_MIN_RELATION
 		s["cash"] += total
-		_stock_out(c["good"], c["qty"])
+		_stock_out(c["good"], c["qty"], true)
 		add_log("%s levou %s por %d moedas." % [name_d["pt"], q["pt"], total], "%s took %s for %d coins." % [name_d["en"], q["en"], total])
 		if first and float(total) <= round(ref_total * 0.9):
 			_add_rel(vid, 1)
