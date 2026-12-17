@@ -38,6 +38,11 @@ var morning_room := "stock"    # the morning starts in the stock room; the shop 
 var _last_phase := ""
 var shelf_focus := false      # the shop is zoomed on the shelf: the goods are shown and can be placed
 var shelf_sel := -1           # the slot whose price and amount are being adjusted
+var serve_step := 0               # 0 = the customer greets, 1 = the price step
+var step_key := ""
+var guide_open := false            # the counter notebook (villagers, prices, news)
+var guide_tab := 0
+var _cust_scene: Control = null
 var shelf_pick := ""          # the good chosen on the counter, waiting for a shelf slot
 var tips_seen := {}          # the how-to hints already earned this session: "focus", "drop", "slot"
 var morning_panel := ""       # which object panel is open in the morning ("" = none)
@@ -944,7 +949,7 @@ func _refresh_chrome() -> void:
 	menu_btn.visible = ph != "title"
 	if ph == "title":
 		_close_menu()
-	stock_strip.visible = ph in ["afternoon", "broker", "night", "summary"]
+	stock_strip.visible = ph in ["afternoon", "broker", "night", "summary"] and not _counter_mode()
 	_clear(stock_row)
 	if not compact:
 		stock_row.add_child(_label(Loc.p("Estoque:", "Stock:"), 16, MUTED, false))
@@ -1177,6 +1182,19 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if menu_layer != null and is_instance_valid(menu_layer) and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
 		_close_menu()
+		return
+	if _counter_mode() and event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_TAB:
+			get_viewport().set_input_as_handled()
+			_close_guide() if guide_open else _open_guide()
+			return
+		if event.keycode == KEY_ESCAPE and guide_open:
+			get_viewport().set_input_as_handled()
+			_close_guide()
+			return
+	if _counter_mode() and not guide_open and serve_step == 0 and event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
+		get_viewport().set_input_as_handled()
+		_advance_serve()
 		return
 	if Game.s["phase"] == "morning" and morning_room == "shop" and event is InputEventKey and event.pressed and not event.echo:
 		var n: int = event.keycode - KEY_1
@@ -2219,7 +2237,9 @@ func _change_ask(g: String, delta: int) -> void:
 func _screen_afternoon() -> void:
 	if Game.customers_left():
 		_customer_scene()
+		_guide_layer()
 		return
+	guide_open = false
 	var v := _vbox(8)
 	_mount(v)
 	_market_card(v)
@@ -2248,6 +2268,7 @@ func _customer_scene() -> void:
 	content.add_child(stage)
 	var scene := _scene_box()
 	stage.add_child(scene)
+	_cust_scene = scene
 	# the customer stands in the doorway, on the far side of the counter
 	var mood_i := 2 if rel >= 4 else (0 if rel <= 1 else 1)
 	var who_tex := _tex("res://assets/villagers/%s_%d.png" % [c["v"], mood_i])
@@ -2288,46 +2309,76 @@ func _customer_scene() -> void:
 		who.size = Vector2(220, 220)
 	who.name = "Customer"
 	scene.add_child(who)
-	# what they say (right)
-	var say := _plank()
-	say.name = "CustomerSpeech"
-	say.position = Vector2(800, 236)
-	say.custom_minimum_size = Vector2(360, 0)
-	scene.add_child(say)
-	var sv := _vbox(6)
-	say.add_child(sv)
-	sv.add_child(_label(Loc.s(vil["name"]), 22, CREAM))
-	sv.add_child(_label(Loc.p("Amizade %d/5", "Friendship %d/5") % rel, 15, Color("e8c98d")))
-	sv.add_child(_label("\"" + Game.customer_line(c) + "\"", 19, CREAM))
+	var can := Game.can_serve(c)
+	var ask: int = Game.get_ask(c["good"])
+	var key := str(Game.s["day"]) + ":" + str(Game.s["cust_idx"])
+	if key != step_key:
+		step_key = key
+		serve_step = 0
 	var reply := ""
 	if c["reply"] == "almost":
 		reply = Loc.p("\"Hmm… está um pouco caro.\"", "\"Hmm... that's a bit steep.\"")
 	elif c["reply"] == "no":
 		reply = Loc.p("\"Isso é caro demais!\"", "\"That's far too expensive!\"")
-	var mood := "●".repeat(c["tries"]) + "○".repeat(Content.NEGOTIATION_TRIES - c["tries"])
-	sv.add_child(_label(Loc.p("Paciência: %s   %s", "Patience: %s   %s") % [mood, reply], 15, Color("ffb4a0") if c["reply"] == "no" else Color("e8c98d")))
-	var can := Game.can_serve(c)
-	if not can:
-		sv.add_child(_label(Loc.p("Você não tem estoque suficiente para este pedido.", "You don't have enough stock for this order."), 15, Color("ffb4a0")))
-	# what they ask for (left)
-	var ask: int = Game.get_ask(c["good"])
+	if serve_step == 0:
+		# the greeting: one line in a dialogue box on the counter, a click (or Space) goes on
+		var box := _plank(Color(0.7, 0.58, 0.5))
+		box.name = "CustomerDialogue"
+		box.mouse_filter = Control.MOUSE_FILTER_STOP
+		box.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		box.position = Vector2(300, 566)
+		box.custom_minimum_size = Vector2(680, 0)
+		box.gui_input.connect(func(ev):
+			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+				_advance_serve())
+		scene.add_child(box)
+		var dv := _vbox(4)
+		dv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		box.add_child(dv)
+		var nm := _label(Loc.s(vil["name"]), 22, Color("ffd9a0"))
+		nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dv.add_child(nm)
+		var ln := _label("\"" + Game.customer_line(c) + "\"", 20, CREAM)
+		ln.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dv.add_child(ln)
+		var more := _label(Loc.p("▶ clique ou Espaço", "▶ click or Space"), 14, Color("e8c98d"))
+		more.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		more.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dv.add_child(more)
+		return
+	# the price step: what they ask for (left balloon), what they say (right), the price on the counter
 	var order := _plank()
-	order.name = "CustomerOrder"
+	order.name = "OrderBalloon"
 	order.position = Vector2(110, 236)
-	order.custom_minimum_size = Vector2(340, 0)
+	order.custom_minimum_size = Vector2(300, 0)
 	scene.add_child(order)
-	var ov := _vbox(6)
+	var ov := _vbox(4)
 	order.add_child(ov)
-	ov.add_child(_label(Loc.p("Cliente %d de %d", "Customer %d of %d") % [Game.s["cust_idx"] + 1, Game.s["customers"].size()], 15, Color("e8c98d")))
 	var req := _hbox(10)
 	req.add_child(GoodIcon.new(c["good"], 40))
-	req.add_child(_label(Loc.p("Pede %s", "Asks for %s") % Content.good_qty(c["good"], c["qty"]), 21, CREAM))
+	req.add_child(_label(Content.good_qty(c["good"], c["qty"]), 21, CREAM))
 	ov.add_child(req)
-	ov.add_child(_label(Loc.p("Seu preço: %d por unidade (%d no total).", "Your price: %d each (%d in total).") % [ask, ask * c["qty"]], 16, CREAM))
-	# the counter top: price and answer
+	var have: int = Game.s["stock"][c["good"]]
+	ov.add_child(_label(Loc.p("Você tem %d", "You have %d") % have, 15, Color("ffb4a0") if not can else Color("e8c98d")))
+	var say := _plank()
+	say.name = "CustomerSpeech"
+	say.position = Vector2(830, 236)
+	say.custom_minimum_size = Vector2(330, 0)
+	scene.add_child(say)
+	var sv := _vbox(6)
+	say.add_child(sv)
+	sv.add_child(_label(Loc.s(vil["name"]), 20, Color("ffd9a0")))
+	sv.add_child(_label(reply if reply != "" else "\"" + Game.customer_line(c) + "\"", 18, Color("ffb4a0") if c["reply"] == "no" else CREAM))
+	if c["tries"] < Content.NEGOTIATION_TRIES:
+		var pat := _hbox(4)
+		pat.name = "Patience"
+		for i in Content.NEGOTIATION_TRIES:
+			var d := _label("●" if i < c["tries"] else "○", 16, Color("e8c98d"), false)
+			pat.add_child(d)
+		sv.add_child(pat)
 	var fl := Game.price_floor(c["good"])
-	if str(Game.s["day"]) + ":" + str(Game.s["cust_idx"]) != offer_key:
-		offer_key = str(Game.s["day"]) + ":" + str(Game.s["cust_idx"])
+	if key != offer_key:
+		offer_key = key
 		offer_unit = ask
 	offer_unit = clampi(offer_unit, fl, maxi(ask, fl))
 	var bench := _plank(Color(0.62, 0.5, 0.42))
@@ -2338,7 +2389,7 @@ func _customer_scene() -> void:
 	var bv := _vbox(6)
 	bench.add_child(bv)
 	var sl := _hbox(10)
-	var offer_label := _label(Loc.p("Proposta: %d por unidade", "Offer: %d each") % offer_unit, 17, CREAM, false)
+	var offer_label := _label(_offer_text(c), 17, CREAM, false)
 	offer_label.custom_minimum_size.x = 210
 	var slider := HSlider.new()
 	slider.min_value = fl
@@ -2350,7 +2401,7 @@ func _customer_scene() -> void:
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slider.value_changed.connect(func(x):
 		offer_unit = int(x)
-		offer_label.text = Loc.p("Proposta: %d por unidade", "Offer: %d each") % offer_unit)
+		offer_label.text = _offer_text(c))
 	sl.add_child(offer_label)
 	sl.add_child(slider)
 	bv.add_child(sl)
@@ -2359,11 +2410,162 @@ func _customer_scene() -> void:
 	var b1 := _button(Loc.p("Propor", "Offer"), _propose, true, 170)
 	b1.name = "Propose"
 	b1.disabled = not can
+	if not can:
+		b1.tooltip_text = Loc.p("Você não tem estoque suficiente.", "You don't have enough stock.")
 	btns.add_child(b1)
 	var b2 := _button(Loc.p("Deixar ir", "Let go"), Game.serve.bind("decline"), false, 150)
 	b2.name = "LetGo"
 	btns.add_child(b2)
 	bv.add_child(btns)
+
+
+func _offer_text(c: Dictionary) -> String:
+	if c["qty"] > 1:
+		return Loc.p("Proposta: %d cada (%d)", "Offer: %d each (%d)") % [offer_unit, offer_unit * c["qty"]]
+	return Loc.p("Proposta: %d", "Offer: %d") % offer_unit
+
+
+## The counter notebook: a button on the counter, and (when open) a paper panel with three tabs.
+## It only shows what the game already knows (INV-01: nothing here is drawn at random).
+func _open_guide(tab: int = -1) -> void:
+	guide_open = true
+	if tab >= 0:
+		guide_tab = clampi(tab, 0, 2)
+	_render()
+
+
+func _close_guide() -> void:
+	guide_open = false
+	_render()
+
+
+func _guide_layer() -> void:
+	var scene := _cust_scene
+	if scene == null or not is_instance_valid(scene):
+		return
+	var gb := _wood_button(Loc.p("Caderno (Tab)", "Notebook (Tab)"), _open_guide, 190, 18)
+	gb.name = "GuideButton"
+	gb.focus_mode = Control.FOCUS_NONE
+	gb.position = Vector2(24, 650)
+	scene.add_child(gb)
+	if not guide_open:
+		return
+	var layer := Control.new()
+	layer.name = "Guide"
+	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.55)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			_close_guide())
+	layer.add_child(dim)
+	var paper := _panel()
+	paper.add_theme_stylebox_override("panel", _box(Color("fbe9c6"), ACCENT, 12, 3, 14))
+	paper.position = Vector2(200, 60)
+	paper.custom_minimum_size = Vector2(880, 600)
+	layer.add_child(paper)
+	var v := _vbox(10)
+	paper.add_child(v)
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 8)
+	var names := [Loc.p("Moradores", "Villagers"), Loc.p("Preços", "Prices"), Loc.p("Notícias", "News")]
+	for i in 3:
+		var tb := _wood_button(names[i], _open_guide.bind(i), 170, 20)
+		tb.focus_mode = Control.FOCUS_NONE
+		tb.disabled = i == guide_tab
+		tabs.add_child(tb)
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tabs.add_child(sp)
+	var cb := _wood_button(Loc.p("Fechar", "Close"), _close_guide, 130, 20)
+	cb.focus_mode = Control.FOCUS_NONE
+	tabs.add_child(cb)
+	v.add_child(tabs)
+	match guide_tab:
+		0: v.add_child(_guide_villagers())
+		1: v.add_child(_guide_prices())
+		_: v.add_child(_guide_news())
+	scene.add_child(layer)
+
+
+func _guide_villagers() -> Control:
+	var box := _vbox(8)
+	box.add_child(_label(Loc.p("O que você sabe de cada morador. O resto você descobre atendendo.", "What you know about each villager. You learn the rest by serving them."), 15, MUTED))
+	for vid in Content.VILLAGERS:
+		var vil: Dictionary = Content.VILLAGERS[vid]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		var tex := _tex("res://assets/villagers/%s_1.png" % vid)
+		if tex != null:
+			var tr := TextureRect.new()
+			tr.texture = tex
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
+			tr.custom_minimum_size = Vector2(72, 72)
+			row.add_child(tr)
+		var col := _vbox(2)
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var rel: int = Game.s["rel"].get(vid, 2)
+		var dots := ""
+		for i in 5:
+			dots += "●" if i < rel else "○"
+		col.add_child(_label(Loc.s(vil["name"]) + "   " + dots, 20, INK))
+		var sold: Dictionary = Game.s["sold"].get(vid, {})
+		if sold.is_empty():
+			col.add_child(_label(Loc.p("Ainda não sei o que costuma pedir.", "I don't know yet what they usually ask for."), 15, MUTED))
+		else:
+			var q: int = int(sold.get("qty", 1))
+			var what := Content.good_qty(sold["good"], q)
+			col.add_child(_label(Loc.p("Levou %s a %d cada (dia %d).", "Took %s at %d each (day %d).") % [what, int(sold["unit"]), int(sold["day"])], 15, INK))
+		row.add_child(col)
+		box.add_child(row)
+	return box
+
+
+func _guide_prices() -> Control:
+	var box := _vbox(8)
+	box.add_child(_label(Loc.p("Seus números de hoje. Venda acima do custo e abaixo do que a vila paga.", "Your numbers today. Sell above cost and below what the village pays."), 15, MUTED))
+	var grid := GridContainer.new()
+	grid.columns = 6
+	grid.add_theme_constant_override("h_separation", 18)
+	grid.add_theme_constant_override("v_separation", 10)
+	for h in [Loc.p("Item", "Item"), Loc.p("Estoque", "Stock"), Loc.p("custo médio", "avg cost"), Loc.p("piso", "floor"), Loc.p("mercado", "market"), Loc.p("fornecedor", "supplier")]:
+		grid.add_child(_label(h, 14, MUTED))
+	for g in Content.GOODS:
+		var nm := HBoxContainer.new()
+		nm.add_theme_constant_override("separation", 8)
+		nm.add_child(GoodIcon.new(g, 34))
+		nm.custom_minimum_size = Vector2(230, 0)
+		var gname := Content.good_name(g, 2)
+		nm.add_child(_label(gname.substr(0, 1).to_upper() + gname.substr(1), 18, INK))
+		grid.add_child(nm)
+		var have: int = Game.s["stock"][g]
+		grid.add_child(_label(str(have), 20, INK))
+		grid.add_child(_label(_fmt(Game.avg_cost(g)) if have > 0 else "—", 20, INK))
+		grid.add_child(_label(str(Game.price_floor(g)), 20, INK))
+		grid.add_child(_label(str(Game.market_price(g)), 20, INK))
+		grid.add_child(_label(_fmt(Game.supplier_price(g)), 20, INK))
+	box.add_child(grid)
+	box.add_child(_label(Loc.p("piso: o menor preço que você pode pedir (o custo médio, arredondado para cima). mercado: o que a vila paga hoje.", "floor: the lowest price you can ask (average cost, rounded up). market: what the village pays today."), 14, MUTED))
+	return box
+
+
+func _guide_news() -> Control:
+	var box := _vbox(8)
+	box.add_child(_label(Loc.p("Notícias do cais", "News from the quay"), 20, ACCENT_DARK))
+	box.add_child(_label(_omen_line(), 17, INK))
+	var sc := Game.scarce_good()
+	if sc != "":
+		box.add_child(_label(Loc.p("Quando falta %s, o fornecedor cobra mais por ele e a vila paga mais também.", "When %s is short, the supplier charges more for it and the village pays more too.") % Content.scarce_name(sc), 15, MUTED))
+	return box
+
+
+## Greeting done: show the price step.
+func _advance_serve() -> void:
+	if serve_step == 0 and _counter_mode():
+		serve_step = 1
+		_render()
 
 
 func _propose() -> void:

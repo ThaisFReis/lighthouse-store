@@ -54,7 +54,7 @@ func reset(season_seed: int = 0) -> void:
 		"log": [], "cash_at_dawn": Content.START_CASH, "trust_at_dawn": Content.START_TRUST,
 		"bought": {}, "customers": [], "cust_idx": 0, "market": [],
 		"night_choice": "", "night_extra": [], "gift_trust_given": false,
-		"save_version": SAVE_VERSION, "marks": {}, "concepts": {}, "notebook": [], "liquidated_loss": 0, "vault": 0.0, "vault_in": 0.0, "vault_hist": [], "broker_stake": 0, "ask": {}, "fund": {}, "built": {}, "terms": [], "pots": [], "used": {}, "decor": {},
+		"save_version": SAVE_VERSION, "marks": {}, "concepts": {}, "notebook": [], "liquidated_loss": 0, "vault": 0.0, "vault_in": 0.0, "vault_hist": [], "broker_stake": 0, "ask": {}, "fund": {}, "built": {}, "terms": [], "pots": [], "used": {}, "sold": {}, "decor": {},
 		"season_id": randi() if season_seed == 0 else hash(["season", season_seed]), "done_days": 0,
 	}
 
@@ -98,6 +98,9 @@ func load_game() -> bool:
 			s[k] = {}
 	if typeof(s.get("notebook")) != TYPE_ARRAY:
 		s["notebook"] = []
+	# the last sale to each villager (counter notebook); saves from before it have none
+	if typeof(s.get("sold")) != TYPE_DICTIONARY:
+		s["sold"] = {}
 	s["chain_season"] = int(s.get("chain_season", 0))
 	s["liquidated_loss"] = int(s.get("liquidated_loss", 0))
 	s["broker_stake"] = int(s.get("broker_stake", 0))
@@ -701,6 +704,7 @@ func propose(unit: int) -> String:
 		var was_friend: bool = s["rel"][vid] >= Content.TIP_MIN_RELATION
 		s["cash"] += total
 		_stock_out(c["good"], c["qty"], true)
+		s["sold"][vid] = {"good": c["good"], "unit": unit, "qty": c["qty"], "day": s["day"]}
 		add_log("%s levou %s por %d moedas." % [name_d["pt"], q["pt"], total], "%s took %s for %d coins." % [name_d["en"], q["en"], total])
 		if first and float(total) <= round(ref_total * 0.9):
 			_add_rel(vid, 1)
