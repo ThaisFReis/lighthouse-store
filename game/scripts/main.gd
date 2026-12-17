@@ -198,15 +198,15 @@ func _layout_chrome() -> void:
 	scene_view.offset_bottom = 110 if compact else 230
 	content.offset_top = 170 if compact else 286
 	content.offset_left = 12 if compact else 36
-	var full: bool = Game.s.get("phase", "title") in ["title", "prologue", "morning"] or _counter_mode()
+	var full: bool = Game.s.get("phase", "title") in ["title", "prologue", "morning"] or _stage_mode()
 	if full:
 		# full-screen screens: the content fills the window (resizing used to push it down and right)
 		content.offset_top = 0
 		content.offset_left = 0
 	content.offset_right = 0 if full else (-12 if compact else -36)
 	content.offset_bottom = 0 if full else (-8 if compact else -16)
-	stock_strip.offset_top = 64 if _counter_mode() else (116 if compact else 238)
-	stock_strip.offset_bottom = 100 if _counter_mode() else (156 if compact else 278)
+	stock_strip.offset_top = 64 if _stage_mode() else (116 if compact else 238)
+	stock_strip.offset_bottom = 100 if _stage_mode() else (156 if compact else 278)
 	stock_strip.offset_left = 12 if compact else 36
 	stock_strip.offset_right = -12 if compact else -36
 	var bar: Control = top_left.get_parent()
@@ -919,9 +919,18 @@ func _refresh_chrome() -> void:
 	works_bg.visible = ph == "morning" and morning_room == "works"
 	for rb in room_bgs:
 		room_bgs[rb].visible = ph == "morning" and morning_room == rb
-	counter_bg.visible = _counter_mode()
-	scene_view.visible = not ph in ["title", "prologue", "morning"] and not _counter_mode()
-	if ph in ["title", "prologue", "morning"] or _counter_mode():
+	counter_bg.visible = _stage_mode()
+	if _stage_mode():
+		var bg := "counter_scene"
+		if ph == "summary":
+			bg = "night_scene"
+		elif ph == "night":
+			bg = "night_storm_scene" if Game.night_def()["id"] == "storm" else "night_scene"
+		elif not _counter_mode():
+			bg = "day_scene"
+		counter_bg.texture = _tex("res://assets/scenes/%s.webp" % bg)
+	scene_view.visible = not ph in ["title", "prologue", "morning"] and not _stage_mode()
+	if ph in ["title", "prologue", "morning"] or _stage_mode():
 		content.offset_top = 0
 		content.offset_left = 0
 		content.offset_right = 0
@@ -949,7 +958,7 @@ func _refresh_chrome() -> void:
 	menu_btn.visible = ph != "title"
 	if ph == "title":
 		_close_menu()
-	stock_strip.visible = ph in ["afternoon", "broker", "night", "summary"] and not _counter_mode()
+	stock_strip.visible = ph in ["afternoon", "broker", "night", "summary"] and (not _stage_mode() or (ph == "afternoon" and not _counter_mode()))
 	_clear(stock_row)
 	if not compact:
 		stock_row.add_child(_label(Loc.p("Estoque:", "Stock:"), 16, MUTED, false))
@@ -2240,14 +2249,27 @@ func _screen_afternoon() -> void:
 		_guide_layer()
 		return
 	guide_open = false
+	var stage := Control.new()
+	stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(stage)
+	var scene := _scene_box()
+	stage.add_child(scene)
 	var v := _vbox(8)
-	_mount(v)
+	v.position = Vector2(40, 110)
+	v.custom_minimum_size = Vector2(1200, 0)
+	scene.add_child(v)
 	_market_card(v)
 
 
 ## True while a customer is at the counter: the screen is the shop seen from behind the counter.
 func _counter_mode() -> bool:
 	return Game.s.get("phase", "") == "afternoon" and Game.customers_left()
+
+
+## True when a full-window painted scene is the background (the counter, or the shop at night).
+func _stage_mode() -> bool:
+	return _counter_mode() or Game.s.get("phase", "") in ["night", "afternoon", "summary"]
 
 
 ## A dark wooden plank to hold text that sits on the scene (cream text, no outline).
@@ -2390,20 +2412,27 @@ func _customer_scene() -> void:
 	bench.add_child(bv)
 	var sl := _hbox(10)
 	var offer_label := _label(_offer_text(c), 17, CREAM, false)
-	offer_label.custom_minimum_size.x = 210
-	var slider := HSlider.new()
-	slider.min_value = fl
-	slider.max_value = maxi(ask, fl + 1)
-	slider.step = 1
-	slider.value = offer_unit
-	slider.editable = can and ask > fl
-	slider.custom_minimum_size = Vector2(220, 28)
-	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	slider.value_changed.connect(func(x):
+	offer_label.custom_minimum_size.x = 250
+	var spin := SpinBox.new()
+	spin.name = "OfferInput"
+	spin.min_value = fl
+	spin.max_value = maxi(ask, fl)
+	spin.step = 1
+	spin.value = offer_unit
+	spin.editable = can and ask > fl
+	spin.custom_minimum_size = Vector2(130, 34)
+	spin.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	spin.get_line_edit().add_theme_font_size_override("font_size", 20)
+	spin.value_changed.connect(func(x):
 		offer_unit = int(x)
 		offer_label.text = _offer_text(c))
+	spin.get_line_edit().text_submitted.connect(func(txt):
+		spin.apply()
+		offer_unit = clampi(int(spin.value), fl, maxi(ask, fl))
+		if can:
+			_propose())
 	sl.add_child(offer_label)
-	sl.add_child(slider)
+	sl.add_child(spin)
 	bv.add_child(sl)
 	var btns := _hbox(14)
 	btns.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -2573,73 +2602,201 @@ func _propose() -> void:
 
 
 func _market_card(v: VBoxContainer) -> void:
-	var p := _panel()
-	p.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var pv := _vbox(8)
-	p.add_child(pv)
-	pv.add_child(_label(Loc.p("Mercado: outras lojas", "Market: other shops"), 22))
-	pv.add_child(_label(Loc.p("Ofertas simuladas. Na versão com contrato, elas vêm de outros jogadores pelo order book da Stellar.", "Simulated offers. With the contract version, these come from other players through the Stellar order book."), 14, MUTED))
+	var board := _plank(Color(0.5, 0.42, 0.38))
+	board.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var pv := _vbox(10)
+	board.add_child(pv)
+	pv.add_child(_label(Loc.p("Mercado do cais", "Quay market"), 22, Color("ffd9a0")))
+	pv.add_child(_label(Loc.p("Ofertas simuladas. Na versão com contrato, elas vêm de outros jogadores pelo order book da Stellar.", "Simulated offers. With the contract version, these come from other players through the Stellar order book."), 14, Color("e8c98d")))
+	var cols := _hbox(18)
+	var sells := _vbox(8)
+	sells.name = "MarketSells"
+	sells.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var buys := _vbox(8)
+	buys.name = "MarketBuys"
+	buys.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sells.add_child(_market_head("market_arrow_buy", Loc.p("Vendem para você", "Sell to you")))
+	buys.add_child(_market_head("market_arrow_sell", Loc.p("Compram de você", "Buy from you")))
 	for i in Game.s["market"].size():
 		var o: Dictionary = Game.s["market"][i]
-		var peer: String = Loc.s(Content.PEERS[o["peer"]])
-		var row := _hbox(10)
-		row.add_child(GoodIcon.new(o["good"], 32))
-		var total: int = o["unit"] * o["qty"]
-		var text := ""
-		if o["kind"] == "sell":
-			text = Loc.p("%s vende %s por %d moedas.", "%s sells %s for %d coins.") % [peer, Content.good_qty(o["good"], o["qty"]), total]
-		else:
-			text = Loc.p("%s compra %s por %d moedas.", "%s buys %s for %d coins.") % [peer, Content.good_qty(o["good"], o["qty"]), total]
-		if o["good"] == Game.scarce_good():
-			text += "  " + Loc.p("(falta no cais)", "(short at the quay)")
-		if o["kind"] == "buy":
-			text += "  [" + Loc.p("custo médio %s, %s/un.: %s", "avg cost %s, %s/unit: %s") % [_fmt(Game.avg_cost(o["good"])), _fmt(o["unit"]), _verdict_word(o["good"], o["unit"])] + "]"
-		else:
-			text += "  [" + Loc.p("%s/un. (fornecedor cobra %s)", "%s/unit (supplier asks %s)") % [_fmt(o["unit"]), _fmt(Game.supplier_price(o["good"]))] + "]"
-		row.add_child(_label(text, 16, MUTED if o["done"] else INK))
-		var lbl := Loc.p("Aceitar", "Accept") if not o["done"] else Loc.p("Feito", "Done")
-		var b := _button(lbl, Game.take_offer.bind(i), false, 110)
-		b.disabled = not Game.can_take_offer(o)
-		row.add_child(b)
-		pv.add_child(row)
-	pv.add_child(_spacer())
+		(sells if o["kind"] == "sell" else buys).add_child(_offer_card(i, o))
+	cols.add_child(sells)
+	cols.add_child(buys)
+	pv.add_child(cols)
 	var foot := _hbox()
 	foot.add_child(_spacer())
-	foot.add_child(_button(Loc.p("Esperar a noite", "Wait for night"), Game.end_afternoon, true, 220))
+	var wn := _wood_button(Loc.p("Esperar a noite", "Wait for night"), Game.end_afternoon, 240, 22)
+	wn.name = "WaitNight"
+	foot.add_child(wn)
 	pv.add_child(foot)
-	v.add_child(p)
+	v.add_child(board)
+
+
+func _market_head(arrow: String, text: String) -> Control:
+	var h := _hbox(8)
+	var tr := TextureRect.new()
+	tr.texture = load("res://assets/ui/%s.png" % arrow)
+	tr.custom_minimum_size = Vector2(32, 32)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	h.add_child(tr)
+	h.add_child(_label(text, 20, CREAM))
+	return h
+
+
+## One offer as a hanging wooden card: the good, who offers what, the total and unit price, a verdict seal, and Accept.
+func _offer_card(i: int, o: Dictionary) -> Control:
+	var card := PanelContainer.new()
+	card.name = "OfferCard%d" % i
+	var sb := StyleBoxTexture.new()
+	sb.texture = load("res://assets/ui/market_card.png")
+	sb.set_texture_margin_all(34)
+	sb.content_margin_left = 40
+	sb.content_margin_right = 40
+	sb.content_margin_top = 30
+	sb.content_margin_bottom = 34
+	sb.modulate_color = Color(1, 1, 1, 0.55) if o["done"] else Color.WHITE
+	card.add_theme_stylebox_override("panel", sb)
+	var row := _hbox(12)
+	card.add_child(row)
+	row.add_child(GoodIcon.new(o["good"], 40))
+	var col := _vbox(2)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var peer: String = Loc.s(Content.PEERS[o["peer"]])
+	col.add_child(_label(peer, 17, Color("ffd9a0")))
+	var total: int = o["unit"] * o["qty"]
+	col.add_child(_label(Content.good_qty(o["good"], o["qty"]) + " · " + Loc.p("%d moedas", "%d coins") % total, 17, CREAM))
+	var sub := Loc.p("%s por unidade", "%s per unit") % _fmt(o["unit"])
+	if o["good"] == Game.scarce_good():
+		sub += " · " + Loc.p("falta no cais", "short at the quay")
+	col.add_child(_label(sub, 14, Color("e8c98d")))
+	row.add_child(col)
+	# the seal: for an offer to buy, the price against your cost; for an offer to sell, the price against the supplier's
+	var verdict := "ok"
+	if o["kind"] == "buy":
+		verdict = Game.price_verdict(o["good"], o["unit"])
+	else:
+		var sup := Game.supplier_price(o["good"])
+		verdict = "good" if o["unit"] < sup - 0.001 else ("ok" if o["unit"] <= sup + 0.001 else "bad")
+	var seal := TextureRect.new()
+	seal.name = "Seal%d" % i
+	seal.texture = load("res://assets/ui/market_seal_%s.png" % verdict)
+	seal.custom_minimum_size = Vector2(46, 46)
+	seal.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	seal.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	seal.tooltip_text = Loc.p("Preço contra %s: %s", "Price against %s: %s") % [Loc.p("o seu custo", "your cost") if o["kind"] == "buy" else Loc.p("o fornecedor", "the supplier"), {"good": Loc.p("bom", "good"), "ok": Loc.p("razoável", "fair"), "bad": Loc.p("ruim", "poor")}[verdict]]
+	seal.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.add_child(seal)
+	var lbl := Loc.p("Aceitar", "Accept") if not o["done"] else Loc.p("Feito", "Done")
+	var b := _wood_button(lbl, Game.take_offer.bind(i), 110, 18)
+	b.name = "Accept%d" % i
+	b.disabled = not Game.can_take_offer(o)
+	row.add_child(b)
+	return card
 
 
 # ---------- night ----------
 
 func _screen_night() -> void:
 	var n: Dictionary = Game.night_def()
-	var p := _panel()
-	p.add_theme_stylebox_override("panel", _box(Color(0.12, 0.13, 0.22, 0.94), Color("6b78a8"), 14, 2, 16))
-	_mount(p)
-	var v := _vbox(8)
-	p.add_child(v)
-	var cream := Color("f3ead6")
-	v.add_child(_label(Loc.s(n["title"]), 26, Color("ffd9a0")))
-	v.add_child(_label(Game.night_text(), 17, cream))
+	var stage := Control.new()
+	stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(stage)
+	var scene := _scene_box()
+	stage.add_child(scene)
+	# the story sits on the ceiling beams, so the storm in the window stays in view
+	var story := _plank(Color(0.62, 0.5, 0.45))
+	story.name = "NightStory"
+	story.position = Vector2(90, 62)
+	story.custom_minimum_size = Vector2(1100, 0)
+	scene.add_child(story)
+	var sv := _vbox(4)
+	story.add_child(sv)
+	sv.add_child(_label(Loc.s(n["title"]), 24, Color("ffd9a0")))
+	var tx := _label(Game.night_text(), 17, CREAM)
+	tx.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tx.custom_minimum_size.x = 1040
+	sv.add_child(tx)
 	if Game.s["night_choice"] == "":
-		for c in Game.night_choices():
-			var b := _button(c["label"] + "\n" + c["hint"], Game.choose.bind(c["id"]), false, 0)
-			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var choices: Array = Game.night_choices()
+		var cw := 380.0
+		var gap := 24.0
+		var x0 := (1280.0 - (cw * choices.size() + gap * (choices.size() - 1))) / 2.0
+		for i in choices.size():
+			var c: Dictionary = choices[i]
+			var b := Button.new()
+			b.name = "NightChoice%d" % i
+			b.text = c["label"] + "\n" + c["hint"]
 			b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			b.custom_minimum_size = Vector2(0, 52)
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.clip_text = false
+			b.custom_minimum_size = Vector2(cw, 150)
+			b.position = Vector2(x0 + i * (cw + gap), 500)
 			b.disabled = not c["enabled"]
-			v.add_child(b)
+			b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+			var icon := _night_icon(c["id"], n["choices"][i])
+			if icon != null:
+				b.icon = icon
+				b.expand_icon = true
+				b.add_theme_constant_override("icon_max_width", 56)
+			for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+				var sb := _night_card_style(st)
+				b.add_theme_stylebox_override(st, sb)
+			_pixel(b, 17)
+			for col in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+				b.add_theme_color_override(col, CREAM)
+			b.add_theme_color_override("font_disabled_color", Color("a39279"))
+			if not c["enabled"]:
+				b.tooltip_text = Loc.p("Você não tem o que precisa para isso.", "You don't have what this needs.")
+			b.pressed.connect(Game.choose.bind(c["id"]))
+			scene.add_child(b)
 	else:
-		var res := _panel()
-		res.add_theme_stylebox_override("panel", _box(Color(1, 1, 1, 0.08), Color("6b78a8"), 10, 1, 12))
-		res.add_child(_label(Game.night_result(), 17, cream))
-		v.add_child(res)
-		v.add_child(_spacer())
-		var foot := _hbox()
-		foot.add_child(_spacer())
-		foot.add_child(_button(Loc.p("Ver o balanço", "See the summary"), Game.to_summary, true, 220))
-		v.add_child(foot)
+		var res := _plank(Color(0.62, 0.5, 0.45))
+		res.name = "NightResult"
+		res.position = Vector2(190, 470)
+		res.custom_minimum_size = Vector2(900, 0)
+		scene.add_child(res)
+		var rl := _label(Game.night_result(), 18, CREAM)
+		rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		rl.custom_minimum_size.x = 850
+		res.add_child(rl)
+		var go := _wood_button(Loc.p("Ver o balanço", "See the summary"), Game.to_summary, 260, 22)
+		go.name = "ToSummary"
+		go.position = Vector2(510, 640)
+		scene.add_child(go)
+
+
+## A choice card: the hanging wooden frame of the market, lit up when hovered, dim when unavailable.
+func _night_card_style(state: String) -> StyleBoxTexture:
+	var sb := StyleBoxTexture.new()
+	sb.texture = load("res://assets/ui/market_card.png")
+	sb.set_texture_margin_all(34)
+	sb.content_margin_left = 40
+	sb.content_margin_right = 36
+	sb.content_margin_top = 30
+	sb.content_margin_bottom = 34
+	match state:
+		"hover", "focus": sb.modulate_color = Color(1.3, 1.15, 0.95)
+		"pressed": sb.modulate_color = Color(0.85, 0.75, 0.65)
+		"disabled": sb.modulate_color = Color(0.5, 0.45, 0.45, 0.8)
+	return sb
+
+
+## The medallion for a choice, by what it does. Returns null while the art is missing.
+func _night_icon(_id: String, def: Dictionary) -> Texture2D:
+	var fx: Dictionary = def.get("fx", {})
+	var kind := "lantern"
+	if fx.has("sell_scarce") or fx.has("sell_scarce_double") or fx.has("gain_all"):
+		kind = "coin"
+	elif fx.has("give_scarce"):
+		kind = "give"
+	elif fx.is_empty():
+		kind = "lock"
+	elif fx.has("rel"):
+		kind = "listen"
+	var path := "res://assets/ui/night_%s.png" % kind
+	return load(path) if ResourceLoader.exists(path) else null
 
 
 # ---------- summary ----------
@@ -2658,72 +2815,113 @@ func _wait_text() -> String:
 
 
 func _screen_summary() -> void:
-	var p := _panel()
-	_mount(p)
-	var h := _cols(16)
-	p.add_child(h)
-	var left := _vbox(6)
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	h.add_child(left)
-	left.add_child(_label(Loc.p("Balanço do dia %d", "Day %d summary") % Game.s["day"], 24))
-	var dc: int = Game.s["cash"] - Game.s["cash_at_dawn"]
-	var dt: int = Game.s["trust"] - Game.s["trust_at_dawn"]
-	left.add_child(_label(Loc.p("Moedas: %d → %d (%+d)", "Coins: %d → %d (%+d)") % [Game.s["cash_at_dawn"], Game.s["cash"], dc], 18))
-	left.add_child(_label(Loc.p("Confiança: %d → %d (%+d)", "Trust: %d → %d (%+d)") % [Game.s["trust_at_dawn"], Game.s["trust"], dt], 18))
-	left.add_child(_label(Loc.p("Poder de compra: 100 moedas compravam %s pães no dia 1; hoje compram %s.", "Purchasing power: 100 coins bought %s breads on day 1; today they buy %s.") % [_fmt(Game.power_for(1)), _fmt(Game.power_for(Game.s["day"]))], 15, MUTED))
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.custom_minimum_size.y = 120 if compact else 0
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	var lv := _vbox(3)
-	lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(lv)
-	for e in Game.s["log"]:
-		lv.add_child(_label("• " + Loc.s(e), 15, MUTED))
-	left.add_child(scroll)
-	left.add_child(_vault_panel(true))
-	var right := _vbox(8)
-	right.custom_minimum_size.x = 0 if compact else 420
-	h.add_child(right)
-	var rscroll := ScrollContainer.new()
-	rscroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	rscroll.custom_minimum_size.y = 160 if compact else 0
-	rscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	var info := _vbox(8)
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rscroll.add_child(info)
-	right.add_child(rscroll)
+	var stage := Control.new()
+	stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(stage)
+	# the night scene, dimmed, so the paper and the buttons stand apart from the wood
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.03, 0.08, 0.5)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage.add_child(dim)
+	var scene := _scene_box()
+	stage.add_child(scene)
+	var paper := _panel()
+	paper.name = "SummaryLedger"
+	paper.add_theme_stylebox_override("panel", _box(Color("f4e4bf"), Color("6b4a30"), 10, 4, 22))
+	paper.position = Vector2(300, 78)
+	paper.custom_minimum_size = Vector2(680, 0)
+	scene.add_child(paper)
+	var left := _vbox(8)
+	paper.add_child(left)
+	left.add_child(_label(Loc.p("Balanço do dia %d", "Day %d summary") % Game.s["day"], 26, Color("4a2f1c")))
+	# what was sold, by good (like the end-of-day list of a farm game)
+	var total := 0
+	var any := false
+	for g in Content.GOODS:
+		var row_d: Dictionary = Game.s["day_sales"].get(g, {})
+		if row_d.is_empty():
+			continue
+		any = true
+		total += int(row_d["coins"])
+		var row := _hbox(12)
+		row.name = "SaleRow_" + g
+		var art := TextureRect.new()
+		art.name = "ItemArt"
+		art.texture = load("res://assets/goods/%s.png" % g)
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		art.custom_minimum_size = Vector2(72, 56)
+		row.add_child(art)
+		var nm := _label(Content.good_qty(g, int(row_d["qty"])), 20, INK)
+		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nm.autowrap_mode = TextServer.AUTOWRAP_OFF
+		row.add_child(nm)
+		row.add_child(_amount_label(int(row_d["coins"]), 21))
+		row.add_child(_icon("coin", 22))
+		left.add_child(row)
+	var tips: int = int(Game.s["day_tips"])
+	if tips > 0:
+		any = true
+		total += tips
+		var tr := _hbox(12)
+		tr.name = "SaleRow_tips"
+		var spc := Control.new()
+		spc.custom_minimum_size = Vector2(72, 0)
+		tr.add_child(spc)
+		var tl := _label(Loc.p("Gorjetas", "Tips"), 19, INK)
+		tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tr.add_child(tl)
+		tr.add_child(_amount_label(tips, 21))
+		tr.add_child(_icon("coin", 22))
+		left.add_child(tr)
+	if not any:
+		left.add_child(_label(Loc.p("Nenhuma venda hoje.", "No sales today."), 18, MUTED))
+	left.add_child(HSeparator.new())
+	var tot := _hbox(12)
+	tot.name = "SummaryTotal"
+	var tt := _label(Loc.p("Total vendido", "Total sold"), 20, Color("4a2f1c"))
+	tt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tot.add_child(tt)
+	tot.add_child(_amount_label(total, 21))
+	tot.add_child(_icon("coin", 24))
+	left.add_child(tot)
 	var mem := Game.memory_of_tonight()
-	info.add_child(_label(Loc.p("A loja lembra", "The shop remembers"), 20))
-	info.add_child(_label(Loc.s(mem) if not mem.is_empty() else "…", 17))
-	if Chain.backend == "testnet":
-		info.add_child(_label(_readback_text(Game.s["day"]), 15, ACCENT_DARK))
-	for entry in Game.notebook_today():
-		var nb := _panel()
-		nb.add_theme_stylebox_override("panel", _box(Color("fbe9c6"), ACCENT, 10, 2, 8))
-		var nv := _vbox(3)
-		nb.add_child(nv)
-		nv.add_child(_label(Loc.s(entry["title"]), 15, ACCENT_DARK))
-		for line in entry["lines"][Loc.lang]:
-			nv.add_child(_label(line, 14, INK))
-		if entry == Content.NOTEBOOK_SCAM["scam_flags"]:
-			for fl in Content.BROKER["flags"]:
-				nv.add_child(_label("• " + Loc.s(fl), 13, ACCENT_DARK))
-		info.add_child(nb)
-	if not Game.is_last_day() and show_details:
-		var tomorrow: int = Game.s["day"] + 1
-		var c := Chain.commitment(tomorrow)
-		info.add_child(_label(Loc.p("O sorteio de amanhã já está selado: ", "Tomorrow's draw is already sealed: ") + (c.substr(0, 14) + "…" if c != "" else "?"), 14, MUTED))
+	var ml := _label("\"" + Loc.s(mem) + "\"" if not mem.is_empty() else "…", 17, Color("6b4a30"))
+	ml.name = "SummaryMemory"
+	ml.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ml.custom_minimum_size.x = 630
+	left.add_child(ml)
+	# how to go on: the one bright button, and the wait under the paper
+	var go: Button
+	var by := 0.0
 	if Game.is_last_day():
-		right.add_child(_button(Loc.p("Ver o epílogo", "See the epilogue"), Game.next_day, true, 240))
+		go = _button(Loc.p("Ver o epílogo", "See the epilogue"), Game.next_day, true, 320)
 	elif Game.can_start_next_day():
-		right.add_child(_button(Loc.p("Amanhã", "Tomorrow"), Game.next_day, true, 240))
+		go = _button(Loc.p("Amanhã", "Tomorrow"), Game.next_day, true, 320)
 	else:
-		wait_label = _label(_wait_text(), 16, INK)
-		right.add_child(wait_label)
-		right.add_child(_button(Loc.p("Seguir e esperar", "Continue and wait"), Game.next_day, true, 240))
-		if Chain.backend == "local":
-			right.add_child(_button(Loc.p("Pular a espera (só demo)", "Skip the wait (demo only)"), _skip_wait, false, 240))
+		wait_label = _label(_wait_text(), 17, CREAM)
+		wait_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		wait_label.position = Vector2(300, 604)
+		scene.add_child(wait_label)
+		go = _button(Loc.p("Seguir e esperar", "Continue and wait"), Game.next_day, true, 320)
+	go.name = "NextDay"
+	go.position = Vector2(300, 640)
+	scene.add_child(go)
+	if not Game.is_last_day() and not Game.can_start_next_day() and Chain.backend == "local":
+		var sk := _button(Loc.p("Pular a espera (só demo)", "Skip the wait (demo only)"), _skip_wait, false, 260)
+		sk.position = Vector2(720, 640)
+		scene.add_child(sk)
+
+
+## A right-aligned amount of coins on the ledger.
+func _amount_label(n: int, size: int) -> Label:
+	var l := _label("%d" % n, size, Color("4a2f1c"))
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	l.custom_minimum_size.x = 64
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	return l
 
 
 func _screen_broker() -> void:

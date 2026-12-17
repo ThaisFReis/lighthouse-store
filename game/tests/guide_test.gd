@@ -87,6 +87,18 @@ func _initialize() -> void:
 	game.propose(game.price_floor(c["good"]))
 	check(game.s["sold"].has(vid) and game.s["sold"][vid]["good"] == c["good"] and int(game.s["sold"][vid]["unit"]) > 0, "a sale is remembered per villager")
 	check(int(game.s["sold"][vid]["day"]) == game.s["day"], "with the day of the sale")
+	# T-039: the day's sales by good, for the end-of-day list
+	check(game.s.has("day_sales") and game.s["day_sales"].has(c["good"]), "the sale is counted under its good")
+	check(int(game.s["day_sales"][c["good"]]["qty"]) == int(c["qty"]) and int(game.s["day_sales"][c["good"]]["coins"]) == int(game.s["sold"][vid]["unit"]) * int(c["qty"]), "with quantity and coins")
+	var other: Dictionary = {}
+	for o in game.s["market"]:
+		if o["kind"] == "buy" and game.can_take_offer(o):
+			other = o
+			break
+	if not other.is_empty():
+		var before: int = int(game.s["day_sales"].get(other["good"], {}).get("coins", 0))
+		game.take_offer(game.s["market"].find(other))
+		check(int(game.s["day_sales"][other["good"]]["coins"]) == before + other["unit"] * other["qty"], "selling to another shop counts too")
 	main._open_guide(0)
 	await process_frame
 	txt = _all_text(main.find_child("Guide", true, false))
@@ -100,11 +112,15 @@ func _initialize() -> void:
 	loc.set_lang("pt")
 	# an old save without the field loads
 	game.s.erase("sold")
+	game.s.erase("day_sales")
+	game.s.erase("day_tips")
 	game._commit()
-	check(game.load_game() and game.s.has("sold"), "old saves get an empty sold record")
+	check(game.load_game() and game.s.has("sold") and game.s.has("day_sales") and game.s.has("day_tips"), "old saves get empty sold, day_sales and day_tips")
 	# closing
 	main._close_guide()
 	await process_frame
 	check(main.find_child("Guide", true, false) == null, "_close_guide closes it")
+	game._begin_day(game.s["day"] + 1)
+	check(game.s["day_sales"].is_empty() and int(game.s["day_tips"]) == 0, "a new day starts with no sales")
 	print("guide: checks %d, failures %d" % [checks, failures])
 	quit(1 if failures > 0 else 0)

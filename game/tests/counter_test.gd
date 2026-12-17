@@ -75,6 +75,17 @@ func _initialize() -> void:
 	check(main.serve_step == 1, "Space moves to the price step")
 	check(main.find_child("CustomerDialogue", true, false) == null, "the dialogue box gives way to the price controls")
 	check(main.find_child("OrderBalloon", true, false) != null, "order balloon with the item and your stock")
+	# the offer is a number input, not a slider
+	var oi = main.find_child("OfferInput", true, false)
+	check(oi is SpinBox and main.find_child("OfferSlider", true, false) == null, "the offer is a number input")
+	if oi is SpinBox:
+		var cc: Dictionary = game.current_customer()
+		var flr: int = game.price_floor(cc["good"])
+		check(int(oi.min_value) == flr and int(oi.value) == main.offer_unit, "input starts at the asking price, floor is the minimum")
+		oi.value = flr + 1 if oi.max_value > flr else flr
+		check(main.offer_unit == int(oi.value), "typing a number sets the offer")
+		oi.value = 0
+		check(main.offer_unit == flr, "a number below the floor becomes the floor")
 	check(not ("Velas" in _all_text(main)) and main.find_child("Patience", true, false) == null, "patience stays hidden before the first counter-offer")
 	for l in ["pt", "en"]:
 		loc.set_lang(l)
@@ -111,6 +122,23 @@ func _initialize() -> void:
 		game.serve("decline")
 	await process_frame
 	check(not main._counter_mode(), "no counter mode without customers")
-	check(not main.counter_bg.visible and main.scene_view.visible, "market uses the sea strip again")
+	check(main.counter_bg.visible and main.counter_bg.texture.resource_path.ends_with("day_scene.webp") and not main.scene_view.visible, "the market is set in the daytime shop")
+	check(main.stock_strip.visible, "the stock strip stays visible on the market")
+	# T-039: the market is a set of wooden offer cards in two columns, with a seal that judges the price
+	for nm in ["market_card", "market_seal_good", "market_seal_ok", "market_seal_bad", "market_arrow_buy", "market_arrow_sell"]:
+		check(ResourceLoader.exists("res://assets/ui/%s.png" % nm), "market art " + nm)
+	var cards: Array = main.find_children("OfferCard*", "", true, false)
+	check(cards.size() == game.s["market"].size() and cards.size() > 0, "one card per market offer")
+	check(main.find_child("MarketSells", true, false) != null and main.find_child("MarketBuys", true, false) != null, "sell and buy offers in two columns")
+	var mtxt := _all_text(main)
+	check(not ("[custo médio" in mtxt) and not ("[avg cost" in mtxt), "no bracketed jargon on the cards")
+	check(main.find_children("Seal*", "", true, false).size() == cards.size(), "each card carries a verdict seal")
+	check(main.find_child("WaitNight", true, false) is Button, "the wait-for-night button is there")
+	loc.set_lang("en")
+	main._render()
+	await process_frame
+	mtxt = _all_text(main)
+	check("Sell to you" in mtxt or "Selling to you" in mtxt, "english column title")
+	loc.set_lang("pt")
 	print("counter: checks %d, failures %d" % [checks, failures])
 	quit(1 if failures > 0 else 0)
