@@ -12,6 +12,8 @@ const GOOD_GREEN := Color("5d8a5a")
 const WARN_RED := Color("b4533a")
 
 var scene_view: SceneView
+var title_bg: TextureRect
+var wood_cache := {}
 var top_left: Label
 var top_mid: Label
 var top_right: Label
@@ -34,6 +36,13 @@ func _ready() -> void:
 		DisplayServer.window_set_min_size(Vector2i(960, 540))
 	theme = _make_theme()
 	RenderingServer.set_default_clear_color(Color("3a2f2c"))
+	title_bg = TextureRect.new()
+	title_bg.texture = load("res://assets/scenes/title_bg.png")
+	title_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	title_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	title_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	title_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(title_bg)
 	scene_view = SceneView.new()
 	add_child(scene_view)
 	scene_view.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
@@ -95,7 +104,7 @@ func _layout_chrome() -> void:
 	bar.offset_left = 10 if compact else 24
 	bar.offset_right = -10 if compact else -24
 	bar.offset_top = 6 if compact else 10
-	top_left.visible = not compact
+	top_left.visible = not compact and Game.s.get("phase", "title") != "title"
 
 
 func _process(delta: float) -> void:
@@ -199,6 +208,48 @@ func _button(text: String, cb: Callable, primary: bool = false, min_w: int = 0) 
 		b.add_theme_stylebox_override("pressed", _box(ACCENT_DARK, ACCENT_DARK, 10, 2, 10))
 		for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			b.add_theme_color_override(c, Color.WHITE)
+	return b
+
+
+## The wooden button art, scaled once to `width` and cached. Corners stay fixed, the middle stretches (9-slice).
+func _wood_style(state: String, width: int) -> StyleBoxTexture:
+	var key := "%s_%d" % [state, width]
+	if not wood_cache.has(key):
+		var src: Texture2D = load("res://assets/ui/button_%s.png" % state)
+		var img: Image = src.get_image()
+		var h := int(round(float(img.get_height()) * width / img.get_width()))
+		img.resize(width, h, Image.INTERPOLATE_LANCZOS)
+		var sb := StyleBoxTexture.new()
+		sb.texture = ImageTexture.create_from_image(img)
+		var mx := int(round(width * 0.11))
+		var my := int(round(h * 0.28))
+		sb.texture_margin_left = mx
+		sb.texture_margin_right = mx
+		sb.texture_margin_top = my
+		sb.texture_margin_bottom = my
+		sb.content_margin_left = mx
+		sb.content_margin_right = mx
+		sb.content_margin_top = my * 0.6
+		sb.content_margin_bottom = my * 0.6
+		wood_cache[key] = sb
+	return wood_cache[key]
+
+
+func _wood_button(text: String, cb: Callable, width: int = 230, font: int = 22) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.pressed.connect(cb)
+	b.custom_minimum_size = Vector2(width, 0)
+	b.add_theme_stylebox_override("normal", _wood_style("normal", width))
+	b.add_theme_stylebox_override("hover", _wood_style("hover", width))
+	b.add_theme_stylebox_override("pressed", _wood_style("pressed", width))
+	b.add_theme_stylebox_override("focus", _wood_style("hover", width))
+	b.add_theme_stylebox_override("disabled", _wood_style("pressed", width))
+	b.add_theme_font_size_override("font_size", font)
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(c, Color("fff3d6"))
+	b.add_theme_color_override("font_outline_color", Color("2e1d10"))
+	b.add_theme_constant_override("outline_size", 6)
 	return b
 
 
@@ -314,6 +365,14 @@ func _build_stock_strip() -> void:
 
 func _refresh_chrome() -> void:
 	var ph: String = Game.s["phase"]
+	_layout_chrome()
+	title_bg.visible = ph == "title"
+	scene_view.visible = ph != "title"
+	if ph == "title":
+		content.offset_top = 0
+		content.offset_left = 0
+		content.offset_right = 0
+		content.offset_bottom = 0
 	scene_view.set_phase(ph)
 	top_left.text = Loc.p("Armazém do Farol", "The Lighthouse Store") + ("" if ph == "title" else "  ·  " + Chain.backend_label())
 	var phase_names := {
@@ -331,6 +390,17 @@ func _refresh_chrome() -> void:
 	var lang: Button = find_child("LangButton", true, false)
 	if lang:
 		lang.text = "EN" if Loc.lang == "pt" else "PT"
+		if ph == "title":
+			for st in ["normal", "hover", "pressed", "focus"]:
+				lang.add_theme_stylebox_override(st, _wood_style("hover" if st in ["hover", "focus"] else st, 80))
+			lang.add_theme_color_override("font_color", Color("fff3d6"))
+			lang.add_theme_color_override("font_hover_color", Color("fff3d6"))
+			lang.add_theme_color_override("font_pressed_color", Color("fff3d6"))
+		else:
+			for st in ["normal", "hover", "pressed", "focus"]:
+				lang.remove_theme_stylebox_override(st)
+			for c in ["font_color", "font_hover_color", "font_pressed_color"]:
+				lang.remove_theme_color_override(c)
 	var home: Button = find_child("HomeButton", true, false)
 	if home:
 		home.text = Loc.p("Início", "Home")
@@ -378,27 +448,66 @@ func _center(panel: Control, width: int) -> void:
 # ---------- title ----------
 
 func _screen_title() -> void:
-	var p := _panel()
-	var v := _vbox(12)
-	p.add_child(v)
-	v.add_child(_label(Loc.p("Armazém do Farol", "The Lighthouse Store"), 38, INK))
-	v.add_child(_label(Loc.p("Uma lojinha cozy numa costa isolada. De dia você vende; de noite, escolhe o que perder.",
-		"A cozy little shop on a remote coast. By day you sell; by night you choose what to lose."), 18, MUTED))
-	v.add_child(_label(Loc.p("Simulador educativo de lojinha: as moedas e os preços são de brincadeira e não são conselho financeiro.",
-		"An educational shop simulator: coins and prices are make-believe and not financial advice."), 15, MUTED))
-	var go := _hbox()
-	go.add_child(_button(Loc.p("Jogar", "Play"), _new_season, true, 200))
+	var scroll := ScrollContainer.new()
+	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	content.add_child(scroll)
+	var margin := MarginContainer.new()
+	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var side := 24 if compact else int(vw * 0.07)
+	margin.add_theme_constant_override("margin_left", side)
+	margin.add_theme_constant_override("margin_right", side)
+	margin.add_theme_constant_override("margin_top", 16)
+	margin.add_theme_constant_override("margin_bottom", 16)
+	scroll.add_child(margin)
+	var col := _vbox(10)
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if not compact else Control.SIZE_SHRINK_CENTER
+	margin.add_child(col)
+	var sign_w := int(minf(440.0, vw - 2.0 * side))
+	var sign := TextureRect.new()
+	sign.texture = load("res://assets/ui/title_sign.png")
+	sign.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	sign.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
+	sign.custom_minimum_size = Vector2(sign_w, sign_w * 652.0 / 984.0)
+	col.add_child(sign)
+	var title := _outlined(Label.new(), 34 if sign_w > 360 else 26)
+	title.text = Loc.p("Armazém do Farol", "The Lighthouse Store")
+	title.add_theme_color_override("font_color", Color("fff3d6"))
+	title.add_theme_color_override("font_outline_color", Color("2e1d10"))
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	title.offset_left = sign_w * 0.12
+	title.offset_right = -sign_w * 0.12
+	sign.add_child(title)
+	var sub := _outlined(Label.new(), 16)
+	sub.text = Loc.p("Uma lojinha cozy numa costa isolada. De dia você vende; de noite, escolhe o que perder.",
+		"A cozy little shop on a remote coast. By day you sell; by night you choose what to lose.")
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub.custom_minimum_size.x = sign_w
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(sub)
+	var go := _vbox(2)
+	go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	go.add_child(_wood_button(Loc.p("Jogar", "Play"), _new_season, 250, 24))
 	if Game.has_save() and not use_testnet_choice:
-		go.add_child(_button(Loc.p("Continuar", "Continue"), Game.resume, false, 160))
-	go.add_child(_button(Loc.p("Detalhes", "Details") + (" ▴" if show_details else " ▾"), _toggle_details, false, 140))
-	v.add_child(go)
+		go.add_child(_wood_button(Loc.p("Continuar", "Continue"), Game.resume, 250, 24))
+	go.add_child(_wood_button(Loc.p("Detalhes", "Details") + (" ▴" if show_details else " ▾"), _toggle_details, 250, 24))
+	col.add_child(go)
 	if show_details:
-		var row := _hbox()
+		var p := _panel()
+		p.add_theme_stylebox_override("panel", _box(Color(PAPER, 0.94), EDGE, 12, 2, 10))
+		var v := _vbox(8)
+		p.add_child(v)
+		var row := _flow(8)
 		row.add_child(_label(Loc.p("Duração do dia do mundo:", "World day length:"), 16, INK, false))
 		for opt in [[60, Loc.p("1 min (demo)", "1 min (demo)")], [120, Loc.p("2 min (demo)", "2 min (demo)")], [86400, Loc.p("24 h (real)", "24 h (real)")]]:
 			row.add_child(_button(opt[1], _set_len.bind(opt[0]), day_len_choice == opt[0]))
 		v.add_child(row)
-		var src := _hbox()
+		var src := _flow(8)
 		src.add_child(_label(Loc.p("Relógio do mundo:", "World clock:"), 16, INK, false))
 		src.add_child(_button(Loc.p("Local (simulado)", "Local (simulated)"), _set_source.bind(false), not use_testnet_choice))
 		var tb := _button("Stellar testnet", _set_source.bind(true), use_testnet_choice)
@@ -411,7 +520,15 @@ func _screen_title() -> void:
 			var err := Chain.web_error()
 			var info := Loc.p("Contrato: ", "Contract: ") + str(Chain.web.get("contract", "?")) + "  ·  " + Loc.p("dia do mundo ", "world day ") + str(Chain.world_day())
 			v.add_child(_label(info + ("\n" + err if err != "" else ""), 13, WARN_RED if err != "" else MUTED))
-	_center(p, 860)
+		p.custom_minimum_size.x = sign_w
+		col.add_child(p)
+	var note := _outlined(Label.new(), 13)
+	note.text = Loc.p("Simulador educativo de lojinha: as moedas e os preços são de brincadeira e não são conselho financeiro.",
+		"An educational shop simulator: coins and prices are make-believe and not financial advice.")
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.custom_minimum_size.x = sign_w
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(note)
 
 
 func _toggle_details() -> void:
