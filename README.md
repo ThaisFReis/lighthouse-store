@@ -50,14 +50,14 @@ pay-to-skip.
 | Contract (Rust, soroban-sdk 30) | `contracts/world` |
 | Game (Godot) | `game` |
 | Browser bridge to the contract | `web/chain.js` |
-| Season operator (commit / reveal / new season) | `ops/keeper.mjs` |
+| Season operator (commit / reveal / day rate / new season) | `ops/keeper.mjs` |
 | Web export | `web` |
 | Page publishing | `scripts/publish_pages.sh` |
 
-Deployed on testnet (v2 contract): `CCDNQAO67KDYVGFXLPJJZX7OSPTLG2W2PNAYOJMAVK5GO76OE3DXS626`
-([view](https://lab.stellar.org/r/testnet/contract/CCDNQAO67KDYVGFXLPJJZX7OSPTLG2W2PNAYOJMAVK5GO76OE3DXS626)),
-first season started by init transaction `9f522a3911b7c6016a2b73fdc42107b70ab5586e1440f219166df48d9bdcddd5`
-on 2026-12-16 with 120-second world days. The v1 contract from earlier in the week is abandoned.
+Deployed on testnet (v3 contract, with the decoration store): `CB3ATB5M63JF7I7P6XPR747YWJCZV2RC7HRHJVBEFMLCPM2PZJITRQI5`
+([view](https://lab.stellar.org/r/testnet/contract/CB3ATB5M63JF7I7P6XPR747YWJCZV2RC7HRHJVBEFMLCPM2PZJITRQI5)),
+first season started by init transaction `52cae80740145f591e574b612f27a7360c1b29bd4d3ec2c7e82622810448c205`
+on 2026-12-17 with 120-second world days. The v1 and v2 contracts from earlier in the week are abandoned.
 Seasons roll on the same contract: when one ends, the operator calls `new_season`.
 
 ## Trust model
@@ -107,9 +107,25 @@ node keeper.mjs status
 node test-bridge.mjs                               # runs web/chain.js against the contract
 ```
 
+## Decoration store
+
+The shop sells six decorations. Each is bought once per season, hangs in the shop scene, and gives
+one small bonus on a number the game already has (for example the pot exit fee or the vault rate).
+Prices in coins are **indexed to** an XLM/USD price: the contract reads it from a price oracle on
+the testnet (Reflector, `CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63`, read-only), fixes
+one rate per world day that moves at most 15% from the day before, and keeps the last rate when the
+oracle price is stale or missing. A piece costs its base price scaled by that day's rate over the
+season's first rate, rounded up, and only at the current day's rate. Nothing holds or backs these
+prices: they are an index, not a reserve. Half of each price goes to the village works, which is a
+game rule.
+
 ## What is mocked or not built (declared)
 
 - **Local backend**: simulated clock and commit-reveal, same preimage as the contract. Used offline.
+  It also simulates the oracle: the decoration day rate is a seeded random walk inside the 15% band,
+  and the panel says "simulated".
+- **Price oracle**: on the testnet the rate comes from a testnet oracle contract. Its prices are
+  testnet data with no real value, and the game makes no claim about their accuracy.
 - **Villagers, customers and the Tide Broker**: scripted characters, not players. The village
   works and the Village Fund are simulated (villagers add coins on a fixed rule); the group pot
   dividend is a game rule paid by the game, not by other players.
@@ -122,7 +138,7 @@ node test-bridge.mjs                               # runs web/chain.js against t
 - **Skip the wait** button exists only in local mode, for demos.
 - **Art and sound**: the scenes (title, prologue, shop shelf, stock room, supplier dock, village
   works, vault, term vault, notebook desk), the character portraits and the interface pieces are
-  AI-generated images (see "Art provenance"); the rest of the interface is drawn in code. There is
+  AI-generated images (see "Art provenance"), as are the six decorations; the rest of the interface is drawn in code. There is
   no audio in this build.
 - **Project Thruput experiment** (`thruput/`): a separate prototype of the village fund on Project
   Thruput, a parallel-execution preview on Futurenet. It is not used by the game. See "Thruput
@@ -130,8 +146,8 @@ node test-bridge.mjs                               # runs web/chain.js against t
 
 ## What the checks are
 
-`scripts/check.sh` runs formatting, lint, build, 19 contract tests and 20 Godot test scripts with
-6,807 headless checks at the time of writing (4,840 of them in the smoke test, which plays 40
+`scripts/check.sh` runs formatting, lint, build, 35 contract tests and 25 Godot test scripts with
+7,102 headless checks at the time of writing (4,840 of them in the smoke test, which plays 40
 random seasons). Most are range invariants of the local backend (cash never negative, the
 commitment verifies, save/load round trips, savings never return less than the principal apart
 from the documented exit fees). They are not independent oracles and do not prove the game is
