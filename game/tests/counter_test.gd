@@ -86,6 +86,14 @@ func _initialize() -> void:
 		check(main.offer_unit == int(oi.value), "typing a number sets the offer")
 		oi.value = 0
 		check(main.offer_unit == flr, "a number below the floor becomes the floor")
+	check(main.find_child("OfferMinus", true, false) is Button and main.find_child("OfferPlus", true, false) is Button, "big minus and plus buttons around the field")
+	if oi is SpinBox and oi.max_value > oi.min_value:
+		var before_v: int = main.offer_unit
+		main.find_child("OfferPlus", true, false).pressed.emit()
+		check(main.offer_unit == mini(before_v + 1, int(oi.max_value)), "plus raises the offer")
+		main.find_child("OfferMinus", true, false).pressed.emit()
+		check(main.offer_unit == before_v, "minus lowers it again")
+	check(not ("Proposta: " in _all_text(main.find_child("CounterControls", true, false))), "the label does not repeat the number")
 	check(not ("Velas" in _all_text(main)) and main.find_child("Patience", true, false) == null, "patience stays hidden before the first counter-offer")
 	for l in ["pt", "en"]:
 		loc.set_lang(l)
@@ -134,6 +142,8 @@ func _initialize() -> void:
 	check(not ("[custo médio" in mtxt) and not ("[avg cost" in mtxt), "no bracketed jargon on the cards")
 	check(main.find_children("Seal*", "", true, false).size() == cards.size(), "each card carries a verdict seal")
 	check(main.find_child("WaitNight", true, false) is Button, "the wait-for-night button is there")
+	check(main.find_child("LegendOfSeals", true, false) != null, "the seals have a legend")
+	check(not ("order book" in mtxt), "no English jargon in the pt market text")
 	loc.set_lang("en")
 	main._render()
 	await process_frame

@@ -55,7 +55,7 @@ func _initialize() -> void:
 	check(main.find_child("HomeButton", true, false) == null, "no loose Home button in the top bar")
 	main._toggle_menu()
 	check(main.menu_layer != null and main.find_child("MenuHome", true, false) != null and main.find_child("MenuLang_en", true, false) != null and main.find_child("MenuResume", true, false) != null, "the menu opens with Resume, the language and Home")
-	check(main.find_child("MenuLang_pt", true, false).disabled and not main.find_child("MenuLang_en", true, false).disabled, "the current language is the pressed-in one")
+	check(not main.find_child("MenuLang_pt", true, false).disabled and not main.find_child("MenuLang_en", true, false).disabled, "both language buttons stay enabled; the current one is drawn lit (T-040)")
 	main._unhandled_key_input(_key(KEY_ESCAPE))
 	check(main.menu_layer == null, "Esc closes the menu")
 	main._toggle_menu()
