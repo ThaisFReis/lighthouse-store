@@ -11,10 +11,30 @@ const CUSTOMERS_PER_DAY := 4
 
 var s: Dictionary = {}
 
+## Player profile, kept apart from the season save (a new season wipes `s`). Today it only remembers that the prologue
+## was read once, which unlocks the Skip button from the second playthrough on (T-020).
+const PROFILE_PATH := "user://profile.cfg"
+var profile_path := PROFILE_PATH
+var prologue_seen := false
+
 
 func _ready() -> void:
+	load_profile()
 	if not load_game():
 		reset()
+
+
+func load_profile() -> void:
+	prologue_seen = false
+	var cf := ConfigFile.new()
+	if cf.load(profile_path) == OK:
+		prologue_seen = bool(cf.get_value("profile", "prologue_seen", false))
+
+
+func save_profile() -> void:
+	var cf := ConfigFile.new()
+	cf.set_value("profile", "prologue_seen", prologue_seen)
+	cf.save(profile_path)
 
 
 func reset(season_seed: int = 0) -> void:
@@ -194,10 +214,25 @@ func show_prologue() -> void:
 	_commit()
 
 
+## The Skip button exists only after the prologue has been read to the end once (T-020).
+func can_skip_prologue() -> bool:
+	return prologue_seen
+
+
+## Reading to the last page and pressing "Open the store" ends the prologue and remembers it was seen.
 func end_prologue() -> void:
 	if s["phase"] == "prologue":
+		if not prologue_seen:
+			prologue_seen = true
+			save_profile()
 		s["phase"] = s.get("after_prologue", "morning")
 		_commit()
+
+
+## Skip leads to the same state as reading it all, and is refused until the prologue has been seen once.
+func skip_prologue() -> void:
+	if can_skip_prologue():
+		end_prologue()
 
 
 func resume() -> void:

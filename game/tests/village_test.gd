@@ -62,8 +62,9 @@ func _initialize() -> void:
 	game.s = old
 	game.save_game()
 	check(game.load_game() and game.work_progress("quay") == 0 and not game.work_built("quay"), "old save migrates")
-	# prologue text exists in both languages
-	check(content.PROLOGUE.has("pt") and content.PROLOGUE.has("en"), "prologue in both languages")
+	# the prologue itself is covered by prologue_test.gd; here only that it leads to the first morning
+	game.profile_path = "user://test_profile_village.cfg"
+	game.prologue_seen = false
 	game.start_season(100000, 6)
 	game.show_prologue()
 	check(game.s["phase"] == "prologue", "a new season opens with the prologue")
@@ -71,5 +72,6 @@ func _initialize() -> void:
 	check(game.s["phase"] == "morning" and game.s["day"] == 1, "the prologue leads to the first morning")
 	game.end_prologue()
 	check(game.s["phase"] == "morning", "ending the prologue twice changes nothing")
+	DirAccess.remove_absolute(game.profile_path)
 	print("village: checks ", checks, ", failures ", failures)
 	quit(1 if failures > 0 else 0)

@@ -13,6 +13,8 @@ const WARN_RED := Color("b4533a")
 
 var scene_view: SceneView
 var title_bg: TextureRect
+var prologue_bg: TextureRect
+var prologue_page := 0
 var wood_cache := {}
 var top_left: Label
 var top_mid: Label
@@ -43,6 +45,13 @@ func _ready() -> void:
 	title_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	title_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(title_bg)
+	prologue_bg = TextureRect.new()
+	prologue_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	prologue_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	prologue_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	prologue_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	prologue_bg.visible = false
+	add_child(prologue_bg)
 	scene_view = SceneView.new()
 	add_child(scene_view)
 	scene_view.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
@@ -253,6 +262,22 @@ func _wood_button(text: String, cb: Callable, width: int = 230, font: int = 22) 
 	return b
 
 
+## The speech-card frame art (assets/ui/card_frame.png) as a 9-slice: the ornamented corners keep their size, the edges and the
+## middle stretch. Content margins keep the text clear of the corner ornaments.
+func _card_style() -> StyleBoxTexture:
+	if not wood_cache.has("card"):
+		var sb := StyleBoxTexture.new()
+		sb.texture = load("res://assets/ui/card_frame.png")
+		for side in ["left", "right", "top", "bottom"]:
+			sb.set("texture_margin_" + side, 64)
+		sb.content_margin_left = 60
+		sb.content_margin_right = 60
+		sb.content_margin_top = 40
+		sb.content_margin_bottom = 40
+		wood_cache["card"] = sb
+	return wood_cache["card"]
+
+
 func _panel(min_size: Vector2 = Vector2.ZERO) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.custom_minimum_size = min_size
@@ -367,8 +392,9 @@ func _refresh_chrome() -> void:
 	var ph: String = Game.s["phase"]
 	_layout_chrome()
 	title_bg.visible = ph == "title"
-	scene_view.visible = ph != "title"
-	if ph == "title":
+	prologue_bg.visible = ph == "prologue"
+	scene_view.visible = ph != "title" and ph != "prologue"
+	if ph == "title" or ph == "prologue":
 		content.offset_top = 0
 		content.offset_left = 0
 		content.offset_right = 0
@@ -384,7 +410,7 @@ func _refresh_chrome() -> void:
 		top_mid.text = ""
 	else:
 		top_mid.text = (Loc.p("Dia %d/%d", "Day %d/%d") % [Game.s["day"], Content.DAYS] if compact else Loc.p("Dia %d de %d", "Day %d of %d") % [Game.s["day"], Content.DAYS]) + "  ·  " + phase_names[ph]
-	top_right.text = "" if ph == "title" else (Loc.p("%d moedas · conf. %d/10", "%d coins · trust %d/10") if compact else Loc.p("Moedas %d   Confiança %d/10", "Coins %d   Trust %d/10")) % [Game.s["cash"], Game.s["trust"]]
+	top_right.text = "" if ph in ["title", "prologue"] else (Loc.p("%d moedas · conf. %d/10", "%d coins · trust %d/10") if compact else Loc.p("Moedas %d   Confiança %d/10", "Coins %d   Trust %d/10")) % [Game.s["cash"], Game.s["trust"]]
 	top_mid.add_theme_font_size_override("font_size", 15 if compact else 20)
 	top_right.add_theme_font_size_override("font_size", 15 if compact else 20)
 	var lang: Button = find_child("LangButton", true, false)
@@ -566,21 +592,94 @@ func _new_season() -> void:
 	else:
 		Chain.use_local()
 		Game.start_season(day_len_choice)
+	prologue_page = 0
 	Game.show_prologue()
 
 
 # ---------- prologue ----------
 
+func _prologue_last() -> bool:
+	return prologue_page >= Content.PROLOGUE_PAGES.size() - 1
+
+
+func _prologue_next() -> void:
+	if not _prologue_last():
+		prologue_page += 1
+		_render()
+
+
+func _prologue_back() -> void:
+	if prologue_page > 0:
+		prologue_page -= 1
+		_render()
+
+
+## Click anywhere, Enter, Space or Right arrow turns the page; on the last page only the button opens the store.
+func _unhandled_key_input(event: InputEvent) -> void:
+	if Game.s["phase"] != "prologue" or not event is InputEventKey or not event.pressed or event.echo:
+		return
+	if event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_RIGHT]:
+		get_viewport().set_input_as_handled()
+		if _prologue_last():
+			Game.end_prologue()
+		else:
+			_prologue_next()
+	elif event.keycode == KEY_LEFT:
+		get_viewport().set_input_as_handled()
+		_prologue_back()
+
+
 func _screen_prologue() -> void:
-	var p := _panel()
-	var v := _vbox(14)
-	p.add_child(v)
-	v.add_child(_label(Loc.p("A Grande Maré", "The Great Tide"), 32, ACCENT_DARK))
-	v.add_child(_label(Loc.s(Content.PROLOGUE), 18))
-	v.add_child(_label(Loc.p("Como jogar: de manhã compre no fornecedor e escolha a vitrine; à tarde atenda os clientes e negocie o preço; à noite decida. Cada escolha custa algo. Doações às obras da vila ajudam todos, mas saem do seu caixa.",
-		"How to play: in the morning buy from the supplier and pick the display; in the afternoon serve customers and haggle; at night decide. Every choice costs something. Donations to the village works help everyone, but come out of your cash."), 15, MUTED))
-	v.add_child(_button(Loc.p("Abrir o armazém", "Open the store"), Game.end_prologue, true, 240))
-	_center(p, 860)
+	var pages: Array = Content.PROLOGUE_PAGES
+	prologue_page = clampi(prologue_page, 0, pages.size() - 1)
+	var page: Dictionary = pages[prologue_page]
+	var last := _prologue_last()
+	prologue_bg.texture = load(page["image"])
+	var cream := Color("f3ead6")
+	var dim := Color("c9bfa8")
+	var hit := Button.new()
+	hit.flat = true
+	hit.focus_mode = Control.FOCUS_NONE
+	hit.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hit.pressed.connect(_prologue_next)
+	content.add_child(hit)
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for side in ["left", "right", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 24 if not compact else 12)
+	margin.add_theme_constant_override("margin_top", 64)
+	content.add_child(margin)
+	var col := _vbox(0)
+	col.alignment = BoxContainer.ALIGNMENT_END
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_child(col)
+	var box := _panel()
+	box.add_theme_stylebox_override("panel", _card_style())
+	box.custom_minimum_size.x = minf(1000.0, vw - 48.0)
+	box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	col.add_child(box)
+	var v := _vbox(10)
+	box.add_child(v)
+	v.add_child(_label(Loc.s(page["title"]), 24, Color("ffd9a0")))
+	v.add_child(_label(Loc.s(page["text"]), 16 if compact else 20, cream))
+	if last:
+		v.add_child(_label(Loc.p("Como jogar: de manhã compre no fornecedor e escolha a vitrine; à tarde atenda os clientes e negocie o preço; à noite decida. Cada escolha custa algo. Moradores simulados reconstroem a vila um pouco por dia; as moedas que você doar às obras aceleram o trabalho, mas saem do seu caixa.",
+			"How to play: in the morning buy from the supplier and pick the display; in the afternoon serve customers and haggle; at night decide. Every choice costs something. Simulated villagers rebuild the village a little each day; coins you donate to the works speed things up, but come out of your cash."), 14 if compact else 15, dim))
+	var row := _hbox(10)
+	v.add_child(row)
+	row.add_child(_label("%d / %d" % [prologue_page + 1, pages.size()], 14, dim, false))
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(gap)
+	if prologue_page > 0:
+		row.add_child(_wood_button(Loc.p("Voltar", "Back"), _prologue_back, 130, 20))
+	if Game.can_skip_prologue() and not last:
+		row.add_child(_wood_button(Loc.p("Pular", "Skip"), Game.skip_prologue, 130, 20))
+	if last:
+		row.add_child(_wood_button(Loc.p("Abrir o armazém", "Open the store"), Game.end_prologue, 260, 22))
+	else:
+		row.add_child(_wood_button(Loc.p("Continuar", "Continue"), _prologue_next, 190, 20))
 
 
 # ---------- morning ----------

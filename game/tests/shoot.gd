@@ -32,6 +32,20 @@ func _run(main) -> void:
 	Game.reset()
 	Game.go_title()
 	await _shot(main, "01_title")
+	# prologue pages (T-020); the profile flag is only read here, never written
+	Game.profile_path = "user://shoot_profile.cfg"
+	Game.prologue_seen = false
+	Game.start_season(100000, 3)
+	Game.show_prologue()
+	for i in Content.PROLOGUE_PAGES.size():
+		main.prologue_page = i
+		main._render()
+		await _shot(main, "01b_prologue_%d" % (i + 1))
+	Game.prologue_seen = true
+	main.prologue_page = 1
+	main._render()
+	await _shot(main, "01c_prologue_skip")
+	Game.prologue_seen = false
 	Game.start_season(100000, 3)
 	Game.buy("bread", 3)
 	Game.buy("oil", 1)
