@@ -237,6 +237,12 @@ func _make_theme() -> Theme:
 	th.default_font_size = 18
 	th.default_font = _body_font()
 	th.set_color("font_color", "Label", INK)
+	# tooltips: the engine default is a see-through grey that vanishes over the dark scenes; an opaque wooden tag instead
+	th.set_stylebox("panel", "TooltipPanel", _box(Color("3b2616"), Color("d9a84e"), 8, 2, 12))
+	th.set_color("font_color", "TooltipLabel", Color("fff3d6"))
+	th.set_color("font_outline_color", "TooltipLabel", Color("1c1008"))
+	th.set_constant("outline_size", "TooltipLabel", 0)
+	th.set_font_size("font_size", "TooltipLabel", 17)
 	th.set_stylebox("panel", "PanelContainer", _box(Color(PAPER, 0.97), EDGE, 14, 2, 16))
 	th.set_stylebox("normal", "Button", _box(PAPER_DARK, EDGE, 10, 2, 10))
 	th.set_stylebox("hover", "Button", _box(Color("f0dcae"), ACCENT, 10, 2, 10))

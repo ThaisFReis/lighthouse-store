@@ -198,6 +198,12 @@ func _initialize() -> void:
 	check(main.find_child("Drawer_bread", true, false).mouse_default_cursor_shape == Control.CURSOR_DRAG, "a good with free units shows the grab cursor")
 	main._set_shelf_focus(false)
 
+	# tooltips are an opaque, light-on-dark tag (the engine default is see-through grey and unreadable on the dark scenes)
+	var tt: Theme = main.theme
+	var tip_bg: StyleBoxFlat = tt.get_stylebox("panel", "TooltipPanel")
+	check(tip_bg != null and tip_bg.bg_color.a >= 0.99 and tip_bg.bg_color.get_luminance() < 0.2, "the tooltip background is opaque and dark")
+	check(tt.get_color("font_color", "TooltipLabel").get_luminance() > 0.8, "the tooltip text is light")
+
 	# not outside the morning
 	game.s["phase"] = "day"
 	main.shelf_focus = false
