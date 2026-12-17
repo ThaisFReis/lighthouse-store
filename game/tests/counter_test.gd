@@ -19,6 +19,16 @@ func _tex_of(who: Node) -> Texture2D:
 		return fig.texture
 	return who.texture if who is TextureRect else null
 
+func _all_text(n: Node) -> String:
+	var out := ""
+	if n is Label:
+		out += n.text + "\n"
+	if n is Button:
+		out += n.text + "\n"
+	for c in n.get_children():
+		out += _all_text(c)
+	return out
+
 func _initialize() -> void:
 	var game = root.get_node("Game")
 	var content = root.get_node("Content")
@@ -49,6 +59,23 @@ func _initialize() -> void:
 	check(main.counter_bg.visible, "counter scene is the background")
 	check(not main.scene_view.visible, "the old sea strip is hidden")
 	check(main.content.offset_top == 0, "the content fills the window")
+	# step 1: the customer arrives and talks; no price controls and no clutter yet
+	check(main.serve_step == 0, "the visit starts with the greeting")
+	check(main.find_child("CustomerDialogue", true, false) != null, "dialogue box with the first line")
+	check(main.find_child("Propose", true, false) == null and main.find_child("CounterControls", true, false) == null, "no price controls during the greeting")
+	check(not main.stock_strip.visible, "the stock strip is hidden at the counter")
+	var texts := _all_text(main)
+	check(not ("Cliente 1 de" in texts) and not ("Seu preço" in texts) and not ("Amizade" in texts), "no counters or price recap on screen")
+	# Space advances to the price step
+	var sp := InputEventKey.new()
+	sp.keycode = KEY_SPACE
+	sp.pressed = true
+	main._unhandled_key_input(sp)
+	await process_frame
+	check(main.serve_step == 1, "Space moves to the price step")
+	check(main.find_child("CustomerDialogue", true, false) == null, "the dialogue box gives way to the price controls")
+	check(main.find_child("OrderBalloon", true, false) != null, "order balloon with the item and your stock")
+	check(not ("Velas" in _all_text(main)) and main.find_child("Patience", true, false) == null, "patience stays hidden before the first counter-offer")
 	for l in ["pt", "en"]:
 		loc.set_lang(l)
 		main._render()
@@ -62,7 +89,7 @@ func _initialize() -> void:
 		check(who != null and _tex_of(who).resource_path.ends_with("%s_body_%d.png" % [c["v"], k]), "portrait follows friendship (" + l + ")")
 		check(main.find_child("Propose", true, false) is Button, "Propose button (" + l + ")")
 		check(main.find_child("LetGo", true, false) is Button, "Let go button (" + l + ")")
-		check(main.find_child("CustomerSpeech", true, false) != null and main.find_child("CustomerOrder", true, false) != null, "speech and order planks (" + l + ")")
+		check(main.find_child("CustomerSpeech", true, false) != null and main.find_child("OrderBalloon", true, false) != null, "speech and order balloons (" + l + ")")
 	loc.set_lang("pt")
 	# a warmer friendship shows another expression
 	var c2: Dictionary = game.current_customer()
