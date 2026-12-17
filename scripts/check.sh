@@ -6,6 +6,17 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 STELLAR_CLI="${STELLAR_CLI:-stellar}"
 GODOT="${GODOT:-godot}"
+# The Godot tests write user://save.json. Give them a throw-away data directory so a run never
+# overwrites (or reads) the save of a game being played on this machine.
+real_data="${XDG_DATA_HOME:-$HOME/.local/share}"
+XDG_DATA_HOME="$(mktemp -d)"
+export XDG_DATA_HOME
+# the web export needs the installed export templates
+if [ -d "$real_data/godot/export_templates" ]; then
+  mkdir -p "$XDG_DATA_HOME/godot"
+  ln -s "$real_data/godot/export_templates" "$XDG_DATA_HOME/godot/export_templates"
+fi
+trap 'rm -rf "$XDG_DATA_HOME"' EXIT
 fail=0
 step() { printf '\n== %s\n' "$1"; shift; if "$@"; then echo "ok"; else echo "FAILED"; fail=1; fi; }
 
@@ -33,6 +44,7 @@ step "G6p dock test"        "$GODOT" --headless --path game --script res://tests
 step "G6q works test"       "$GODOT" --headless --path game --script res://tests/works_test.gd
 step "G6r keeper test"      "$GODOT" --headless --path game --script res://tests/keeper_test.gd
 step "G6s shelf ui test"    "$GODOT" --headless --path game --script res://tests/shelf_ui_test.gd
+step "G6t m3 test"          "$GODOT" --headless --path game --script res://tests/m3_test.gd
 step "G7 web export"       bash -c "d=\$(mktemp -d) && $GODOT --headless --path game --export-release Web \$d/index.html >/dev/null 2>&1 && test -f \$d/index.wasm"
 step "G8 ops and bridge"   bash -c 'cd ops && npm ci --ignore-scripts >/dev/null 2>&1 && node --check keeper.mjs && node --check test-bridge.mjs && node --check ../web/chain.js && node test-vector.mjs'
 step "G11 repo guards"     scripts/check_repo.sh

@@ -107,6 +107,11 @@ func _initialize() -> void:
 			all_ends[e] = true
 	check(all_ends.has("light") and all_ends.has("alone") and all_ends.has("dim") or all_ends.size() >= 2, "endings reachable across strategies (%s)" % str(all_ends.keys()))
 	check(res["saver"]["avg"] > 0, "saver ends with coins")
+	# T-014 balance: average final coins stay within 15% of the T-007B baseline (47, 37, 22; the generous player is near zero by design)
+	check(absi(res["saver"]["avg"] - 47) <= 7, "saver average final coins within 15%% of 47 (%d)" % res["saver"]["avg"])
+	check(absi(res["trader"]["avg"] - 37) <= 6, "trader average final coins within 15%% of 37 (%d)" % res["trader"]["avg"])
+	check(absi(res["spender"]["avg"] - 22) <= 4, "spender average final coins within 15%% of 22 (%d)" % res["spender"]["avg"])
+	check(res["generous"]["avg"] <= 8, "generous average final coins stay near zero (%d)" % res["generous"]["avg"])
 	# INV-12: the season end never sends marks by itself
 	game.start_season(100000, 3)
 	game.s["phase"] = "epilogue"

@@ -19,6 +19,7 @@ func _initialize() -> void:
 	var chain = root.get_node("Chain")
 	var content = root.get_node("Content")
 	_i18n(content)
+	_locale(root.get_node("Loc"))
 	_golden(chain)
 	_determinism(game, chain, content)
 	_dev_jump(game, chain)
@@ -35,10 +36,15 @@ func _golden(chain) -> void:
 	check(chain._hash_hex(1, 3, salt) != chain._hash_hex(1, 2, salt), "a different omen changes the hash")
 
 
+func _locale(loc) -> void:
+	check(loc.detect("pt") == "pt" and loc.detect("pt_BR") == "pt" and loc.detect("PT") == "pt", "Portuguese locales pick pt")
+	check(loc.detect("en") == "en" and loc.detect("es") == "en" and loc.detect("") == "en" and loc.detect("fr") == "en", "other locales pick English")
+
+
 # INV-09: every dictionary that carries a language key carries both, and neither is empty.
 func _i18n(content) -> void:
 	var walked := [0]
-	for name in ["GOOD", "VILLAGERS", "MEMORY", "NIGHTS", "ENDINGS", "PEERS", "EXPENSES", "CONCEPTS", "NOTEBOOK", "NOTEBOOK_VAULT", "NOTEBOOK_INFLATION", "BROKER", "NOTEBOOK_SCAM", "NOTEBOOK_MARGIN", "WORKS", "PROLOGUE_PAGES", "NOTEBOOK_TERM", "NOTEBOOK_POT"]:
+	for name in ["GOOD", "VILLAGERS", "MEMORY", "NIGHTS", "ENDINGS", "PEERS", "EXPENSES", "CONCEPTS", "NOTEBOOK", "NOTEBOOK_VAULT", "NOTEBOOK_INFLATION", "BROKER", "NOTEBOOK_SCAM", "NOTEBOOK_MARGIN", "WORKS", "PROLOGUE_PAGES", "NOTEBOOK_TERM", "NOTEBOOK_POT", "NOTEBOOK_PLAN", "NOTEBOOK_RISK"]:
 		_walk(content.get(name), name, walked)
 	check(walked[0] > 100, "i18n walk visited the content tables (%d text pairs)" % walked[0])
 
