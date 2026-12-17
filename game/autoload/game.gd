@@ -1294,7 +1294,7 @@ func dev_donate(id: String, amount: int) -> void:
 	_commit()
 
 
-# ---------- decoration store (T-033) ----------
+# ---------- decoration store (T-035) ----------
 
 func decor_def(id: String) -> Dictionary:
 	for d in Content.DECOR:

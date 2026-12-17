@@ -1,5 +1,5 @@
 extends SceneTree
-## T-033: decoration store. Prices follow a day rate, half of each price goes to the works,
+## T-035: decoration store. Prices follow a day rate, half of each price goes to the works,
 ## and each piece gives one small bonus (DEC-032).
 ## Run: godot --headless --path game --script res://tests/decor_test.gd
 var failures := 0

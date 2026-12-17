@@ -427,7 +427,7 @@ const QUAY_EXTRA_STOCK := 2
 const BAKERY_BREAD_DISCOUNT := 0.1
 const WORK_ORDER := ["quay", "bakery", "school", "lantern"]
 
-## Decoration store (T-033, DEC-032). Same order and base prices as the `world` contract (DECOR_BASE).
+## Decoration store (T-035, DEC-032). Same order and base prices as the `world` contract (DECOR_BASE).
 ## The price in coins is the base scaled by the day rate over the season's reference rate, rounded up.
 const DECOR_BAND := 0.15   # the day rate moves at most 15% from the day before
 const DECOR_SHARE := 0.5   # share of a price that goes to the village works (rounded down)
@@ -439,6 +439,15 @@ const DECOR := [
 	{"id": "rug", "base": 15, "name": {"pt": "Tapete trançado", "en": "Braided rug"}, "note": {"pt": "taxa de saída da vaquinha 1 ponto menor", "en": "pot exit fee 1 point lower"}},
 	{"id": "lights", "base": 30, "name": {"pt": "Luzinhas", "en": "String lights"}, "note": {"pt": "dividendo da vaquinha +0,5 ponto ao dia", "en": "the pot dividend is +0.5 point a day"}},
 ]
+## Where each piece hangs in the shop scene (1920x1080 design space); the same numbers as assets/decor/layout.json.
+const DECOR_RECTS := {
+	"painting": Rect2(312.9, 392.9, 205.0, 172.1),
+	"clock": Rect2(1429.3, 433.6, 152.1, 152.1),
+	"fern": Rect2(1433.6, 687.9, 187.1, 187.1),
+	"bottle": Rect2(1245.7, 627.1, 174.3, 103.6),
+	"rug": Rect2(729.3, 945.7, 465.0, 114.3),
+	"lights": Rect2(588.6, 139.3, 707.9, 142.9),
+}
 ## One small change per piece, on numbers the game already has. Each piece is bought once, so these cannot stack.
 const DECOR_BONUS := {
 	"painting": {"trust": 1},
