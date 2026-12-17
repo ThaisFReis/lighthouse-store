@@ -29,12 +29,6 @@ func _ready() -> void:
 				Game.dev_donate(id, Content.WORKS[id]["cost"])
 				break)
 	v.add_child(works)
-	var skip := Button.new()
-	skip.text = "Skip wait (local)"
-	skip.pressed.connect(func():
-		Chain.skip_wait()
-		Game.check_waiting())
-	v.add_child(skip)
 	Game.changed.connect(_sync)
 
 

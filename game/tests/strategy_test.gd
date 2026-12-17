@@ -30,10 +30,8 @@ func _pick_night(game, mode: String) -> String:
 func _season(game, chain, content, kind: String, seed_i: int) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_i
-	game.start_season(100000, seed_i)
+	game.start_season(seed_i)
 	for day in range(1, 8):
-		while chain.world_day() < day:
-			chain.skip_wait()
 		game.s["phase"] = "morning"
 		if kind == "saver":
 			if day == 1:
@@ -113,7 +111,7 @@ func _initialize() -> void:
 	check(absi(res["spender"]["avg"] - 22) <= 4, "spender average final coins within 15%% of 22 (%d)" % res["spender"]["avg"])
 	check(res["generous"]["avg"] <= 8, "generous average final coins stay near zero (%d)" % res["generous"]["avg"])
 	# INV-12: the season end never sends marks by itself
-	game.start_season(100000, 3)
+	game.start_season(3)
 	game.s["phase"] = "epilogue"
 	check(game.s.get("marks_shared", false) == false, "marks are not shared by default")
 	check(not game.share_marks(), "sharing is refused in local mode")

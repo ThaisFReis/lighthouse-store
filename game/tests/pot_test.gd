@@ -18,7 +18,7 @@ func _initialize() -> void:
 	var content = root.get_node("Content")
 	check(is_equal_approx(content.POT_DIVIDEND, 0.02) and is_equal_approx(content.POT_EXIT_FEE, 0.2) and is_equal_approx(content.POT_MAX_SHARE, 0.5), "2% a day dividend, 20% exit fee, half-cost cap")
 	# the cap: half of each work's cost per player
-	game.start_season(100000, 8)
+	game.start_season(8)
 	game.dev_set_cash(100)
 	check(game.pot_room("quay") == 15 and game.pot_room("bakery") == 20 and game.pot_room("school") == 25 and game.pot_room("lantern") == 30, "room is half the cost")
 	check(not game.pot_contribute("quay", 0) and not game.pot_contribute("quay", 101), "rejects zero and more than cash")
@@ -37,7 +37,7 @@ func _initialize() -> void:
 	check(game.s["phase"] == "epilogue" and game.s["cash"] == 85 + 15 + 2 and game.pot_total() == 0, "principal plus dividend on the last day (%d)" % game.s["cash"])
 	check(game.s["concepts"].get("cooperation", "") == "lived", "cooperation lived when the goal is met")
 	# goal missed: the villagers never reach the lantern, principal back, no dividend
-	game.start_season(100000, 8)
+	game.start_season(8)
 	game.dev_set_cash(100)
 	game.pot_contribute("lantern", 30)
 	for i in 6:
@@ -51,7 +51,7 @@ func _initialize() -> void:
 			missed = true
 	check(missed, "notebook entry when the goal is missed")
 	# early exit: principal minus 20%, the fee goes to the works
-	game.start_season(100000, 8)
+	game.start_season(8)
 	game.dev_set_cash(100)
 	game.pot_contribute("quay", 15)
 	check(game.work_progress("quay") == 15, "contribution is progress")
@@ -66,7 +66,7 @@ func _initialize() -> void:
 	check(seen, "notebook entry on leaving the group")
 	# INV-05: apart from the documented fee, holding to the end never returns less than the principal
 	for d in [1, 3, 5]:
-		game.start_season(100000, 8)
+		game.start_season(8)
 		game.dev_jump(d)
 		game.dev_set_cash(50)
 		game.pot_contribute("school", 25)
@@ -75,7 +75,7 @@ func _initialize() -> void:
 		game.next_day()
 		check(game.s["cash"] >= 50, "held to the end from day %d: never below the principal" % d)
 	# save round trip, old save
-	game.start_season(100000, 8)
+	game.start_season(8)
 	game.dev_set_cash(30)
 	game.pot_contribute("quay", 15)
 	game.save_game()

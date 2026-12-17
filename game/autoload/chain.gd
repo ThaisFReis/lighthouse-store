@@ -9,12 +9,12 @@ extends Node
 signal updated
 
 const DAYS := 7
+const WINDOW_DAYS := 30   # rate days of a season window on the contract (DEC-034)
 const OMENS := 4
 const SAVE_PATH := "user://season.json"
 const POLL_SECONDS := 4.0
 
 var backend := "local"
-var day_len := 120                 # seconds per world day (demo default; 86400 in production)
 var start_unix := 0.0
 var omens: Array = []              # local backend only
 var salts: Array = []              # local backend only (hex)
@@ -25,6 +25,8 @@ var web: Dictionary = {}
 var web_stamp := 0.0
 var web_ready := false
 var _poll := 0.0
+var _roll_wait := 0.0
+const ROLL_RETRY_SECONDS := 30.0   # a day without a rate is retried now and then (the oracle may have no fresh price)
 
 
 func _ready() -> void:
@@ -37,16 +39,19 @@ func _process(delta: float) -> void:
 	if backend != "testnet":
 		return
 	_poll -= delta
-	if _poll <= 0.0 or (seconds_to_next_day() == 0 and world_day() < DAYS and _poll < POLL_SECONDS - 1.0):
+	if _poll <= 0.0 or (seconds_to_next_day() == 0 and world_day() < WINDOW_DAYS and _poll < POLL_SECONDS - 1.0):
 		_poll = POLL_SECONDS
 		refresh_web()
+	_roll_wait -= delta
+	if _roll_wait <= 0.0 and open_days() > 0 and decor_rate(world_day()).is_empty():
+		_roll_wait = ROLL_RETRY_SECONDS
+		roll_rate(world_day())
 
 
 # ---------- local season ----------
 
-func new_local_season(length_seconds: int, rng_seed: int = 0) -> void:
+func new_local_season(rng_seed: int = 0) -> void:
 	backend = "local"
-	day_len = length_seconds
 	start_unix = Time.get_unix_time_from_system()
 	var rng := RandomNumberGenerator.new()
 	if rng_seed == 0:
@@ -89,7 +94,7 @@ func _save_local() -> void:
 	if f == null:
 		return
 	f.store_string(JSON.stringify({
-		"day_len": day_len, "start": start_unix, "omens": omens, "salts": salts,
+		"start": start_unix, "omens": omens, "salts": salts,
 		"commits": commits, "recorded": recorded,
 	}))
 
@@ -100,7 +105,6 @@ func _load_local() -> void:
 	var data = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
 	if typeof(data) != TYPE_DICTIONARY or not data.has("omens"):
 		return
-	day_len = int(data.get("day_len", 120))
 	start_unix = float(data.get("start", 0.0))
 	omens = (data["omens"] as Array).map(func(x): return int(x))
 	salts = data.get("salts", [])
@@ -116,16 +120,22 @@ func has_season() -> bool:
 	return omens.size() == DAYS
 
 
+## The rate day of the season window, 1..30 (0 before the season opens). It prices the decoration store; it never
+## limits the story: the player sets the pace of the seven days (DEC-033).
 func world_day() -> int:
 	if backend == "testnet":
 		var d := int(web.get("day", 0))
-		if d < DAYS and web.has("next_in") and seconds_to_next_day() == 0 and int(web.get("next_in", 1)) > 0:
-			return d + 1   # the next day began since the last poll
+		if d < WINDOW_DAYS and web.has("next_in") and seconds_to_next_day() == 0 and int(web.get("next_in", 1)) > 0:
+			return d + 1   # the next rate day began since the last poll
 		return d
-	var now := Time.get_unix_time_from_system()
-	if now < start_unix or day_len <= 0:
-		return 0
-	return mini(DAYS, int((now - start_unix) / day_len) + 1)
+	return open_days()
+
+
+## How many story days the player may play right now: all seven once the season is open, none before.
+func open_days() -> int:
+	if backend == "testnet":
+		return DAYS if int(web.get("day", 0)) >= 1 else 0
+	return DAYS if has_season() else 0
 
 
 func seconds_to_next_day() -> int:
@@ -134,16 +144,12 @@ func seconds_to_next_day() -> int:
 			return 0
 		var left := int(web["next_in"]) - int(Time.get_unix_time_from_system() - web_stamp)
 		return maxi(0, left)
-	if world_day() >= DAYS:
-		return 0
-	var now := Time.get_unix_time_from_system()
-	var next_start := start_unix + float(world_day()) * float(day_len)
-	return maxi(0, int(ceil(next_start - now)))
+	return 0
 
 
 ## The revealed omen (index into Content.GOODS) of a day, or -1 while it is still sealed.
 func omen(day: int) -> int:
-	if day < 1 or day > DAYS or world_day() < day:
+	if day < 1 or day > DAYS or open_days() < day:
 		return -1
 	if backend == "testnet":
 		var arr: Array = web.get("omens", [])
@@ -232,7 +238,7 @@ func decor_source() -> String:
 ## The day rate over the season's reference rate as [numerator, denominator] integers, or [] when the day has no
 ## rate (yet). The testnet rates have 14 decimals and arrive as strings; the local ones are millionths.
 func decor_rate(day: int) -> Array:
-	if day < 1 or day > DAYS:
+	if day < 1 or day > WINDOW_DAYS:
 		return []
 	if backend == "testnet":
 		var rates: Dictionary = web.get("rates", {})
@@ -242,6 +248,12 @@ func decor_rate(day: int) -> Array:
 		var den := str(web["rate_ref"]).to_int()
 		return [num, den] if num > 0 and den > 0 else []
 	return [Game.decor_local_ppm(day), 1000000]
+
+
+## Asks the contract to fix the rate of a day that has none; anyone may call it (the web export only).
+func roll_rate(day: int) -> void:
+	if backend == "testnet" and web_ready and day >= 1:
+		JavaScriptBridge.eval("window.StellarWorld.rollRate(%d)" % day, true)
 
 
 ## Sends a decoration purchase to the contract (the web export only). The game's own state stays the source of truth.
@@ -269,17 +281,6 @@ func is_recorded_on_chain(day: int) -> bool:
 		var played: Dictionary = web.get("played", {})
 		return played.has(str(day))
 	return false
-
-
-## Demo helper, local backend only: start the next world day right now.
-func skip_wait() -> bool:
-	if backend != "local" or world_day() >= DAYS:
-		return false
-	var target := world_day() + 1
-	start_unix = Time.get_unix_time_from_system() - float(target - 1) * float(day_len)
-	_save_local()
-	updated.emit()
-	return true
 
 
 func backend_label() -> String:

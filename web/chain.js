@@ -166,8 +166,25 @@
     }
   }
 
+  // Fixes the rate of a day that has none (anyone may call roll_rate). Skipped while another write is in flight;
+  // an oracle without a fresh price is not an error for the player.
+  async function rollRate(day) {
+    if (!ready || sending) return;
+    sending = true;
+    try {
+      await send('roll_rate', u32(day));
+      sending = false;
+      await refresh();
+    } catch (_) {
+      /* no fresh oracle price yet: the game asks again later */
+    } finally {
+      sending = false;
+    }
+  }
+
   window.StellarWorld = {
     recordMarks,
+    rollRate,
     buyDecor,
     snapshot() {
       const next = state.start + state.day * state.dayLen;

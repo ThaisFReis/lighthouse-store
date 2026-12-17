@@ -35,7 +35,7 @@ func _initialize() -> void:
 
 	# first playthrough: no skip, reading to the end unlocks it
 	check(not game.prologue_seen and not game.can_skip_prologue(), "first time: skip is not available")
-	game.start_season(100000, 7)
+	game.start_season(7)
 	game.show_prologue()
 	game.skip_prologue()
 	check(game.s["phase"] == "prologue", "skip is refused on the first playthrough")
@@ -51,12 +51,12 @@ func _initialize() -> void:
 	check(game.prologue_seen, "starting over keeps the flag")
 
 	# second playthrough: skip lands in the same state as reading everything
-	game.start_season(100000, 7)
+	game.start_season(7)
 	game.show_prologue()
 	var before: Dictionary = game.s.duplicate(true)
 	game.skip_prologue()
 	check(game.s["phase"] == "morning" and game.s["day"] == 1, "skip leads to the first morning")
-	game.start_season(100000, 7)
+	game.start_season(7)
 	game.show_prologue()
 	game.end_prologue()
 	check(game.s["cash"] == before["cash"] and game.s["trust"] == before["trust"] and game.s["stock"] == before["stock"], "skip and reading give the same starting state")

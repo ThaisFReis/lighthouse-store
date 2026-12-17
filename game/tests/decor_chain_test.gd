@@ -17,7 +17,7 @@ func _initialize() -> void:
 	game.save_path = "user://test_save_decorchain.json"
 	game.profile_path = "user://test_profile_decorchain.cfg"
 	# local backend: simulated, no chain call
-	game.start_season(100000, 8)
+	game.start_season(8)
 	check(chain.decor_source() == "simulated", "the local backend says simulated")
 	check(chain.decor_rate(1) == [1000000, 1000000], "local day 1 rate is 1.0 over 1.0")
 	# a fake testnet snapshot: rates have 14 decimals and come as strings
@@ -54,7 +54,7 @@ func _initialize() -> void:
 	# the local backend never queues anything
 	chain.backend = "local"
 	chain.decor_bought = {}
-	game.start_season(100000, 8)
+	game.start_season(8)
 	game.dev_set_cash(100)
 	check(game.buy_decor("rug") and chain.decor_bought.is_empty(), "local purchases stay local")
 	print("decor chain: checks ", checks, ", failures ", failures)

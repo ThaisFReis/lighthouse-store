@@ -27,10 +27,8 @@ func _sell_all(game) -> void:
 
 ## A builder who uses all the savings vehicles and donates a little.
 func _builder(game, chain, content, seed_i: int) -> Dictionary:
-	game.start_season(100000, seed_i)
+	game.start_season(seed_i)
 	for day in range(1, 8):
-		while chain.world_day() < day:
-			chain.skip_wait()
 		game.s["phase"] = "morning"
 		if day == 1:
 			game.vault_deposit(10)
@@ -48,10 +46,8 @@ func _builder(game, chain, content, seed_i: int) -> Dictionary:
 
 ## A planner: buys only the displayed goods, only up to what the day can sell, and uses the free vault and the pot.
 func _planner(game, chain, content, seed_i: int) -> Dictionary:
-	game.start_season(100000, seed_i)
+	game.start_season(seed_i)
 	for day in range(1, 8):
-		while chain.world_day() < day:
-			chain.skip_wait()
 		game.s["phase"] = "morning"
 		if day == 1:
 			game.vault_deposit(10)
@@ -71,12 +67,10 @@ func _planner(game, chain, content, seed_i: int) -> Dictionary:
 func _property(game, chain, seed_i: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_i
-	game.start_season(100000, seed_i)
+	game.start_season(seed_i)
 	var fees := 0
 	var start: int = game.s["cash"]
 	for day in range(1, 8):
-		while chain.world_day() < day:
-			chain.skip_wait()
 		game.s["phase"] = "morning"
 		match rng.randi_range(0, 4):
 			0:

@@ -11,7 +11,7 @@ func check(c: bool, m: String) -> void:
 		printerr("FAIL: ", m)
 
 func _open(game, day: int, seed_i: int) -> void:
-	game.start_season(100000, seed_i)
+	game.start_season(seed_i)
 	game.dev_jump(day)
 	game.open_shop()
 
@@ -19,7 +19,7 @@ func _initialize() -> void:
 	var game = root.get_node("Game")
 	var content = root.get_node("Content")
 	# market price: inflation and scarcity
-	game.start_season(100000, 11)
+	game.start_season(11)
 	game.dev_jump(1)
 	var scarce: String = game.scarce_good()
 	for g in content.GOODS:
@@ -123,7 +123,7 @@ func _initialize() -> void:
 	_open(game, 3, 12)
 	check(a == JSON.stringify(game.s["customers"]), "customers and references are deterministic")
 	# Caderno
-	game.start_season(100000, 3)
+	game.start_season(3)
 	for d in range(1, 8):
 		game.dev_jump(d)
 		game.open_shop()
