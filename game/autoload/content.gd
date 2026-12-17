@@ -55,13 +55,14 @@ const VILLAGERS := {
 			{"pt": "Marta deixa um pão quente no seu balcão todas as manhãs, sem dizer nada.", "en": "Marta leaves a warm loaf on your counter every morning, without a word."},
 		],
 	},
+## The lighthouse captain. The id `olavo` and the art files `olavo_*.png` keep the old name (DEC-036); the player sees Captain Rui.
 	"olavo": {
-		"name": {"pt": "Capitão Olavo", "en": "Captain Olavo"},
-		"short": {"pt": "Olavo", "en": "Olavo"},
+		"name": {"pt": "Capitão Rui", "en": "Captain Rui"},
+		"short": {"pt": "Rui", "en": "Rui"},
 		"wants": ["oil", "candle"], "needy": false, "color": Color("5f7f9a"),
 		"lines": [
 			{"pt": "{item}. Sem conversa.", "en": "{item}. No small talk."},
-			{"pt": "Capitão Olavo aqui. Me vê {item}.", "en": "Captain Olavo here. Give me {item}."},
+			{"pt": "Capitão Rui aqui. Me vê {item}.", "en": "Captain Rui here. Give me {item}."},
 			{"pt": "Amigo! Preciso de {item}. O farol agradece.", "en": "Friend! I need {item}. The lighthouse thanks you."},
 		],
 		"fate": [
@@ -224,22 +225,22 @@ const NIGHTS := [
 		"id": "secret",
 		"title": {"pt": "O segredo do capitão", "en": "The captain's secret"},
 		"text": {
-			"pt": "Entre as encomendas, você encontra um bilhete: o Capitão Olavo anda apagando o farol duas horas mais cedo para economizar óleo. Há navios que dependem dessa luz.",
-			"en": "Among the orders, you find a note: Captain Olavo has been putting out the lighthouse two hours early to save oil. Ships depend on that light.",
+			"pt": "Entre as encomendas, você encontra um bilhete: o Capitão Rui anda apagando o farol duas horas mais cedo para economizar óleo. Há navios que dependem dessa luz.",
+			"en": "Among the orders, you find a note: Captain Rui has been putting out the lighthouse two hours early to save oil. Ships depend on that light.",
 		},
 		"variants": [],
 		"choices": [
 			{
 				"id": "a",
 				"label": {"pt": "Contar à vila", "en": "Tell the village"},
-				"hint": {"pt": "Olavo vai se sentir traído.", "en": "Olavo will feel betrayed."},
+				"hint": {"pt": "Rui vai se sentir traído.", "en": "Rui will feel betrayed."},
 				"fx": {"trust": 1, "rel": {"olavo": -2}, "flags": ["exposed_olavo"]},
 				"result": {"pt": "Na manhã seguinte todos sabem. O capitão passa pela loja sem entrar.", "en": "By morning everyone knows. The captain walks past the shop without coming in."},
 			},
 			{
 				"id": "b",
 				"label": {"pt": "Guardar segredo", "en": "Keep it secret"},
-				"hint": {"pt": "Olavo vai agradecer.", "en": "Olavo will be grateful."},
+				"hint": {"pt": "Rui vai agradecer.", "en": "Rui will be grateful."},
 				"fx": {"rel": {"olavo": 1}, "flags": ["hid_olavo"]},
 				"result": {"pt": "Você queima o bilhete no lampião. O segredo agora é seu.", "en": "You burn the note in the lamp. The secret is yours now."},
 			},
@@ -249,7 +250,7 @@ const NIGHTS := [
 				"hint": {"pt": "Resolve o problema na raiz. Precisa de 2 frascos de óleo.", "en": "Fixes the problem at its root. Needs 2 flasks of oil."},
 				"need": {"oil": 2},
 				"fx": {"take": {"oil": 2}, "trust": 1, "rel": {"olavo": 2}, "flags": ["helped_olavo"]},
-				"result": {"pt": "Olavo segura os frascos como se fossem de vidro fino. \"O farol não apaga mais cedo\", ele diz.", "en": "Olavo holds the flasks as if they were fine glass. \"The lighthouse won't go out early anymore,\" he says."},
+				"result": {"pt": "Rui segura os frascos como se fossem de vidro fino. \"O farol não apaga mais cedo\", ele diz.", "en": "Rui holds the flasks as if they were fine glass. \"The lighthouse won't go out early anymore,\" he says."},
 			},
 		],
 	},
@@ -295,7 +296,7 @@ const NIGHTS := [
 		"variants": [
 			{"flag": "sold_stranger", "text": {"pt": "Você reconhece o óleo nas caixas: é do mesmo tipo que vendeu ao estranho de capa.", "en": "You recognise the oil in the crates: the same kind you sold the caped stranger."}},
 			{"flag": "asked_stranger", "text": {"pt": "Você lembra do que o estranho disse sobre luzes que não são de farol nenhum.", "en": "You remember what the stranger said about lights that belong to no lighthouse."}},
-			{"flag": "helped_olavo", "text": {"pt": "Olavo está na praia, de olhos fundos. Ele manteve o farol aceso a noite inteira.", "en": "Olavo is on the beach, eyes sunken. He kept the lighthouse lit all night."}},
+			{"flag": "helped_olavo", "text": {"pt": "Rui está na praia, de olhos fundos. Ele manteve o farol aceso a noite inteira.", "en": "Rui is on the beach, eyes sunken. He kept the lighthouse lit all night."}},
 		],
 		"choices": [
 			{
@@ -310,7 +311,7 @@ const NIGHTS := [
 				"label": {"pt": "Avisar o capitão e devolver", "en": "Tell the captain and return it"},
 				"hint": {"pt": "Alguém deve estar procurando.", "en": "Someone must be looking for it."},
 				"fx": {"trust": 2, "rel": {"olavo": 1}, "flags": ["returned_cargo"]},
-				"result": {"pt": "Olavo anota tudo num caderno e agradece com um aceno curto.", "en": "Olavo notes everything down in a book and thanks you with a short nod."},
+				"result": {"pt": "Rui anota tudo num caderno e agradece com um aceno curto.", "en": "Rui notes everything down in a book and thanks you with a short nod."},
 			},
 			{
 				"id": "c",
@@ -329,9 +330,9 @@ const NIGHTS := [
 			"en": "It's past midnight and the lighthouse is dark. There are boats at sea.",
 		},
 		"variants": [
-			{"flag": "hid_olavo", "text": {"pt": "Olavo bate à porta, envergonhado. O óleo do farol acabou há dias, e você sabia.", "en": "Olavo knocks, ashamed. The lighthouse oil ran out days ago, and you knew."}},
+			{"flag": "hid_olavo", "text": {"pt": "Rui bate à porta, envergonhado. O óleo do farol acabou há dias, e você sabia.", "en": "Rui knocks, ashamed. The lighthouse oil ran out days ago, and you knew."}},
 			{"flag": "exposed_olavo", "text": {"pt": "A vila culpa o capitão em voz alta. Ele não aparece.", "en": "The village blames the captain out loud. He doesn't show up."}},
-			{"flag": "helped_olavo", "text": {"pt": "Olavo aparece, exausto: \"O óleo que você me deu acabou. Não sabia a quem mais pedir.\"", "en": "Olavo appears, exhausted: \"The oil you gave me ran out. I didn't know who else to ask.\""}},
+			{"flag": "helped_olavo", "text": {"pt": "Rui aparece, exausto: \"O óleo que você me deu acabou. Não sabia a quem mais pedir.\"", "en": "Rui appears, exhausted: \"The oil you gave me ran out. I didn't know who else to ask.\""}},
 		],
 		"choices": [
 			{
