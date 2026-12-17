@@ -6,6 +6,17 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 STELLAR_CLI="${STELLAR_CLI:-stellar}"
 GODOT="${GODOT:-godot}"
+# The Godot tests write user://save.json. Give them a throw-away data directory so a run never
+# overwrites (or reads) the save of a game being played on this machine.
+real_data="${XDG_DATA_HOME:-$HOME/.local/share}"
+XDG_DATA_HOME="$(mktemp -d)"
+export XDG_DATA_HOME
+# the web export needs the installed export templates
+if [ -d "$real_data/godot/export_templates" ]; then
+  mkdir -p "$XDG_DATA_HOME/godot"
+  ln -s "$real_data/godot/export_templates" "$XDG_DATA_HOME/godot/export_templates"
+fi
+trap 'rm -rf "$XDG_DATA_HOME"' EXIT
 fail=0
 step() { printf '\n== %s\n' "$1"; shift; if "$@"; then echo "ok"; else echo "FAILED"; fail=1; fi; }
 

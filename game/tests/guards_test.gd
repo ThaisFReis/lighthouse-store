@@ -19,6 +19,7 @@ func _initialize() -> void:
 	var chain = root.get_node("Chain")
 	var content = root.get_node("Content")
 	_i18n(content)
+	_locale(root.get_node("Loc"))
 	_golden(chain)
 	_determinism(game, chain, content)
 	_dev_jump(game, chain)
@@ -33,6 +34,11 @@ func _golden(chain) -> void:
 		salt.append(7)
 	check(chain._hash_hex(1, 2, salt) == "eb73adf21459d2d2959ac61e1c76343653bc06487765c0cfa2e29ff08ddbaea0", "GDScript commitment matches the golden vector")
 	check(chain._hash_hex(1, 3, salt) != chain._hash_hex(1, 2, salt), "a different omen changes the hash")
+
+
+func _locale(loc) -> void:
+	check(loc.detect("pt") == "pt" and loc.detect("pt_BR") == "pt" and loc.detect("PT") == "pt", "Portuguese locales pick pt")
+	check(loc.detect("en") == "en" and loc.detect("es") == "en" and loc.detect("") == "en" and loc.detect("fr") == "en", "other locales pick English")
 
 
 # INV-09: every dictionary that carries a language key carries both, and neither is empty.
