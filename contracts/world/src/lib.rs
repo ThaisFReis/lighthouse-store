@@ -26,6 +26,9 @@ const TTL_THRESHOLD: u32 = TTL_BUMP - 100_000;
 
 /// Decorations sold in the shop: painting, clock, fern, ship in a bottle, rug, string lights.
 pub const DECOR_COUNT: u32 = 6;
+/// A season's window is 30 rate days (one month with 24 h days). The story has `Config.days`
+/// nights; the window only bounds the day rates and the scoreboard (DEC-033, DEC-034).
+pub const WINDOW_DAYS: u32 = 30;
 /// Base price of each decoration in game coins, at the season's reference rate.
 pub const DECOR_BASE: [u32; DECOR_COUNT as usize] = [20, 15, 10, 25, 15, 30];
 /// The day rate moves at most this many percent from the last rolled rate.
@@ -65,6 +68,8 @@ pub enum Error {
     WrongPrice = 21,
     /// Decorations are bought at the price of the current world day only.
     NotToday = 22,
+    /// Nights are played in order: night n needs night n-1 played (DEC-033).
+    NotInOrder = 23,
 }
 
 /// Asset key of a Reflector-style oracle (same shape as its `Asset` enum).
@@ -170,14 +175,20 @@ fn config(env: &Env) -> Result<Config, Error> {
         .ok_or(Error::NotInitialized)
 }
 
+/// When the scoring window of the current season closes.
+fn window_end(cfg: &Config) -> u64 {
+    cfg.start
+        .saturating_add(cfg.day_len.saturating_mul(WINDOW_DAYS as u64))
+}
+
 fn day_now(env: &Env, cfg: &Config) -> u32 {
     let now = env.ledger().timestamp();
     if now < cfg.start || cfg.day_len == 0 {
         return 0;
     }
     let d = (now - cfg.start) / cfg.day_len + 1;
-    if d > cfg.days as u64 {
-        cfg.days
+    if d > WINDOW_DAYS as u64 {
+        WINDOW_DAYS
     } else {
         d as u32
     }
@@ -258,10 +269,7 @@ impl World {
         if day_len == 0 || days == 0 {
             return Err(Error::BadDay);
         }
-        let end = cfg
-            .start
-            .saturating_add(cfg.day_len.saturating_mul(cfg.days as u64));
-        if env.ledger().timestamp() < end {
+        if env.ledger().timestamp() < window_end(&cfg) {
             return Err(Error::SeasonNotOver);
         }
         cfg.season += 1;
@@ -273,14 +281,14 @@ impl World {
         Ok(cfg.season)
     }
 
-    /// Admin commits the hash of (day, omen, salt) for a day. One commitment per day.
+    /// Admin commits the hash of (day, omen, salt) for a day, before the season opens. One per day.
     pub fn commit(env: Env, day: u32, hash: BytesN<32>) -> Result<(), Error> {
         let cfg = config(&env)?;
         cfg.admin.require_auth();
         if day == 0 || day > cfg.days {
             return Err(Error::BadDay);
         }
-        if day_now(&env, &cfg) >= day {
+        if env.ledger().timestamp() >= cfg.start {
             return Err(Error::DayAlreadyStarted);
         }
         let key = Key::Commit(cfg.season, day);
@@ -293,14 +301,14 @@ impl World {
         Ok(())
     }
 
-    /// Anyone holding the opening can reveal a day once it has started.
+    /// Anyone holding the opening can reveal any day once the season has opened.
     /// The contract recomputes the hash, so a wrong omen or salt is rejected.
     pub fn reveal(env: Env, day: u32, omen: u32, salt: BytesN<32>) -> Result<(), Error> {
         let cfg = config(&env)?;
         if day == 0 || day > cfg.days {
             return Err(Error::BadDay);
         }
-        if day_now(&env, &cfg) < day {
+        if env.ledger().timestamp() < cfg.start {
             return Err(Error::DayNotStarted);
         }
         if omen >= OMENS {
@@ -334,8 +342,8 @@ impl World {
         Ok(())
     }
 
-    /// The player records the choice they made on a night. Only up to the current world day,
-    /// only once per night, and only for a valid choice number.
+    /// The player records the choice they made on a night. Nights are played in order, at the
+    /// player's own pace, once each, once their omen is revealed, with a valid choice number.
     pub fn play_night(env: Env, player: Address, day: u32, choice: u32) -> Result<(), Error> {
         player.require_auth();
         let cfg = config(&env)?;
@@ -345,22 +353,22 @@ impl World {
         if choice >= MAX_CHOICES {
             return Err(Error::BadChoice);
         }
-        if day_now(&env, &cfg) < day {
-            return Err(Error::DayNotStarted);
-        }
         let season = cfg.season;
-        if !env.storage().persistent().has(&Key::Omen(season, day)) {
-            return Err(Error::NotRevealed);
-        }
         let key = Key::Night(season, player.clone(), day);
         if env.storage().persistent().has(&key) {
             return Err(Error::AlreadyPlayed);
         }
+        let count_key = Key::Played(season, player.clone());
+        let done: u32 = env.storage().persistent().get(&count_key).unwrap_or(0);
+        if day != done + 1 {
+            return Err(Error::NotInOrder);
+        }
+        if !env.storage().persistent().has(&Key::Omen(season, day)) {
+            return Err(Error::NotRevealed);
+        }
         env.storage().persistent().set(&key, &choice);
         bump(&env, &key);
-        let count_key = Key::Played(season, player.clone());
-        let n: u32 = env.storage().persistent().get(&count_key).unwrap_or(0);
-        env.storage().persistent().set(&count_key, &(n + 1));
+        env.storage().persistent().set(&count_key, &(done + 1));
         bump(&env, &count_key);
         let tally = Key::Count(season, day, choice);
         let c: u32 = env.storage().persistent().get(&tally).unwrap_or(0);
@@ -377,7 +385,7 @@ impl World {
         Ok(())
     }
 
-    /// The player shares four behavior marks once per season, on the last world day.
+    /// The player shares four behavior marks once per season, after their last night of the story.
     /// Packed: bit 0 reserve covered the day-3 cost, bit 1 the day-5 cost, bit 2 fell for the scam,
     /// bits 3.. the day of the first vault deposit (0 = never, at most the season length).
     pub fn record_marks(env: Env, player: Address, marks: u32) -> Result<(), Error> {
@@ -386,7 +394,12 @@ impl World {
         if marks >> 6 != 0 || (marks >> 3) > cfg.days {
             return Err(Error::BadMarks);
         }
-        if day_now(&env, &cfg) < cfg.days {
+        let played: u32 = env
+            .storage()
+            .persistent()
+            .get(&Key::Played(cfg.season, player.clone()))
+            .unwrap_or(0);
+        if played < cfg.days {
             return Err(Error::SeasonNotOver);
         }
         let key = Key::Marks(cfg.season, player);
@@ -395,6 +408,11 @@ impl World {
         }
         env.storage().persistent().set(&key, &marks);
         bump(&env, &key);
+        // after the window closes a player may still finish, but the scoreboard is closed
+        if env.ledger().timestamp() >= window_end(&cfg) {
+            bump_instance(&env);
+            return Ok(());
+        }
         let sk = Key::Summary(cfg.season);
         let mut s: MarksSummary = env.storage().persistent().get(&sk).unwrap_or_default();
         s.players += 1;
@@ -422,7 +440,7 @@ impl World {
     /// keeps the last rate. The first rate of a season is also its reference.
     pub fn roll_rate(env: Env, day: u32) -> Result<i128, Error> {
         let cfg = config(&env)?;
-        if day == 0 || day > cfg.days {
+        if day == 0 || day > WINDOW_DAYS {
             return Err(Error::BadDay);
         }
         let oracle: Address = env
@@ -484,7 +502,7 @@ impl World {
         if decor >= DECOR_COUNT {
             return Err(Error::BadDecor);
         }
-        if day == 0 || day > cfg.days {
+        if day == 0 || day > WINDOW_DAYS {
             return Err(Error::BadDay);
         }
         let today = day_now(&env, &cfg);
@@ -546,7 +564,12 @@ impl World {
         config(&env)
     }
 
-    /// 0 before the season starts, then 1..=days, capped at the last day.
+    /// 0 before the season starts, then 1..=WINDOW_DAYS (rate days), capped at the last one.
+    /// When the scoring window of the current season closes.
+    pub fn window_end(env: Env) -> Result<u64, Error> {
+        Ok(window_end(&config(&env)?))
+    }
+
     pub fn current_day(env: Env) -> Result<u32, Error> {
         let cfg = config(&env)?;
         Ok(day_now(&env, &cfg))
