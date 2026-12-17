@@ -57,13 +57,12 @@ pay-to-skip.
 | Web export | `web` |
 | Page publishing | `scripts/publish_pages.sh` |
 
-Deployed on testnet (v3 contract, with the decoration store): `CB3ATB5M63JF7I7P6XPR747YWJCZV2RC7HRHJVBEFMLCPM2PZJITRQI5`
-([view](https://lab.stellar.org/r/testnet/contract/CB3ATB5M63JF7I7P6XPR747YWJCZV2RC7HRHJVBEFMLCPM2PZJITRQI5)),
-first season started by init transaction `52cae80740145f591e574b612f27a7360c1b29bd4d3ec2c7e82622810448c205`
-on 2026-12-17 with 120-second world days. The v1 and v2 contracts from earlier in the week are abandoned.
-The contract source in this repository now follows the continuous-play rules above (T-040); it is not
-deployed yet, so the contract named here still runs the previous rules.
-Seasons roll on the same contract: when one ends, the operator calls `new_season`.
+Deployed on testnet (v4 contract, continuous play and the decoration store): `CBEQ33MZ3UYFGFT74BQTI5R3OH6NLJ7KF2K7HBN23COP7UJIXGWEHQ7M`
+([view](https://lab.stellar.org/r/testnet/contract/CBEQ33MZ3UYFGFT74BQTI5R3OH6NLJ7KF2K7HBN23COP7UJIXGWEHQ7M)),
+first season started by init transaction `a45798c9d0544af8595ef0998a4aba52ae1ba4f5501c0269c8a53ec3fd3be923`
+on 2026-12-17: the season opened at 18:56:36 UTC with a 30-day window of 24-hour rate days. The v1, v2 and
+v3 contracts from earlier in the week are abandoned.
+Seasons roll on the same contract: when a window ends, the operator calls `new_season`.
 
 ## Trust model
 
