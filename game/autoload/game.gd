@@ -50,7 +50,7 @@ func reset(season_seed: int = 0) -> void:
 		"log": [], "cash_at_dawn": Content.START_CASH, "trust_at_dawn": Content.START_TRUST,
 		"bought": {}, "customers": [], "cust_idx": 0, "market": [],
 		"night_choice": "", "night_extra": [], "gift_trust_given": false,
-		"save_version": SAVE_VERSION, "marks": {}, "concepts": {}, "notebook": [], "liquidated_loss": 0, "vault": 0.0, "vault_in": 0.0, "vault_hist": [], "broker_stake": 0, "ask": {}, "fund": {}, "built": {}, "terms": [], "pots": [], "used": {},
+		"save_version": SAVE_VERSION, "marks": {}, "concepts": {}, "notebook": [], "liquidated_loss": 0, "vault": 0.0, "vault_in": 0.0, "vault_hist": [], "broker_stake": 0, "ask": {}, "fund": {}, "built": {}, "terms": [], "pots": [], "used": {}, "decor": {},
 		"season_id": randi() if season_seed == 0 else hash(["season", season_seed]), "done_days": 0,
 	}
 
@@ -103,6 +103,8 @@ func load_game() -> bool:
 		s["ask"][k] = int(s["ask"][k])
 	if typeof(s.get("used")) != TYPE_DICTIONARY:
 		s["used"] = {}
+	if typeof(s.get("decor")) != TYPE_DICTIONARY:
+		s["decor"] = {}
 	if typeof(s.get("pots")) != TYPE_ARRAY:
 		s["pots"] = []
 	for po in s["pots"]:
@@ -282,7 +284,7 @@ func _both(good: String, qty: int) -> Dictionary:
 # ---------- morning: supplier and window display ----------
 
 func supplier_index(day: int) -> float:
-	return pow(1.0 + Content.SUPPLIER_INFLATION, day - 1)
+	return pow(1.0 + supplier_inflation(), day - 1)
 
 
 func customer_index(day: int) -> float:
@@ -1133,7 +1135,7 @@ func vault_withdraw(amount: int) -> bool:
 
 ## One world day of interest.
 func vault_accrue() -> void:
-	s["vault"] *= 1.0 + Content.VAULT_RATE
+	s["vault"] *= 1.0 + vault_rate()
 
 
 func _record_vault(day: int = -1) -> void:
@@ -1281,6 +1283,86 @@ func dev_donate(id: String, amount: int) -> void:
 	_commit()
 
 
+# ---------- decoration store (T-033) ----------
+
+func decor_def(id: String) -> Dictionary:
+	for d in Content.DECOR:
+		if d["id"] == id:
+			return d
+	return {}
+
+
+func decor_owned(id: String) -> bool:
+	return bool(s["decor"].get(id, false))
+
+
+## The day rate over the season's reference rate, in millionths. Day 1 is 1.0. On the local backend the
+## oracle is simulated (a declared mock): each day moves a seeded step inside the 15% band.
+func decor_index_ppm(day: int) -> int:
+	var ppm := 1000000
+	for d in range(2, day + 1):
+		var step := 851 + absi(hash([s["season_id"], "decor", d])) % 299   # 0.851 .. 1.149
+		ppm = (ppm * step + 500) / 1000
+	return ppm
+
+
+## Coins a piece costs today, rounded up; -1 for an unknown piece.
+func decor_price(id: String) -> int:
+	var d := decor_def(id)
+	if d.is_empty():
+		return -1
+	return (int(d["base"]) * decor_index_ppm(int(s["day"])) + 999999) / 1000000
+
+
+## Buys a piece once: coins out, half the price (rounded down) to the first unfinished works, then its bonus.
+func buy_decor(id: String) -> bool:
+	var price := decor_price(id)
+	if price < 0 or decor_owned(id) or price > s["cash"]:
+		return false
+	s["cash"] -= price
+	s["decor"][id] = true
+	var rest := int(floor(price * Content.DECOR_SHARE))
+	for w in Content.WORK_ORDER:
+		if rest <= 0:
+			break
+		if not work_built(w):
+			rest -= _add_to_work(w, rest)
+	s["trust"] += int(Content.DECOR_BONUS[id].get("trust", 0))
+	_clamp_trust()
+	var nm: Dictionary = decor_def(id)["name"]
+	add_log("Você comprou: %s (%d moedas)." % [nm["pt"], price], "You bought: %s (%d coins)." % [nm["en"], price])
+	_commit()
+	return true
+
+
+func _decor_bonus(key: String) -> float:
+	var sum := 0.0
+	for id in s["decor"]:
+		if decor_owned(id) and Content.DECOR_BONUS.has(id):
+			sum += float(Content.DECOR_BONUS[id].get(key, 0.0))
+	return sum
+
+
+func vault_rate() -> float:
+	return Content.VAULT_RATE + _decor_bonus("vault_rate")
+
+
+func term_rate() -> float:
+	return Content.TERM_RATE + _decor_bonus("term_rate")
+
+
+func supplier_inflation() -> float:
+	return Content.SUPPLIER_INFLATION + _decor_bonus("supplier_inflation")
+
+
+func pot_dividend() -> float:
+	return Content.POT_DIVIDEND + _decor_bonus("pot_dividend")
+
+
+func pot_exit_fee() -> float:
+	return Content.POT_EXIT_FEE + _decor_bonus("pot_exit_fee")
+
+
 # ---------- term vault (T-012) ----------
 
 func term_total() -> int:
@@ -1331,7 +1413,7 @@ func _villagers_give(amount: int) -> void:
 func _terms_accrue(season_end: bool) -> void:
 	var keep: Array = []
 	for tm in s["terms"]:
-		tm["value"] *= 1.0 + Content.TERM_RATE
+		tm["value"] *= 1.0 + term_rate()
 		tm["age"] += 1
 		if tm["age"] >= Content.TERM_DAYS or season_end:
 			var out := int(floor(tm["value"] + 0.000001))
@@ -1391,7 +1473,7 @@ func pot_exit(i: int) -> bool:
 		return false
 	var po: Dictionary = s["pots"][i]
 	s["pots"].remove_at(i)
-	var fee := int(ceil(po["amount"] * Content.POT_EXIT_FEE - 0.000001))
+	var fee := int(ceil(po["amount"] * pot_exit_fee() - 0.000001))
 	s["cash"] += po["amount"] - fee
 	if not work_built(po["work"]):
 		s["fund"][po["work"]] = maxi(0, work_progress(po["work"]) - po["amount"])
@@ -1409,7 +1491,7 @@ func _pots_payout() -> void:
 	for po in s["pots"]:
 		var out: int = po["amount"]
 		if work_built(po["work"]):
-			out += int(round(po["amount"] * Content.POT_DIVIDEND * (Content.DAYS - po["day"])))
+			out += int(round(po["amount"] * pot_dividend() * (Content.DAYS - po["day"])))
 			met = true
 		else:
 			missed = true
