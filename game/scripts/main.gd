@@ -27,6 +27,7 @@ var prologue_bg: TextureRect
 var prologue_page := 0
 var shop_bg: TextureRect
 var stock_bg: TextureRect
+var counter_bg: TextureRect
 var dock_bg: TextureRect
 var works_bg: TextureRect
 var room_bgs := {}   # vault, term, ledger: full-screen scenes of the stock-room objects
@@ -104,6 +105,14 @@ func _ready() -> void:
 	stock_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stock_bg.visible = false
 	add_child(stock_bg)
+	counter_bg = TextureRect.new()
+	counter_bg.texture = _tex("res://assets/scenes/counter_scene.webp")
+	counter_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	counter_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	counter_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	counter_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	counter_bg.visible = false
+	add_child(counter_bg)
 	dock_bg = TextureRect.new()
 	dock_bg.texture = _tex("res://assets/scenes/supplier_dock.webp")
 	dock_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -184,14 +193,15 @@ func _layout_chrome() -> void:
 	scene_view.offset_bottom = 110 if compact else 230
 	content.offset_top = 170 if compact else 286
 	content.offset_left = 12 if compact else 36
-	if Game.s.get("phase", "title") in ["title", "prologue", "morning"]:
+	var full: bool = Game.s.get("phase", "title") in ["title", "prologue", "morning"] or _counter_mode()
+	if full:
 		# full-screen screens: the content fills the window (resizing used to push it down and right)
 		content.offset_top = 0
 		content.offset_left = 0
-	content.offset_right = 0 if Game.s.get("phase", "title") in ["title", "prologue", "morning"] else (-12 if compact else -36)
-	content.offset_bottom = 0 if Game.s.get("phase", "title") in ["title", "prologue", "morning"] else (-8 if compact else -16)
-	stock_strip.offset_top = 116 if compact else 238
-	stock_strip.offset_bottom = 156 if compact else 278
+	content.offset_right = 0 if full else (-12 if compact else -36)
+	content.offset_bottom = 0 if full else (-8 if compact else -16)
+	stock_strip.offset_top = 64 if _counter_mode() else (116 if compact else 238)
+	stock_strip.offset_bottom = 100 if _counter_mode() else (156 if compact else 278)
 	stock_strip.offset_left = 12 if compact else 36
 	stock_strip.offset_right = -12 if compact else -36
 	var bar: Control = top_left.get_parent()
@@ -904,8 +914,9 @@ func _refresh_chrome() -> void:
 	works_bg.visible = ph == "morning" and morning_room == "works"
 	for rb in room_bgs:
 		room_bgs[rb].visible = ph == "morning" and morning_room == rb
-	scene_view.visible = not ph in ["title", "prologue", "morning"]
-	if ph in ["title", "prologue", "morning"]:
+	counter_bg.visible = _counter_mode()
+	scene_view.visible = not ph in ["title", "prologue", "morning"] and not _counter_mode()
+	if ph in ["title", "prologue", "morning"] or _counter_mode():
 		content.offset_top = 0
 		content.offset_left = 0
 		content.offset_right = 0
@@ -2129,50 +2140,94 @@ func _change_ask(g: String, delta: int) -> void:
 # ---------- afternoon ----------
 
 func _screen_afternoon() -> void:
+	if Game.customers_left():
+		_customer_scene()
+		return
 	var v := _vbox(8)
 	_mount(v)
-	if Game.customers_left():
-		_customer_card(v)
-	else:
-		_market_card(v)
+	_market_card(v)
 
 
-func _customer_card(v: VBoxContainer) -> void:
+## True while a customer is at the counter: the screen is the shop seen from behind the counter.
+func _counter_mode() -> bool:
+	return Game.s.get("phase", "") == "afternoon" and Game.customers_left()
+
+
+## A dark wooden plank to hold text that sits on the scene (cream text, no outline).
+func _plank(tint := Color(0.78, 0.66, 0.56)) -> PanelContainer:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", _plate("plate_hud_clean", 12, 18, 12, tint))
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return pc
+
+
+func _customer_scene() -> void:
 	var c: Dictionary = Game.current_customer()
 	var vil: Dictionary = Content.VILLAGERS[c["v"]]
 	var rel: int = Game.s["rel"][c["v"]]
-	var p := _panel()
-	var h := _cols(18)
-	p.add_child(h)
-	h.add_child(Portrait.new(vil["color"], 2 if rel >= 4 else (0 if rel <= 1 else 1), 90 if compact else 150))
-	var col := _vbox(8)
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	h.add_child(col)
-	col.add_child(_label(Loc.p("Cliente %d de %d", "Customer %d of %d") % [Game.s["cust_idx"] + 1, Game.s["customers"].size()], 14, MUTED))
-	col.add_child(_label(Loc.s(vil["name"]) + "   " + Loc.p("Amizade %d/5", "Friendship %d/5") % rel, 21))
-	col.add_child(_label("\"" + Game.customer_line(c) + "\"", 19))
-	var req := _flow(8)
-	req.add_child(GoodIcon.new(c["good"], 34))
-	var ask: int = Game.get_ask(c["good"])
-	req.add_child(_label(Loc.p("Pede %s. Seu preço: %d por unidade (%d no total).", "Asks for %s. Your price: %d each (%d in total).") % [Content.good_qty(c["good"], c["qty"]), ask, ask * c["qty"]], 17, INK, false))
-	col.add_child(req)
-	var mood := "●".repeat(c["tries"]) + "○".repeat(Content.NEGOTIATION_TRIES - c["tries"])
+	var stage := Control.new()
+	stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(stage)
+	var scene := _scene_box()
+	stage.add_child(scene)
+	# the customer stands in the doorway, on the far side of the counter
+	var who := Portrait.new(vil["color"], 2 if rel >= 4 else (0 if rel <= 1 else 1), 220)
+	who.name = "Customer"
+	who.position = Vector2(530, 338)
+	who.size = Vector2(220, 220)
+	scene.add_child(who)
+	# what they say (right)
+	var say := _plank()
+	say.name = "CustomerSpeech"
+	say.position = Vector2(800, 236)
+	say.custom_minimum_size = Vector2(360, 0)
+	scene.add_child(say)
+	var sv := _vbox(6)
+	say.add_child(sv)
+	sv.add_child(_label(Loc.s(vil["name"]), 22, CREAM))
+	sv.add_child(_label(Loc.p("Amizade %d/5", "Friendship %d/5") % rel, 15, Color("e8c98d")))
+	sv.add_child(_label("\"" + Game.customer_line(c) + "\"", 19, CREAM))
 	var reply := ""
 	if c["reply"] == "almost":
 		reply = Loc.p("\"Hmm… está um pouco caro.\"", "\"Hmm... that's a bit steep.\"")
 	elif c["reply"] == "no":
 		reply = Loc.p("\"Isso é caro demais!\"", "\"That's far too expensive!\"")
-	col.add_child(_label(Loc.p("Paciência: %s   %s", "Patience: %s   %s") % [mood, reply], 15, WARN_RED if c["reply"] == "no" else MUTED))
+	var mood := "●".repeat(c["tries"]) + "○".repeat(Content.NEGOTIATION_TRIES - c["tries"])
+	sv.add_child(_label(Loc.p("Paciência: %s   %s", "Patience: %s   %s") % [mood, reply], 15, Color("ffb4a0") if c["reply"] == "no" else Color("e8c98d")))
 	var can := Game.can_serve(c)
 	if not can:
-		col.add_child(_label(Loc.p("Você não tem estoque suficiente para este pedido.", "You don't have enough stock for this order."), 15, WARN_RED))
+		sv.add_child(_label(Loc.p("Você não tem estoque suficiente para este pedido.", "You don't have enough stock for this order."), 15, Color("ffb4a0")))
+	# what they ask for (left)
+	var ask: int = Game.get_ask(c["good"])
+	var order := _plank()
+	order.name = "CustomerOrder"
+	order.position = Vector2(110, 236)
+	order.custom_minimum_size = Vector2(340, 0)
+	scene.add_child(order)
+	var ov := _vbox(6)
+	order.add_child(ov)
+	ov.add_child(_label(Loc.p("Cliente %d de %d", "Customer %d of %d") % [Game.s["cust_idx"] + 1, Game.s["customers"].size()], 15, Color("e8c98d")))
+	var req := _hbox(10)
+	req.add_child(GoodIcon.new(c["good"], 40))
+	req.add_child(_label(Loc.p("Pede %s", "Asks for %s") % Content.good_qty(c["good"], c["qty"]), 21, CREAM))
+	ov.add_child(req)
+	ov.add_child(_label(Loc.p("Seu preço: %d por unidade (%d no total).", "Your price: %d each (%d in total).") % [ask, ask * c["qty"]], 16, CREAM))
+	# the counter top: price and answer
 	var fl := Game.price_floor(c["good"])
 	if str(Game.s["day"]) + ":" + str(Game.s["cust_idx"]) != offer_key:
 		offer_key = str(Game.s["day"]) + ":" + str(Game.s["cust_idx"])
 		offer_unit = ask
 	offer_unit = clampi(offer_unit, fl, maxi(ask, fl))
-	var sl := _cols(10)
-	var offer_label := _label(Loc.p("Proposta: %d por unidade", "Offer: %d each") % offer_unit, 16, INK, false)
+	var bench := _plank(Color(0.62, 0.5, 0.42))
+	bench.name = "CounterControls"
+	bench.position = Vector2(340, 574)
+	bench.custom_minimum_size = Vector2(600, 0)
+	scene.add_child(bench)
+	var bv := _vbox(6)
+	bench.add_child(bv)
+	var sl := _hbox(10)
+	var offer_label := _label(Loc.p("Proposta: %d por unidade", "Offer: %d each") % offer_unit, 17, CREAM, false)
 	offer_label.custom_minimum_size.x = 210
 	var slider := HSlider.new()
 	slider.min_value = fl
@@ -2182,20 +2237,22 @@ func _customer_card(v: VBoxContainer) -> void:
 	slider.editable = can and ask > fl
 	slider.custom_minimum_size = Vector2(220, 28)
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sl.custom_minimum_size.x = 0
 	slider.value_changed.connect(func(x):
 		offer_unit = int(x)
 		offer_label.text = Loc.p("Proposta: %d por unidade", "Offer: %d each") % offer_unit)
 	sl.add_child(offer_label)
 	sl.add_child(slider)
-	col.add_child(sl)
-	var btns := _flow(10)
-	var b1 := _button(Loc.p("Propor", "Offer"), _propose, true, 150)
+	bv.add_child(sl)
+	var btns := _hbox(14)
+	btns.alignment = BoxContainer.ALIGNMENT_CENTER
+	var b1 := _button(Loc.p("Propor", "Offer"), _propose, true, 170)
+	b1.name = "Propose"
 	b1.disabled = not can
 	btns.add_child(b1)
-	btns.add_child(_button(Loc.p("Deixar ir", "Let go"), Game.serve.bind("decline"), false, 130))
-	col.add_child(btns)
-	v.add_child(p)
+	var b2 := _button(Loc.p("Deixar ir", "Let go"), Game.serve.bind("decline"), false, 150)
+	b2.name = "LetGo"
+	btns.add_child(b2)
+	bv.add_child(btns)
 
 
 func _propose() -> void:
