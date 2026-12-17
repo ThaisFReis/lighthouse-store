@@ -54,7 +54,7 @@ func reset(season_seed: int = 0) -> void:
 		"log": [], "cash_at_dawn": Content.START_CASH, "trust_at_dawn": Content.START_TRUST,
 		"bought": {}, "customers": [], "cust_idx": 0, "market": [],
 		"night_choice": "", "night_extra": [], "gift_trust_given": false,
-		"save_version": SAVE_VERSION, "marks": {}, "concepts": {}, "notebook": [], "liquidated_loss": 0, "vault": 0.0, "vault_in": 0.0, "vault_hist": [], "broker_stake": 0, "ask": {}, "fund": {}, "built": {}, "terms": [], "pots": [], "used": {}, "sold": {}, "day_sales": {}, "day_tips": 0, "decor": {},
+		"save_version": SAVE_VERSION, "marks": {}, "concepts": {}, "notebook": [], "liquidated_loss": 0, "vault": 0.0, "vault_in": 0.0, "vault_hist": [], "broker_stake": 0, "ask": {}, "fund": {}, "built": {}, "seen_scenes": [], "scene_day": 0, "terms": [], "pots": [], "used": {}, "sold": {}, "day_sales": {}, "day_tips": 0, "decor": {},
 		"season_id": randi() if season_seed == 0 else hash(["season", season_seed]), "done_days": 0,
 	}
 
@@ -131,6 +131,9 @@ func load_game() -> bool:
 		s["fund"] = {}
 	if typeof(s.get("built")) != TYPE_DICTIONARY:
 		s["built"] = {}
+	if typeof(s.get("seen_scenes")) != TYPE_ARRAY:
+		s["seen_scenes"] = []
+	s["scene_day"] = int(s.get("scene_day", 0))
 	for k in s["fund"]:
 		s["fund"][k] = int(s["fund"][k])
 	s["vault"] = float(s.get("vault", 0.0))
@@ -962,10 +965,14 @@ func _apply_fx(fx: Dictionary) -> Array:
 			_add_rel(v, fx["rel"][v])
 	if fx.has("flags"):
 		for f in fx["flags"]:
-			if not s["flags"].has(f):
-				s["flag_order"].append(f)
-			s["flags"][f] = true
+			_set_flag(f)
 	return extra
+
+
+func _set_flag(f: String) -> void:
+	if not s["flags"].has(f):
+		s["flag_order"].append(f)
+	s["flags"][f] = true
 
 
 func memory_of_tonight() -> Dictionary:
@@ -1253,6 +1260,66 @@ func check_waiting() -> void:
 
 func work_progress(id: String) -> int:
 	return int(s["fund"].get(id, 0))
+
+
+# ---------- scenes (T-047) ----------
+
+## The scenes the engine reads. Tests may replace it.
+var scenes: Array = Content.SCENES
+
+
+## 1 for days 1 to DAYS, 2 for the next DAYS, and so on.
+func chapter() -> int:
+	return 1 + (int(s["day"]) - 1) / Content.DAYS
+
+
+func scene_seen(id: String) -> bool:
+	return id in s["seen_scenes"]
+
+
+func _scene_open(sc: Dictionary) -> bool:
+	var w: Dictionary = sc.get("when", {})
+	for vid in w.get("rel", {}):
+		if int(s["rel"].get(vid, 2)) < int(w["rel"][vid]):
+			return false
+	if w.has("day") and int(s["day"]) != int(w["day"]):
+		return false
+	if w.has("day_min") and int(s["day"]) < int(w["day_min"]):
+		return false
+	if w.has("chapter") and chapter() < int(w["chapter"]):
+		return false
+	if w.has("work") and not work_built(w["work"]):
+		return false
+	if w.has("piece") and not decor_owned(w["piece"]):
+		return false
+	return true
+
+
+## The scene offered today, or {}. Nothing is offered once a scene was played today; a scene is never forced.
+func scene_offer() -> Dictionary:
+	if int(s["scene_day"]) == int(s["day"]) and int(s["scene_day"]) > 0:
+		return {}
+	for kind in Content.SCENE_KIND_ORDER:
+		for sc in scenes:
+			if sc.get("kind", "resident") == kind and not scene_seen(sc["id"]) and _scene_open(sc):
+				return sc
+	return {}
+
+
+## Plays the scene offered today by id: marks it seen, applies its effects and keeps its memory.
+func play_scene(id: String) -> bool:
+	var sc := scene_offer()
+	if sc.is_empty() or sc["id"] != id:
+		return false
+	s["seen_scenes"].append(id)
+	s["scene_day"] = int(s["day"])
+	var fx: Dictionary = sc.get("fx", {})
+	for v in fx.get("rel", {}):
+		_add_rel(v, int(fx["rel"][v]))
+	for f in fx.get("flags", []):
+		_set_flag(f)
+	_commit()
+	return true
 
 
 func work_built(id: String) -> bool:
