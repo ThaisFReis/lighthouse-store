@@ -1,0 +1,165 @@
+extends SceneTree
+## T-047: the scene engine (DEC-035). A scene is data; it opens by relationship, day, chapter, work or piece;
+## at most one a day, once each, never forced, and it never touches the omen or a price.
+## Run: godot --headless --path game --script res://tests/scene_test.gd
+var failures := 0
+var checks := 0
+
+func check(c: bool, m: String) -> void:
+	checks += 1
+	if not c:
+		failures += 1
+		printerr("FAIL: ", m)
+
+func _scene(id: String, who: String, when: Dictionary, fx: Dictionary = {}) -> Dictionary:
+	return {
+		"id": id, "kind": "resident", "who": who, "when": when,
+		"title": {"pt": "T " + id, "en": "T " + id},
+		"lines": [{"who": who, "pt": "Olá " + id, "en": "Hello " + id}],
+		"fx": fx,
+	}
+
+func _initialize() -> void:
+	var game = root.get_node("Game")
+	var content = root.get_node("Content")
+	var chain = root.get_node("Chain")
+	game.save_path = "user://test_save_scene.json"
+
+	# every real scene is well formed: ids unique, pt and en everywhere, effects only on relation and flags (INV-01)
+	var ids := {}
+	for sc in content.SCENES:
+		check(not ids.has(sc["id"]), "scene id is unique: " + str(sc["id"]))
+		ids[sc["id"]] = true
+		check(sc["title"].has("pt") and sc["title"].has("en"), "bilingual title: " + str(sc["id"]))
+		check(sc["lines"].size() > 0, "scene has lines: " + str(sc["id"]))
+		for l in sc["lines"]:
+			check(String(l["pt"]) != "" and String(l["en"]) != "", "bilingual line in " + str(sc["id"]))
+			check(l["who"] == "narrator" or content.VILLAGERS.has(l["who"]) or sc["who"] == l["who"], "known speaker in " + str(sc["id"]))
+		for k in sc.get("fx", {}):
+			check(k in ["rel", "flags"], "scene effect %s is only relationship or memory (%s)" % [k, sc["id"]])
+		for k in sc:
+			check(not k in ["quiz", "answer", "correct", "lesson"], "no quiz or lesson in " + str(sc["id"]))
+
+	# the gates
+	game.start_season(21)
+	game.scenes = [
+		_scene("r4", "marta", {"rel": {"marta": 4}}),
+		_scene("d3", "nael", {"day_min": 3}),
+		_scene("ch2", "iris", {"chapter": 2}),
+		_scene("bak", "marta", {"work": "bakery"}),
+		_scene("pic", "tino", {"piece": "painting"}),
+	]
+	check(chain.open_days() == 7, "local season is open")
+	check(game.chapter() == 1, "day 1 is chapter 1")
+	check(game.scene_offer().is_empty(), "nothing opens on day 1 with relation 2")
+	game.s["rel"]["marta"] = 3
+	check(game.scene_offer().is_empty(), "relation 3 is not enough for a relation-4 scene")
+	game.s["rel"]["marta"] = 4
+	check(game.scene_offer().get("id", "") == "r4", "relation 4 opens it")
+	game.s["rel"]["marta"] = 2
+	game.s["day"] = 3
+	check(game.scene_offer().get("id", "") == "d3", "day 3 opens the day-3 scene")
+	game.s["day"] = 2
+	check(game.scene_offer().is_empty(), "day 2 does not")
+	game.s["built"]["bakery"] = true
+	check(game.scene_offer().get("id", "") == "bak", "a finished work opens its scene")
+	game.s["built"]["bakery"] = false
+	game.s["decor"]["painting"] = true
+	check(game.scene_offer().get("id", "") == "pic", "an owned piece opens its scene")
+	game.s["decor"]["painting"] = false
+	game.s["day"] = 8
+	check(game.chapter() == 2, "day 8 is chapter 2")
+	check(game.scene_offer().get("id", "") in ["d3", "ch2"], "chapter 2 opens its scene on day 8")
+
+	# once each, one a day, never forced
+	game.s["day"] = 3
+	var phase_before: String = game.s["phase"]
+	game.s["rel"]["marta"] = 4
+	game.scenes = [_scene("a", "marta", {"rel": {"marta": 4}}), _scene("b", "marta", {"rel": {"marta": 4}})]
+	check(game.scene_offer().get("id", "") == "a", "the first eligible scene in order is offered")
+	check(game.s["phase"] == phase_before, "offering a scene does not change the phase")
+	check(not game.scene_seen("a"), "not seen before playing")
+	check(game.play_scene("a"), "a scene plays")
+	check(game.scene_seen("a"), "seen after playing")
+	check(game.scene_offer().is_empty(), "only one scene a day")
+	check(not game.play_scene("b"), "a second scene the same day is refused")
+	game.s["day"] = 4
+	check(game.scene_offer().get("id", "") == "b", "the next day offers the next scene")
+	check(game.play_scene("b"), "second scene plays on another day")
+	game.s["day"] = 5
+	check(game.scene_offer().is_empty(), "no scene is offered twice")
+	check(not game.play_scene("a"), "a seen scene cannot play again")
+	check(not game.play_scene("nope"), "an unknown scene is refused")
+
+	# priority: visitor, then work, then resident
+	game.start_season(21)
+	game.scenes = [
+		_scene("res", "marta", {"day_min": 1}),
+		{"id": "wrk", "kind": "work", "who": "narrator", "when": {"work": "quay"}, "title": {"pt": "o", "en": "o"}, "lines": [{"who": "narrator", "pt": "x", "en": "x"}], "fx": {}},
+		{"id": "vis", "kind": "visitor", "who": "narrator", "when": {"day": 1}, "title": {"pt": "o", "en": "o"}, "lines": [{"who": "narrator", "pt": "x", "en": "x"}], "fx": {}},
+	]
+	game.s["built"]["quay"] = true
+	check(game.scene_offer().get("id", "") == "vis", "a visitor on its day comes first")
+	game.s["day"] = 2
+	check(game.scene_offer().get("id", "") == "wrk", "then the work scene")
+	game.play_scene("wrk")
+	game.s["day"] = 3
+	check(game.scene_offer().get("id", "") == "res", "then the resident scene")
+
+	# effects: relationship is clamped, memory is kept
+	game.start_season(21)
+	game.scenes = [_scene("fx", "nael", {}, {"rel": {"nael": 9, "marta": -9}, "flags": ["met_nael"]})]
+	game.play_scene("fx")
+	check(game.s["rel"]["nael"] == 5 and game.s["rel"]["marta"] == 0, "relationship stays between 0 and 5")
+	check(game.s["flags"].get("met_nael", false), "the scene leaves a memory flag")
+
+	# a scene never moves the omen or any price (INV-01)
+	game.start_season(22)
+	game.scenes = [_scene("calm", "tino", {"day_min": 1}, {"rel": {"tino": 1}})]
+	var omens_before := []
+	for d in range(1, 8):
+		omens_before.append(chain.omen(d))
+	var sp: float = game.supplier_price("bread")
+	var mp: int = game.market_price("bread")
+	game.play_scene("calm")
+	var omens_after := []
+	for d in range(1, 8):
+		omens_after.append(chain.omen(d))
+	check(omens_before == omens_after, "the omens do not change")
+	check(game.supplier_price("bread") == sp and game.market_price("bread") == mp, "prices do not change")
+
+	# the same season and the same choices give the same scenes
+	var runs := []
+	for k in 2:
+		game.start_season(23)
+		game.scenes = [_scene("s1", "marta", {"day_min": 2}), _scene("s2", "nael", {"day_min": 3}), _scene("s3", "iris", {"day_min": 5})]
+		var seen := []
+		for d in range(1, 8):
+			game.s["day"] = d
+			var o: Dictionary = game.scene_offer()
+			if not o.is_empty():
+				game.play_scene(o["id"])
+				seen.append("%d:%s" % [d, o["id"]])
+		runs.append(seen)
+	check(runs[0] == runs[1] and runs[0].size() == 3, "the same season shows the same scenes (%s)" % str(runs[0]))
+
+	# the save keeps seen scenes, and an old save without the key loads
+	game.start_season(24)
+	game.scenes = [_scene("keep", "marta", {"day_min": 1})]
+	game.play_scene("keep")
+	game.save_game()
+	game.s["seen_scenes"] = []
+	check(game.load_game(), "the save loads")
+	check(game.scene_seen("keep"), "seen scenes survive a save and a load")
+	var raw = JSON.parse_string(FileAccess.get_file_as_string(game.save_path))
+	raw.erase("seen_scenes")
+	raw.erase("scene_day")
+	var f := FileAccess.open(game.save_path, FileAccess.WRITE)
+	f.store_string(JSON.stringify(raw))
+	f.close()
+	check(game.load_game(), "an old save without scene keys loads")
+	check(not game.scene_seen("keep") and game.s["seen_scenes"] == [], "an old save starts with no scene seen")
+
+	DirAccess.remove_absolute(game.save_path)
+	print("scene: checks %d, failures %d" % [checks, failures])
+	quit(1 if failures > 0 else 0)

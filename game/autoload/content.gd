@@ -458,6 +458,17 @@ const DECOR_BONUS := {
 	"rug": {"pot_exit_fee": -0.01},
 	"lights": {"pot_dividend": 0.005},
 }
+## Scenes (T-047, DEC-035). A scene is data. It opens by relationship, day, chapter, work or piece, is offered
+## once, at most one a day, and never forced. Effects are limited to relationship and memory flags: a scene never
+## changes the omen or a price (INV-01).
+##   id, kind ("resident" | "visitor" | "work" | "close"), who (villager id or "narrator"),
+##   when: {rel: {villager: min}, day: n (exactly), day_min: n, chapter: n, work: id, piece: id},
+##   title {pt, en}, lines [{who, pt, en}], fx {rel: {villager: delta}, flags: [flag]}
+## The scenes themselves arrive with T-048 and T-049.
+const SCENES := []
+## Order in which eligible scenes are offered: a visitor on its day, then a finished work, then a closing, then a resident.
+const SCENE_KIND_ORDER := ["visitor", "work", "close", "resident"]
+
 const WORKS := {
 	"quay": {"cost": 30, "name": {"pt": "O cais", "en": "The quay"}, "effect": {"pt": "mais mercadoria rara no fornecedor", "en": "more of the scarce good at the supplier"}},
 	"bakery": {"cost": 40, "name": {"pt": "A padaria", "en": "The bakery"}, "effect": {"pt": "pão 10% mais barato no fornecedor", "en": "bread 10% cheaper at the supplier"}},

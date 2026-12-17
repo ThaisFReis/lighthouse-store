@@ -52,6 +52,7 @@ step "G6x decor ui test"    "$GODOT" --headless --path game --script res://tests
 step "G6y decor chain test" "$GODOT" --headless --path game --script res://tests/decor_chain_test.gd
 step "G6aa continuous play test" "$GODOT" --headless --path game --script res://tests/continuous_test.gd
 step "G6ab story test"           "$GODOT" --headless --path game --script res://tests/story_test.gd
+step "G6ac scene engine test"     "$GODOT" --headless --path game --script res://tests/scene_test.gd
 step "G6z night test"       "$GODOT" --headless --path game --script res://tests/night_test.gd
 step "G6zb polish test"      "$GODOT" --headless --path game --script res://tests/polish_test.gd
 step "G7 web export"       bash -c "d=\$(mktemp -d) && $GODOT --headless --path game --export-release Web \$d/index.html >/dev/null 2>&1 && test -f \$d/index.wasm"
