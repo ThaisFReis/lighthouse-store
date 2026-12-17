@@ -396,3 +396,310 @@ fn instance_storage_stays_alive_through_every_write() {
         "record_marks must bump the instance"
     );
 }
+
+// ---- T-033: decoration store priced from the oracle (DEC-032) ----
+
+mod mock_oracle {
+    use super::super::{OracleAsset, PriceData};
+    use soroban_sdk::{contract, contractimpl, contracttype, Env};
+
+    #[contracttype]
+    enum K {
+        Price,
+        Stamp,
+        Empty,
+    }
+
+    /// Stands in for the Reflector contract: same three reads, price set by the test.
+    #[contract]
+    pub struct MockOracle;
+
+    #[contractimpl]
+    impl MockOracle {
+        pub fn set(env: Env, price: i128, stamp: u64) {
+            env.storage().instance().set(&K::Price, &price);
+            env.storage().instance().set(&K::Stamp, &stamp);
+            env.storage().instance().set(&K::Empty, &false);
+        }
+        pub fn clear(env: Env) {
+            env.storage().instance().set(&K::Empty, &true);
+        }
+        pub fn resolution(_env: Env) -> u32 {
+            300
+        }
+        pub fn decimals(_env: Env) -> u32 {
+            14
+        }
+        pub fn lastprice(env: Env, asset: OracleAsset) -> Option<PriceData> {
+            // only XLM is listed here, like the one the game reads
+            match asset {
+                OracleAsset::Other(s) if s == soroban_sdk::symbol_short!("XLM") => {}
+                _ => return None,
+            }
+            if env.storage().instance().get(&K::Empty).unwrap_or(true) {
+                return None;
+            }
+            Some(PriceData {
+                price: env.storage().instance().get(&K::Price)?,
+                timestamp: env.storage().instance().get(&K::Stamp)?,
+            })
+        }
+    }
+}
+use mock_oracle::{MockOracle, MockOracleClient};
+
+/// 0.1 USD at the oracle's 14 decimals.
+const R0: i128 = 10_000_000_000_000;
+
+fn with_oracle() -> (Env, WorldClient<'static>, MockOracleClient<'static>) {
+    let (env, c, _) = setup();
+    let oid = env.register(MockOracle, ());
+    let oracle = MockOracleClient::new(&env, &oid);
+    c.set_oracle(&oid);
+    (env, c, oracle)
+}
+
+/// Moves the clock to the start of `day`, publishes `price` as fresh, and rolls the day's rate.
+fn roll(env: &Env, c: &WorldClient, o: &MockOracleClient, day: u32, price: i128) -> i128 {
+    at(env, START + DAY * (day as u64 - 1));
+    o.set(&price, &env.ledger().timestamp());
+    c.roll_rate(&day)
+}
+
+#[test]
+fn the_oracle_can_only_be_set_after_init() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let id = env.register(World, ());
+    let c = WorldClient::new(&env, &id);
+    let o = env.register(MockOracle, ());
+    assert_eq!(c.try_set_oracle(&o), Err(Ok(Error::NotInitialized)));
+}
+
+#[test]
+fn the_first_rate_of_a_season_is_the_oracle_price_and_the_reference() {
+    let (env, c, o) = with_oracle();
+    assert_eq!(roll(&env, &c, &o, 1, R0), R0);
+    assert_eq!(c.rate_of(&S1, &1), Some(R0));
+    assert_eq!(c.rate_ref(&S1), Some(R0));
+    // the reference stays on the first rate
+    assert_eq!(roll(&env, &c, &o, 2, R0 * 11 / 10), R0 * 11 / 10);
+    assert_eq!(c.rate_ref(&S1), Some(R0));
+}
+
+#[test]
+fn a_day_rate_moves_at_most_15_percent_from_the_last_rate() {
+    let (env, c, o) = with_oracle();
+    roll(&env, &c, &o, 1, R0);
+    // the market doubles: the rate only follows by +15%
+    assert_eq!(roll(&env, &c, &o, 2, R0 * 2), R0 * 115 / 100);
+    // inside the band the oracle value is used as it is
+    assert_eq!(roll(&env, &c, &o, 3, R0 * 118 / 100), R0 * 118 / 100);
+    // the market halves: -15% from the previous rate (1.18 R0)
+    assert_eq!(roll(&env, &c, &o, 4, R0 / 2), R0 * 118 / 100 * 85 / 100);
+}
+
+#[test]
+fn a_stale_or_missing_oracle_price_keeps_the_previous_rate() {
+    let (env, c, o) = with_oracle();
+    roll(&env, &c, &o, 1, R0);
+    // day 2: the price is older than two oracle resolutions (600 s)
+    at(&env, START + DAY);
+    o.set(&(R0 * 2), &(env.ledger().timestamp() - 601));
+    assert_eq!(c.roll_rate(&2), R0);
+    // day 3: the oracle has no price at all
+    at(&env, START + DAY * 2);
+    o.clear();
+    assert_eq!(c.roll_rate(&3), R0);
+    // exactly two resolutions old is still fresh
+    at(&env, START + DAY * 3);
+    o.set(&(R0 * 11 / 10), &(env.ledger().timestamp() - 600));
+    assert_eq!(c.roll_rate(&4), R0 * 11 / 10);
+}
+
+#[test]
+fn without_any_usable_price_there_is_no_rate() {
+    let (env, c, o) = with_oracle();
+    at(&env, START);
+    o.clear();
+    assert_eq!(c.try_roll_rate(&1), Err(Ok(Error::NoRate)));
+    o.set(&R0, &(env.ledger().timestamp() - 5000));
+    assert_eq!(c.try_roll_rate(&1), Err(Ok(Error::NoRate)));
+    assert_eq!(c.rate_of(&S1, &1), None);
+}
+
+#[test]
+fn rolling_needs_the_oracle_and_a_started_day_and_sticks_once_done() {
+    let (env, c, _) = setup();
+    at(&env, START);
+    assert_eq!(c.try_roll_rate(&1), Err(Ok(Error::NoOracle)));
+
+    let (env, c, o) = with_oracle();
+    at(&env, START);
+    o.set(&R0, &env.ledger().timestamp());
+    assert_eq!(c.try_roll_rate(&2), Err(Ok(Error::DayNotStarted)));
+    assert_eq!(c.try_roll_rate(&0), Err(Ok(Error::BadDay)));
+    assert_eq!(c.try_roll_rate(&8), Err(Ok(Error::BadDay)));
+    assert_eq!(c.roll_rate(&1), R0);
+    // a later oracle move cannot rewrite the day
+    o.set(&(R0 * 11 / 10), &env.ledger().timestamp());
+    assert_eq!(c.roll_rate(&1), R0);
+    assert_eq!(c.rate_of(&S1, &1), Some(R0));
+}
+
+#[test]
+fn a_skipped_day_clamps_against_the_last_rolled_day() {
+    let (env, c, o) = with_oracle();
+    roll(&env, &c, &o, 1, R0);
+    // days 2 and 3 were never rolled; day 4 compares with day 1
+    assert_eq!(roll(&env, &c, &o, 4, R0 * 3), R0 * 115 / 100);
+    assert_eq!(c.rate_of(&S1, &2), None);
+}
+
+#[test]
+fn a_decoration_costs_its_base_coins_scaled_by_the_rate_and_rounded_up() {
+    let (env, c, o) = with_oracle();
+    // ids: 0 painting, 1 clock, 2 fern, 3 bottle, 4 rug, 5 lights
+    assert_eq!(DECOR_BASE, [20, 15, 10, 25, 15, 30]);
+    roll(&env, &c, &o, 1, R0);
+    for id in 0..DECOR_COUNT {
+        assert_eq!(c.decor_price(&S1, &1, &id), DECOR_BASE[id as usize]);
+    }
+    roll(&env, &c, &o, 2, R0 * 115 / 100); // +15%
+    assert_eq!(c.decor_price(&S1, &2, &0), 23); // 20 * 1.15
+    assert_eq!(c.decor_price(&S1, &2, &2), 12); // 11.5 rounds up
+    roll(&env, &c, &o, 3, R0 * 85 / 100 * 115 / 100); // the band's lower edge: 0.9775 R0
+    assert_eq!(c.decor_price(&S1, &3, &0), 20); // 19.55 rounds up, never below the cost
+    assert_eq!(c.decor_price(&S1, &3, &5), 30); // 29.325 rounds up
+}
+
+#[test]
+fn a_price_needs_a_rolled_day_and_a_known_decoration() {
+    let (env, c, o) = with_oracle();
+    assert_eq!(c.try_decor_price(&S1, &1, &0), Err(Ok(Error::NoRate)));
+    roll(&env, &c, &o, 1, R0);
+    assert_eq!(
+        c.try_decor_price(&S1, &1, &DECOR_COUNT),
+        Err(Ok(Error::BadDecor))
+    );
+}
+
+#[test]
+fn buying_records_the_piece_once_at_the_price_of_the_day() {
+    let (env, c, o) = with_oracle();
+    let p = Address::generate(&env);
+    roll(&env, &c, &o, 1, R0);
+    assert_eq!(c.decor_of(&S1, &p), 0);
+    c.buy_decor(&p, &1, &5, &DECOR_BASE[5]);
+    assert_eq!(c.decor_of(&S1, &p), 1 << 5);
+    c.buy_decor(&p, &1, &0, &DECOR_BASE[0]);
+    assert_eq!(c.decor_of(&S1, &p), (1 << 5) | 1);
+    assert_eq!(
+        c.try_buy_decor(&p, &1, &5, &DECOR_BASE[5]),
+        Err(Ok(Error::AlreadyOwned))
+    );
+}
+
+#[test]
+fn buying_is_refused_for_a_wrong_price_piece_or_day() {
+    let (env, c, o) = with_oracle();
+    let p = Address::generate(&env);
+    roll(&env, &c, &o, 1, R0);
+    assert_eq!(
+        c.try_buy_decor(&p, &1, &2, &(DECOR_BASE[2] - 1)),
+        Err(Ok(Error::WrongPrice))
+    );
+    assert_eq!(
+        c.try_buy_decor(&p, &1, &DECOR_COUNT, &1),
+        Err(Ok(Error::BadDecor))
+    );
+    // day 2 has no rate yet
+    assert_eq!(
+        c.try_buy_decor(&p, &2, &2, &DECOR_BASE[2]),
+        Err(Ok(Error::DayNotStarted))
+    );
+    at(&env, START + DAY);
+    assert_eq!(
+        c.try_buy_decor(&p, &2, &2, &DECOR_BASE[2]),
+        Err(Ok(Error::NoRate))
+    );
+    assert_eq!(c.decor_of(&S1, &p), 0);
+}
+
+#[test]
+fn a_piece_bought_on_a_later_day_pays_that_days_price() {
+    let (env, c, o) = with_oracle();
+    let p = Address::generate(&env);
+    roll(&env, &c, &o, 1, R0);
+    roll(&env, &c, &o, 2, R0 * 11 / 10);
+    // 25 * 1.10 = 27.5 -> 28
+    assert_eq!(c.try_buy_decor(&p, &2, &3, &25), Err(Ok(Error::WrongPrice)));
+    c.buy_decor(&p, &2, &3, &28);
+    assert_eq!(c.decor_of(&S1, &p), 1 << 3);
+}
+
+#[test]
+fn players_own_their_decorations_independently() {
+    let (env, c, o) = with_oracle();
+    let a = Address::generate(&env);
+    let b = Address::generate(&env);
+    roll(&env, &c, &o, 1, R0);
+    c.buy_decor(&a, &1, &1, &DECOR_BASE[1]);
+    assert_eq!(c.decor_of(&S1, &a), 1 << 1);
+    assert_eq!(c.decor_of(&S1, &b), 0);
+    c.buy_decor(&b, &1, &1, &DECOR_BASE[1]);
+}
+
+#[test]
+fn a_new_season_starts_with_no_decorations_and_its_own_reference_rate() {
+    let (env, c, o) = with_oracle();
+    let p = Address::generate(&env);
+    roll(&env, &c, &o, 1, R0);
+    c.buy_decor(&p, &1, &0, &DECOR_BASE[0]);
+    at(&env, START + DAY * 7);
+    c.new_season(&(START + DAY * 8), &DAY, &7);
+    assert_eq!(c.decor_of(&2, &p), 0);
+    assert_eq!(c.decor_of(&S1, &p), 1);
+    at(&env, START + DAY * 8);
+    o.set(&(R0 * 2), &env.ledger().timestamp());
+    // season 2 begins from the oracle price, with its own reference
+    assert_eq!(c.roll_rate(&1), R0 * 2);
+    assert_eq!(c.rate_ref(&2), Some(R0 * 2));
+    assert_eq!(c.rate_ref(&S1), Some(R0));
+}
+
+#[test]
+fn buying_and_rolling_bump_the_instance_ttl() {
+    use soroban_sdk::testutils::Deployer as _;
+    let (env, c, o) = with_oracle();
+    let p = Address::generate(&env);
+    let base = env.ledger().sequence();
+    let ttl = |env: &Env| env.deployer().get_contract_instance_ttl(&c.address);
+    env.ledger().set_sequence_number(base + 450_000);
+    assert!(ttl(&env) < TTL_THRESHOLD);
+    roll(&env, &c, &o, 1, R0);
+    assert!(
+        ttl(&env) >= TTL_THRESHOLD,
+        "roll_rate must bump the instance"
+    );
+    env.ledger().set_sequence_number(base + 900_000);
+    c.buy_decor(&p, &1, &0, &DECOR_BASE[0]);
+    assert!(
+        ttl(&env) >= TTL_THRESHOLD,
+        "buy_decor must bump the instance"
+    );
+}
+
+#[test]
+fn a_decoration_is_bought_at_the_price_of_the_current_day_only() {
+    let (env, c, o) = with_oracle();
+    let p = Address::generate(&env);
+    roll(&env, &c, &o, 1, R0);
+    roll(&env, &c, &o, 2, R0 * 2);
+    // day 1's lower price cannot be used once day 2 is running
+    assert_eq!(
+        c.try_buy_decor(&p, &1, &0, &DECOR_BASE[0]),
+        Err(Ok(Error::NotToday))
+    );
+    assert_eq!(c.decor_of(&S1, &p), 0);
+}

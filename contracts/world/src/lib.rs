@@ -12,7 +12,8 @@
 #![no_std]
 
 use soroban_sdk::{
-    contract, contracterror, contractevent, contractimpl, contracttype, Address, Bytes, BytesN, Env,
+    contract, contractclient, contracterror, contractevent, contractimpl, contracttype, Address,
+    Bytes, BytesN, Env, Symbol,
 };
 
 /// Number of distinct omens (bread, candles, oil, blankets).
@@ -22,6 +23,15 @@ pub const MAX_CHOICES: u32 = 4;
 /// Ledgers to keep persistent entries alive (about 30 days at 5s per ledger).
 const TTL_BUMP: u32 = 518_400;
 const TTL_THRESHOLD: u32 = TTL_BUMP - 100_000;
+
+/// Decorations sold in the shop: painting, clock, fern, ship in a bottle, rug, string lights.
+pub const DECOR_COUNT: u32 = 6;
+/// Base price of each decoration in game coins, at the season's reference rate.
+pub const DECOR_BASE: [u32; DECOR_COUNT as usize] = [20, 15, 10, 25, 15, 30];
+/// The day rate moves at most this many percent from the last rolled rate.
+const RATE_BAND: i128 = 15;
+/// An oracle price counts as fresh up to this many oracle resolutions old.
+const FRESH_RESOLUTIONS: u64 = 2;
 
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
@@ -45,6 +55,39 @@ pub enum Error {
     SeasonNotOver = 14,
     AlreadyMarked = 15,
     BadMarks = 16,
+    /// No oracle address has been set yet.
+    NoOracle = 17,
+    /// No usable rate: the day was not rolled, or the oracle never gave a fresh price.
+    NoRate = 18,
+    BadDecor = 19,
+    AlreadyOwned = 20,
+    /// The price paid is not the price of that decoration for that day.
+    WrongPrice = 21,
+    /// Decorations are bought at the price of the current world day only.
+    NotToday = 22,
+}
+
+/// Asset key of a Reflector-style oracle (same shape as its `Asset` enum).
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum OracleAsset {
+    Stellar(Address),
+    Other(Symbol),
+}
+
+/// Price answer of a Reflector-style oracle.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PriceData {
+    pub price: i128,
+    pub timestamp: u64,
+}
+
+/// The two oracle reads the contract uses.
+#[contractclient(name = "OracleClient")]
+pub trait OracleReads {
+    fn lastprice(env: Env, asset: OracleAsset) -> Option<PriceData>;
+    fn resolution(env: Env) -> u32;
 }
 
 #[contracttype]
@@ -83,6 +126,10 @@ enum Key {
     Count(u32, u32, u32),
     Marks(u32, Address),
     Summary(u32),
+    Oracle,
+    Rate(u32, u32),
+    RateRef(u32),
+    Decor(u32, Address),
 }
 
 #[contractevent]
@@ -101,6 +148,16 @@ pub struct NightPlayed {
     pub season: u32,
     pub day: u32,
     pub choice: u32,
+}
+
+#[contractevent]
+pub struct DecorBought {
+    #[topic]
+    pub player: Address,
+    pub season: u32,
+    pub day: u32,
+    pub decor: u32,
+    pub paid: u32,
 }
 
 #[contract]
@@ -124,6 +181,24 @@ fn day_now(env: &Env, cfg: &Config) -> u32 {
     } else {
         d as u32
     }
+}
+
+fn price_of(env: &Env, season: u32, day: u32, decor: u32) -> Result<u32, Error> {
+    if decor >= DECOR_COUNT {
+        return Err(Error::BadDecor);
+    }
+    let rate: i128 = env
+        .storage()
+        .persistent()
+        .get(&Key::Rate(season, day))
+        .ok_or(Error::NoRate)?;
+    let reference: i128 = env
+        .storage()
+        .persistent()
+        .get(&Key::RateRef(season))
+        .ok_or(Error::NoRate)?;
+    let num = DECOR_BASE[decor as usize] as i128 * rate;
+    Ok(((num + reference - 1) / reference) as u32)
 }
 
 fn bump_instance(env: &Env) {
@@ -333,7 +408,139 @@ impl World {
         Ok(())
     }
 
+    /// Admin points the contract at the price oracle (Reflector on testnet).
+    pub fn set_oracle(env: Env, oracle: Address) -> Result<(), Error> {
+        let cfg = config(&env)?;
+        cfg.admin.require_auth();
+        env.storage().instance().set(&Key::Oracle, &oracle);
+        bump_instance(&env);
+        Ok(())
+    }
+
+    /// Fixes the XLM/USD rate of a world day (anyone may call it, once per day). It follows the
+    /// oracle but moves at most 15% from the last rolled rate; a stale or missing oracle price
+    /// keeps the last rate. The first rate of a season is also its reference.
+    pub fn roll_rate(env: Env, day: u32) -> Result<i128, Error> {
+        let cfg = config(&env)?;
+        if day == 0 || day > cfg.days {
+            return Err(Error::BadDay);
+        }
+        let oracle: Address = env
+            .storage()
+            .instance()
+            .get(&Key::Oracle)
+            .ok_or(Error::NoOracle)?;
+        if day > day_now(&env, &cfg) {
+            return Err(Error::DayNotStarted);
+        }
+        let key = Key::Rate(cfg.season, day);
+        if let Some(done) = env.storage().persistent().get::<_, i128>(&key) {
+            return Ok(done);
+        }
+        let client = OracleClient::new(&env, &oracle);
+        let fresh = client
+            .lastprice(&OracleAsset::Other(Symbol::new(&env, "XLM")))
+            .filter(|p| p.price > 0)
+            .filter(|p| {
+                let age = env.ledger().timestamp().saturating_sub(p.timestamp);
+                age <= FRESH_RESOLUTIONS * client.resolution() as u64
+            })
+            .map(|p| p.price);
+        let previous = (1..day).rev().find_map(|d| {
+            env.storage()
+                .persistent()
+                .get::<_, i128>(&Key::Rate(cfg.season, d))
+        });
+        let rate = match (fresh, previous) {
+            (Some(p), Some(prev)) => p.clamp(
+                prev * (100 - RATE_BAND) / 100,
+                prev * (100 + RATE_BAND) / 100,
+            ),
+            (Some(p), None) => p,
+            (None, Some(prev)) => prev,
+            (None, None) => return Err(Error::NoRate),
+        };
+        env.storage().persistent().set(&key, &rate);
+        bump(&env, &key);
+        let rk = Key::RateRef(cfg.season);
+        if !env.storage().persistent().has(&rk) {
+            env.storage().persistent().set(&rk, &rate);
+        }
+        bump(&env, &rk);
+        bump_instance(&env);
+        Ok(rate)
+    }
+
+    /// The player buys a decoration at today's price; `paid` must match it exactly.
+    pub fn buy_decor(
+        env: Env,
+        player: Address,
+        day: u32,
+        decor: u32,
+        paid: u32,
+    ) -> Result<(), Error> {
+        player.require_auth();
+        let cfg = config(&env)?;
+        if decor >= DECOR_COUNT {
+            return Err(Error::BadDecor);
+        }
+        if day == 0 || day > cfg.days {
+            return Err(Error::BadDay);
+        }
+        let today = day_now(&env, &cfg);
+        if day > today {
+            return Err(Error::DayNotStarted);
+        }
+        if day < today {
+            return Err(Error::NotToday);
+        }
+        let key = Key::Decor(cfg.season, player.clone());
+        let owned: u32 = env.storage().persistent().get(&key).unwrap_or(0);
+        if owned & (1 << decor) != 0 {
+            return Err(Error::AlreadyOwned);
+        }
+        if paid != price_of(&env, cfg.season, day, decor)? {
+            return Err(Error::WrongPrice);
+        }
+        env.storage()
+            .persistent()
+            .set(&key, &(owned | (1 << decor)));
+        bump(&env, &key);
+        bump_instance(&env);
+        DecorBought {
+            player,
+            season: cfg.season,
+            day,
+            decor,
+            paid,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
     // ---- reads ----
+
+    pub fn rate_of(env: Env, season: u32, day: u32) -> Option<i128> {
+        env.storage().persistent().get(&Key::Rate(season, day))
+    }
+
+    pub fn rate_ref(env: Env, season: u32) -> Option<i128> {
+        env.storage().persistent().get(&Key::RateRef(season))
+    }
+
+    /// Coins a decoration costs on a rolled day: base price scaled by the day rate over the
+    /// season's reference rate, rounded up.
+    pub fn decor_price(env: Env, season: u32, day: u32, decor: u32) -> Result<u32, Error> {
+        price_of(&env, season, day, decor)
+    }
+
+    /// Bit i is set when the player owns decoration i in that season.
+    pub fn decor_of(env: Env, season: u32, player: Address) -> u32 {
+        env.storage()
+            .persistent()
+            .get(&Key::Decor(season, player))
+            .unwrap_or(0)
+    }
 
     pub fn config(env: Env) -> Result<Config, Error> {
         config(&env)
