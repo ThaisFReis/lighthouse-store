@@ -57,6 +57,9 @@ func _run(main) -> void:
 	main._toggle_menu()
 	await _shot(main, "02a1_menu")
 	main._close_menu()
+	main._show_tutorial(1)
+	await _shot(main, "02a1b_tutorial")
+	main._close_tutorial()
 	main._set_shelf_focus(true)
 	await _shot(main, "02a2_shelf_focus")
 	Game.s["stock"]["bread"] = 9

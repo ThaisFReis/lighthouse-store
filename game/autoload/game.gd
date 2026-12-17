@@ -18,6 +18,7 @@ var s: Dictionary = {}
 const PROFILE_PATH := "user://profile.cfg"
 var profile_path := PROFILE_PATH
 var prologue_seen := false
+var tutorial_seen := false   # the how-to-play tutorial opens by itself once; the menu reopens it
 
 
 func _ready() -> void:
@@ -28,14 +29,17 @@ func _ready() -> void:
 
 func load_profile() -> void:
 	prologue_seen = false
+	tutorial_seen = false
 	var cf := ConfigFile.new()
 	if cf.load(profile_path) == OK:
 		prologue_seen = bool(cf.get_value("profile", "prologue_seen", false))
+		tutorial_seen = bool(cf.get_value("profile", "tutorial_seen", false))
 
 
 func save_profile() -> void:
 	var cf := ConfigFile.new()
 	cf.set_value("profile", "prologue_seen", prologue_seen)
+	cf.set_value("profile", "tutorial_seen", tutorial_seen)
 	cf.save(profile_path)
 
 
@@ -222,6 +226,13 @@ func show_prologue() -> void:
 	s["after_prologue"] = s["phase"]
 	s["phase"] = "prologue"
 	_commit()
+
+
+## The tutorial was shown (or dismissed) once: it will not open by itself again.
+func mark_tutorial_seen() -> void:
+	if not tutorial_seen:
+		tutorial_seen = true
+		save_profile()
 
 
 ## The Skip button exists only after the prologue has been read to the end once (T-020).
