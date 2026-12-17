@@ -50,6 +50,22 @@ func _run(main) -> void:
 	Game.buy("bread", 3)
 	Game.buy("oil", 1)
 	await _shot(main, "02_morning")
+	# the shop shelf (T-023): pick a good, a filled shelf, and the object panels
+	Game.buy("oil", 1)
+	main._go_room("shop")
+	await _shot(main, "02a_shop")
+	main.shelf_pick = "oil"
+	main._render()
+	await _shot(main, "02b_morning_pick")
+	main.shelf_pick = ""
+	Game.place_on_shelf(4, "oil")
+	main._go_room("stock")
+	for id in ["supplier", "works", "vault", "term", "ledger"]:
+		main.morning_panel = id
+		main._render()
+		await _shot(main, "02c_morning_%s" % id)
+	main.morning_panel = ""
+	main._go_room("shop")
 	Game.open_shop()
 	await _shot(main, "03_customer")
 	Game.serve("friend")

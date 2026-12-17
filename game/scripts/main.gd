@@ -25,6 +25,12 @@ var scene_view: SceneView
 var title_bg: TextureRect
 var prologue_bg: TextureRect
 var prologue_page := 0
+var shop_bg: TextureRect
+var stock_bg: TextureRect
+var morning_room := "stock"    # the morning starts in the stock room; the shop is the last step
+var _last_phase := ""
+var shelf_pick := ""          # the good chosen on the counter, waiting for a shelf slot
+var morning_panel := ""       # which object panel is open in the morning ("" = none)
 var wood_cache := {}
 var top_left: Label
 var top_mid: Label
@@ -62,6 +68,22 @@ func _ready() -> void:
 	prologue_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	prologue_bg.visible = false
 	add_child(prologue_bg)
+	shop_bg = TextureRect.new()
+	shop_bg.texture = load("res://assets/scenes/shop_shelf.webp")
+	shop_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shop_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	shop_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shop_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shop_bg.visible = false
+	add_child(shop_bg)
+	stock_bg = TextureRect.new()
+	stock_bg.texture = _tex("res://assets/scenes/stock_room.webp")
+	stock_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	stock_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	stock_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	stock_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stock_bg.visible = false
+	add_child(stock_bg)
 	scene_view = SceneView.new()
 	add_child(scene_view)
 	scene_view.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
@@ -74,7 +96,9 @@ func _ready() -> void:
 	content.offset_left = 36
 	content.offset_right = -36
 	content.offset_bottom = -16
+	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(content)
+	move_child(top_left.get_parent(), get_child_count() - 1)   # the top bar stays above full-screen scenes
 	if OS.is_debug_build() and not OS.has_feature("web"):
 		add_child(load("res://scripts/dev_panel.gd").new())
 	get_window().size_changed.connect(_on_resize)
@@ -403,8 +427,10 @@ func _refresh_chrome() -> void:
 	_layout_chrome()
 	title_bg.visible = ph == "title"
 	prologue_bg.visible = ph == "prologue"
-	scene_view.visible = ph != "title" and ph != "prologue"
-	if ph == "title" or ph == "prologue":
+	shop_bg.visible = ph == "morning" and morning_room == "shop"
+	stock_bg.visible = ph == "morning" and morning_room == "stock"
+	scene_view.visible = not ph in ["title", "prologue", "morning"]
+	if ph in ["title", "prologue", "morning"]:
 		content.offset_top = 0
 		content.offset_left = 0
 		content.offset_right = 0
@@ -441,7 +467,7 @@ func _refresh_chrome() -> void:
 	if home:
 		home.text = Loc.p("Início", "Home")
 		home.visible = ph != "title"
-	stock_strip.visible = ph in ["morning", "afternoon", "broker", "night", "summary"]
+	stock_strip.visible = ph in ["afternoon", "broker", "night", "summary"]
 	_clear(stock_row)
 	if not compact:
 		stock_row.add_child(_label(Loc.p("Estoque:", "Stock:"), 16, MUTED, false))
@@ -458,9 +484,15 @@ func _refresh_chrome() -> void:
 # ---------- screen routing ----------
 
 func _render() -> void:
+	if Game.s["phase"] == "morning" and _last_phase != "morning":
+		morning_room = "stock"
+	_last_phase = Game.s["phase"]
 	_refresh_chrome()
 	_clear(content)
 	wait_label = null
+	if Game.s["phase"] != "morning":
+		morning_panel = ""
+		shelf_pick = ""
 	match Game.s["phase"]:
 		"title": _screen_title()
 		"prologue": _screen_prologue()
@@ -727,103 +759,329 @@ func _omen_line() -> String:
 		+ tail
 
 
+## The morning is the shop itself: the empty-shelf scene (assets/scenes/shop_shelf.webp, 1920x1080 design space), six shelf
+## slots, a counter with the four goods and their selling prices, and five objects that open the other areas as panels.
+const SHELF_RECTS := [Rect2(656, 317, 173, 149), Rect2(864, 317, 202, 149), Rect2(1089, 317, 178, 149),
+	Rect2(656, 494, 173, 154), Rect2(864, 494, 202, 154), Rect2(1089, 494, 178, 154)]
+## The stock room objects: id, texture, design rect, name pt, name en. The doors join the stock room and the shop.
+const STOCK_OBJECTS := [
+	["works", Rect2(1375, 390, 260, 245.7), "Obra da vila", "Village works"],
+	["ledger", Rect2(974.3, 599.3, 297.1, 145), "Caderno", "Notebook"],
+	["term", Rect2(559.3, 804.3, 228.6, 150), "Cofre a prazo", "Term vault"],
+	["vault", Rect2(291.4, 702.9, 276.4, 207.1), "Cofre", "Vault"],
+	["supplier", Rect2(1424.3, 615, 310.7, 288.6), "Fornecedor", "Supplier"],
+]
+## The doors: in the stock room the door is painted in the scene (its outline sprites are named "door"),
+## in the shop a sprite is placed over it.
+const STOCK_DOOR := Rect2(34, 301, 238, 649)
+
+
+func _shop_xf() -> Array:
+	var vr := get_viewport_rect().size
+	var k := maxf(vr.x / 1920.0, vr.y / 1080.0)
+	return [k, Vector2((vr.x - 1920.0 * k) / 2.0, (vr.y - 1080.0 * k) / 2.0)]
+
+
+func _place(ctrl: Control, r: Rect2) -> void:
+	var xf := _shop_xf()
+	var k: float = xf[0]
+	var off: Vector2 = xf[1]
+	ctrl.position = off + r.position * k
+	ctrl.size = r.size * k
+
+
+func _tex(path: String) -> Texture2D:
+	return load(path) if ResourceLoader.exists(path) else null
+
+
 func _screen_morning() -> void:
-	var v := _vbox(8)
-	_mount(v)
+	var vr := get_viewport_rect().size
+	var stage := Control.new()
+	stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(stage)
+	var in_stock := morning_room == "stock"
+	if in_stock:
+		for o in STOCK_OBJECTS:
+			_hotspot(stage, "", o[1], Loc.p(o[2], o[3]), _open_morning_panel.bind(o[0]), o[0])
+		_hotspot(stage, "", STOCK_DOOR, Loc.p("Loja", "Shop"), _go_room.bind("shop"), "door")
+	else:
+		_build_shelf(stage)
+		_hotspot(stage, "", STOCK_DOOR, Loc.p("Estoque", "Stock room"), _go_room.bind("stock"), "door")
+		for i in Content.GOODS.size():
+			var card := _good_card(Content.GOODS[i])
+			_place(card, Rect2(440 + i * 262, 722, 252, 214))
+			stage.add_child(card)
+		var open_btn := _wood_button(Loc.p("Abrir a loja", "Open the shop"), Game.open_shop, 260, 22)
+		open_btn.position = Vector2(vr.x / 2.0 - 130.0, vr.y - 66.0)
+		stage.add_child(open_btn)
+	# the omen of the day and how to play this room
 	var banner := _panel()
-	banner.add_theme_stylebox_override("panel", _box(Color("fbe9c6"), ACCENT, 12, 2, 10))
-	var brow := _cols(16)
-	brow.add_child(_label(_omen_line(), 16, INK))
-	brow.add_child(_vault_panel(false))
-	banner.add_child(brow)
-	v.add_child(banner)
-	v.add_child(_works_panel())
-	v.add_child(_term_panel())
-	if Game.s["day"] == 1:
-		v.add_child(_label(Loc.p("Como jogar: de manhã compre no fornecedor e escolha a vitrine; à tarde atenda os clientes; à noite decida. Cada escolha custa algo.",
-			"How to play: in the morning buy from the supplier and pick the display; in the afternoon serve customers; at night decide. Every choice costs something."), 15, PAPER))
-	var cols := _cols(12)
-	cols.size_flags_vertical = Control.SIZE_FILL if compact else Control.SIZE_EXPAND_FILL
-	v.add_child(cols)
-	# supplier
-	var sup := _panel()
-	sup.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var sv := _vbox(6)
-	sup.add_child(sv)
-	sv.add_child(_label(Loc.p("Fornecedor", "Supplier"), 22))
+	banner.add_theme_stylebox_override("panel", _box(Color("fbe9c6", 0.96), ACCENT, 12, 2, 8))
+	banner.add_child(_label(_omen_line(), 15, INK))
+	_place(banner, Rect2(480, 84, 960, 70))
+	stage.add_child(banner)
+	var how := _outlined(Label.new(), 14)
+	if in_stock:
+		how.text = Loc.p("Como jogar: de manhã arrume tudo no estoque: compre no Fornecedor, cuide do dinheiro nos cofres e na Obra e anote no Caderno. Depois passe pela porta para arrumar a vitrine e abrir a loja.",
+			"How to play: in the morning set everything up in the stock room: buy from the Supplier, look after your money in the vaults and the Works, and write in the Notebook. Then go through the door to arrange the shelf and open the shop.")
+	else:
+		how.text = Loc.p("Escolha um produto na bancada e clique numa vaga da estante. Clique num item da estante para tirá-lo. Só o que está na estante é vendido. Falta algo? A porta leva ao estoque.",
+			"Pick a good on the counter, then click a shelf slot. Click a shelf item to take it off. Only what is on the shelf is sold. Need something? The door leads to the stock room.")
+	how.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	how.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(how, Rect2(400, 204, 1120, 70))
+	stage.add_child(how)
+	if morning_panel != "":
+		_morning_modal(stage)
+
+
+## A picture the player can click (an object or a door), with a name under it and a glow on hover.
+## A picture the player can click (an object or a door), with a name under it and a glow on hover.
+## For an object painted into the scene, `outline` names the outline sprites that follow its shape: a faint
+## outline is always visible, a bold one with a soft glow shows on hover, and only the object's own pixels click.
+func _hotspot(stage: Control, path: String, r: Rect2, label: String, cb: Callable, outline := "") -> void:
+	var btn := TextureButton.new()
+	btn.ignore_texture_size = true
+	btn.stretch_mode = TextureButton.STRETCH_SCALE
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.pressed.connect(cb)
+	_place(btn, r)
+	stage.add_child(btn)
+	var cap := _outlined(Label.new(), 15)
+	cap.text = label
+	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(cap, Rect2(r.position.x - 20, r.position.y + r.size.y + 2, r.size.x + 40, 24))
+	if outline == "":
+		btn.texture_normal = _tex(path)
+		btn.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+		btn.mouse_entered.connect(func(): btn.modulate = Color(1.3, 1.22, 1.08))
+		btn.mouse_exited.connect(func(): btn.modulate = Color.WHITE)
+		stage.add_child(cap)
+		return
+	var base := "res://assets/objects/outline/%s_" % outline
+	btn.texture_normal = _tex(base + "soft.png")
+	btn.texture_hover = _tex(base + "bold.png")
+	btn.texture_pressed = _tex(base + "bold.png")
+	var mask_tex := _tex(base + "mask.png")
+	if mask_tex != null:
+		var bm := BitMap.new()
+		bm.create_from_image_alpha(mask_tex.get_image())
+		btn.texture_click_mask = bm
+	cap.visible = false
+	stage.add_child(cap)
+	btn.mouse_entered.connect(func(): cap.visible = true)
+	btn.mouse_exited.connect(func(): cap.visible = false)
+
+
+func _go_room(room: String) -> void:
+	morning_room = room
+	morning_panel = ""
+	shelf_pick = ""
+	_render()
+
+
+## The goods on the shelf, then one button per slot on top of them.
+func _build_shelf(stage: Control) -> void:
+	for i in Content.SHELF_SLOTS:
+		var g: String = Game.s["shelf"][i]
+		var r: Rect2 = SHELF_RECTS[i]
+		if g != "":
+			var tex: Texture2D = load("res://assets/goods/%s.png" % g)
+			var sc := minf(0.4, minf(r.size.x * 0.6 / tex.get_width(), r.size.y * 0.6 / tex.get_height()))
+			var item := TextureRect.new()
+			item.texture = tex
+			item.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			item.stretch_mode = TextureRect.STRETCH_SCALE
+			item.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var sz := Vector2(tex.get_width(), tex.get_height()) * sc
+			_place(item, Rect2(r.position.x + (r.size.x - sz.x) / 2.0, r.position.y + r.size.y - sz.y + 2.0, sz.x, sz.y))
+			stage.add_child(item)
+		var slot := Button.new()
+		slot.focus_mode = Control.FOCUS_NONE
+		var lit := shelf_pick != ""
+		var calm := _box(Color(1, 0.85, 0.5, 0.10 if lit else 0.0), Color("ffd9a0", 0.55) if lit else Color.TRANSPARENT, 6, 2 if lit else 0, 0)
+		var hot := _box(Color(1, 0.85, 0.5, 0.22), Color("ffd9a0"), 6, 2, 0)
+		for st in ["normal", "pressed", "focus"]:
+			slot.add_theme_stylebox_override(st, calm)
+		slot.add_theme_stylebox_override("hover", hot)
+		if shelf_pick != "":
+			slot.tooltip_text = Loc.p("Pôr o produto escolhido aqui", "Put the chosen good here")
+		elif g != "":
+			slot.tooltip_text = Loc.p("Tirar da estante", "Take off the shelf")
+		slot.pressed.connect(_slot_pressed.bind(i))
+		_place(slot, r)
+		stage.add_child(slot)
+
+
+func _good_card(g: String) -> PanelContainer:
+	var free: int = int(Game.s["stock"][g]) - Game.shelf_count(g)
+	var picked: bool = shelf_pick == g
+	var p := PanelContainer.new()
+	p.mouse_filter = Control.MOUSE_FILTER_STOP
+	p.clip_contents = true
+	p.add_theme_stylebox_override("panel", _box(Color(PAPER, 0.96), ACCENT if picked else EDGE, 10, 4 if picked else 2, 5))
+	p.tooltip_text = Loc.p("Clique e depois escolha uma vaga na estante", "Click, then choose a slot on the shelf") if free > 0 else Loc.p("Sem unidades livres: compre no fornecedor", "No free units: buy at the supplier")
+	if free <= 0:
+		p.modulate = Color(1, 1, 1, 0.78)
+	p.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			_pick_good(g))
+	var v := _vbox(2)
+	p.add_child(v)
+	var top := _hbox(6)
+	var tr := TextureRect.new()
+	tr.texture = load("res://assets/goods/%s.png" % g)
+	tr.custom_minimum_size = Vector2(46, 40)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	top.add_child(tr)
+	var nm := _label(_cap(Content.GOOD[g]["scarce"][Loc.lang]), 15, INK, false)   # the short name
+	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nm.clip_text = true
+	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	nm.custom_minimum_size.x = 10
+	top.add_child(nm)
+	v.add_child(top)
+	v.add_child(_label(Loc.p("Estante %d · Estoque %d", "Shelf %d · Stock %d") % [Game.shelf_count(g), Game.s["stock"][g]], 12, MUTED, false))
+	var pr := _hbox(4)
+	pr.alignment = BoxContainer.ALIGNMENT_CENTER
+	var fl := Game.price_floor(g)
+	var ceil_p := maxi(Game.market_price(g), fl)
+	var ask := Game.get_ask(g)
+	var minus := _button("−", _change_ask.bind(g, -1), false, 0)
+	minus.custom_minimum_size = Vector2(30, 28)
+	minus.disabled = ask <= fl
+	var plus := _button("+", _change_ask.bind(g, 1), false, 0)
+	plus.custom_minimum_size = Vector2(30, 28)
+	plus.disabled = ask >= ceil_p
+	var val := _label(Loc.p("Preço %d", "Price %d") % ask, 15, INK, false)
+	val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pr.add_child(minus)
+	pr.add_child(val)
+	pr.add_child(plus)
+	v.add_child(pr)
+	v.add_child(_label(Loc.p("custo %s · mercado %d", "cost %s · market %d") % [_fmt(Game.avg_cost(g) if Game.s["stock"][g] > 0 else float(Content.BUY_PRICE[g])), Game.market_price(g)], 12, MUTED, false))
+	return p
+
+
+func _pick_good(g: String) -> void:
+	if int(Game.s["stock"][g]) - Game.shelf_count(g) <= 0:
+		shelf_pick = ""
+	else:
+		shelf_pick = "" if shelf_pick == g else g
+	_render()
+
+
+func _slot_pressed(i: int) -> void:
+	if shelf_pick == "":
+		Game.take_from_shelf(i)
+		return
+	var g := shelf_pick
+	var same: bool = Game.s["shelf"][i] == g
+	if int(Game.s["stock"][g]) - Game.shelf_count(g) <= (0 if same else 1):
+		shelf_pick = ""
+	if not Game.place_on_shelf(i, g):
+		shelf_pick = ""
+		_render()
+
+
+func _open_morning_panel(id: String) -> void:
+	morning_panel = id
+	shelf_pick = ""
+	_render()
+
+
+func _close_morning_panel() -> void:
+	morning_panel = ""
+	_render()
+
+
+func _morning_modal(stage: Control) -> void:
+	var vr := get_viewport_rect().size
+	var dim := ColorRect.new()
+	dim.color = Color(0.03, 0.04, 0.09, 0.62)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			_close_morning_panel())
+	stage.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage.add_child(center)
+	var frame := _panel()
+	frame.custom_minimum_size.x = minf(760.0, vr.x - 60.0)
+	center.add_child(frame)
+	var v := _vbox(8)
+	frame.add_child(v)
+	var titles := {"supplier": ["Fornecedor", "Supplier"], "works": ["Obra da vila", "Village works"], "vault": ["Cofre da vila", "Village vault"],
+		"term": ["Cofre a prazo", "Term vault"], "ledger": ["Caderno do Farol", "Lighthouse notebook"]}
+	v.add_child(_label(Loc.p(titles[morning_panel][0], titles[morning_panel][1]), 24, INK, false))
+	var inner: Control
+	match morning_panel:
+		"supplier": inner = _supplier_panel()
+		"works": inner = _works_panel()
+		"vault": inner = _vault_panel(true)
+		"term": inner = _term_panel()
+		_: inner = _ledger_panel()
+	inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	# the supplier list has no wrapping text, so its height is known; the others get the room they may need
+	sc.custom_minimum_size.y = minf(inner.get_combined_minimum_size().y + 4.0, vr.y - 200.0) if morning_panel == "supplier" else minf(430.0, vr.y - 200.0)
+	sc.add_child(inner)
+	v.add_child(sc)
+	var foot := _hbox()
+	foot.alignment = BoxContainer.ALIGNMENT_CENTER
+	foot.add_child(_wood_button(Loc.p("Fechar", "Close"), _close_morning_panel, 200, 20))
+	v.add_child(foot)
+
+
+func _supplier_panel() -> Control:
+	var sup := _vbox(6)
 	for g in Content.GOODS:
 		var row := _hbox(8)
 		row.add_child(GoodIcon.new(g, 34))
 		var nm := _label(_cap(Content.good_name(g, 2)), 17, INK, false)
-		nm.custom_minimum_size.x = 96 if compact else 150
+		nm.custom_minimum_size.x = 120
 		row.add_child(nm)
 		var scarce: bool = g == Game.scarce_good()
-		row.add_child(_label(Loc.p("%s moedas · restam %d", "%s coins · %d left") % [_fmt(Game.supplier_price(g)), Game.supplier_left(g)], 15, WARN_RED if scarce else MUTED, false))
+		row.add_child(_label(Loc.p("%s moedas · restam %d · você tem %d", "%s coins · %d left · you have %d") % [_fmt(Game.supplier_price(g)), Game.supplier_left(g), Game.s["stock"][g]], 15, WARN_RED if scarce else MUTED, false))
 		row.add_child(_spacer())
 		for n in [1, 3]:
 			var b := _button("+%d" % n, Game.buy.bind(g, n))
 			b.custom_minimum_size = Vector2(52, 36)
 			b.disabled = Game.supplier_left(g) < n or Game.supplier_cost(g, n) > Game.s["cash"]
 			row.add_child(b)
-		sv.add_child(row)
-	cols.add_child(sup)
-	# window display
-	var win := _panel()
-	win.custom_minimum_size.x = 0 if compact else 440
-	var wv := _vbox(6)
-	win.add_child(wv)
-	wv.add_child(_label(Loc.p("Vitrine (escolha 2)", "Window display (pick 2)"), 20))
-	var grid := _flow(6)
-	for g in Content.GOODS:
-		var on: bool = g in Game.s["display"]
-		var b := _button(_cap(Content.good_name(g, 2)), _toggle_display.bind(g), on, 0)
-		b.add_theme_font_size_override("font_size", 14)
-		grid.add_child(b)
-	wv.add_child(grid)
-	wv.add_child(_label(Loc.p("Seus preços de venda", "Your selling prices"), 20))
-	for g in Content.GOODS:
-		var pr := _flow(6)
-		var pn := _label(_cap(Content.good_name(g, 2)), 15, INK, false)
-		pn.custom_minimum_size.x = 92
-		pr.add_child(pn)
-		var fl := Game.price_floor(g)
-		var ceil_p := maxi(Game.market_price(g), fl)
-		var ask := Game.get_ask(g)
-		var minus := _button("−", _change_ask.bind(g, -1), false, 0)
-		minus.custom_minimum_size = Vector2(34, 32)
-		minus.disabled = ask <= fl
-		var plus := _button("+", _change_ask.bind(g, 1), false, 0)
-		plus.custom_minimum_size = Vector2(34, 32)
-		plus.disabled = ask >= ceil_p
-		var val := _label(str(ask), 17, INK, false)
-		val.custom_minimum_size.x = 30
-		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		pr.add_child(minus)
-		pr.add_child(val)
-		pr.add_child(plus)
-		pr.add_child(_label(Loc.p("custo %s · mercado %d", "cost %s · market %d") % [_fmt(Game.avg_cost(g) if Game.s["stock"][g] > 0 else float(Content.BUY_PRICE[g])), Game.market_price(g)], 13, MUTED, false))
-		wv.add_child(pr)
-	cols.add_child(win)
-	var foot := _hbox()
-	foot.add_child(_spacer())
-	foot.add_child(_button(Loc.p("Abrir a loja", "Open the shop"), Game.open_shop, true, 220))
-	v.add_child(foot)
+		sup.add_child(row)
+	return sup
+
+
+func _ledger_panel() -> Control:
+	var v := _vbox(6)
+	v.add_child(_label(Loc.p("O Caderno registra o que você viu e viveu na loja, separado das moedas.", "The Notebook records what you saw and lived in the shop, apart from the coins."), 15, MUTED))
+	var any := false
+	for n in Game.s["notebook"]:
+		any = true
+		var entry: Dictionary = Game._notebook_def(n["id"])
+		var nb := _panel()
+		nb.add_theme_stylebox_override("panel", _box(Color("fbe9c6"), ACCENT, 10, 2, 8))
+		var nv := _vbox(3)
+		nb.add_child(nv)
+		nv.add_child(_label(Loc.p("Dia %d: ", "Day %d: ") % int(n["day"]) + Loc.s(entry["title"]), 15, ACCENT_DARK))
+		for line in entry["lines"][Loc.lang]:
+			nv.add_child(_label(line, 14, INK))
+		v.add_child(nb)
+	if not any:
+		v.add_child(_label(Loc.p("Ainda em branco. As primeiras linhas aparecem depois do primeiro dia.", "Still blank. The first lines appear after the first day."), 16, INK))
+	return v
 
 
 func _change_ask(g: String, delta: int) -> void:
 	Game.set_ask(g, Game.get_ask(g) + delta)
-
-
-func _toggle_display(g: String) -> void:
-	var d: Array = Game.s["display"].duplicate()
-	if g in d:
-		if d.size() > 1:
-			d.erase(g)
-	else:
-		d.append(g)
-		if d.size() > 2:
-			d.pop_front()
-	Game.set_display(d)
 
 
 # ---------- afternoon ----------

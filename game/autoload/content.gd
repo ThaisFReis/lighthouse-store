@@ -6,6 +6,9 @@ const START_CASH := 90
 const START_TRUST := 5
 const MAX_TRUST := 10
 const START_STOCK := {"bread": 4, "candle": 4, "oil": 2, "blanket": 1}
+## The shop shelf: 2 rows by 3 columns, one unit of a good per slot (T-023).
+const SHELF_SLOTS := 6
+const START_SHELF := ["bread", "bread", "candle", "candle", "", ""]
 
 const GOODS := ["bread", "candle", "oil", "blanket"]
 const BUY_PRICE := {"bread": 3, "candle": 2, "oil": 4, "blanket": 6}

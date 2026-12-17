@@ -52,6 +52,7 @@ func _season(game, chain, content, kind: String, seed_i: int) -> Dictionary:
 				var n := 3 if kind == "spender" else 2
 				while n > 0 and not game.buy(g, n):
 					n -= 1
+		game.auto_shelf(["bread", "candle"])   # a player restocks the shelf every morning (T-023)
 		game.open_shop()
 		while game.customers_left():
 			var c: Dictionary = game.current_customer()

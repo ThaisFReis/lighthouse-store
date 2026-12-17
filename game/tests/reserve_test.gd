@@ -78,7 +78,7 @@ func _initialize() -> void:
 	var old: Dictionary = game.s.duplicate(true)
 	for k in ["marks", "concepts", "notebook", "liquidated_loss", "save_version"]:
 		old.erase(k)
-	var f := FileAccess.open(game.SAVE_PATH, FileAccess.WRITE)
+	var f := FileAccess.open(game.save_path, FileAccess.WRITE)
 	f.store_string(JSON.stringify(old))
 	f.close()
 	check(game.load_game(), "old save loads")
