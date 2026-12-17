@@ -4,10 +4,12 @@ extends Node
 signal changed
 
 const SAVE_PATH := "user://save.json"
-const SAVE_VERSION := 7
+const SAVE_VERSION := 9
 const SUPPLIER_STOCK := 6
 const SCARCE_SUPPLIER_STOCK := 2
 const CUSTOMERS_PER_DAY := 4
+## Units of stock left on the last day that count as buying too much.
+const PLANNING_LEFTOVER := 13
 
 var s: Dictionary = {}
 
@@ -28,7 +30,7 @@ func reset(season_seed: int = 0) -> void:
 		"log": [], "cash_at_dawn": Content.START_CASH, "trust_at_dawn": Content.START_TRUST,
 		"bought": {}, "customers": [], "cust_idx": 0, "market": [],
 		"night_choice": "", "night_extra": [], "gift_trust_given": false,
-		"save_version": SAVE_VERSION, "marks": {}, "concepts": {}, "notebook": [], "liquidated_loss": 0, "vault": 0.0, "vault_in": 0.0, "vault_hist": [], "broker_stake": 0, "ask": {}, "fund": {}, "built": {}, "terms": [],
+		"save_version": SAVE_VERSION, "marks": {}, "concepts": {}, "notebook": [], "liquidated_loss": 0, "vault": 0.0, "vault_in": 0.0, "vault_hist": [], "broker_stake": 0, "ask": {}, "fund": {}, "built": {}, "terms": [], "pots": [], "used": {},
 		"season_id": randi() if season_seed == 0 else hash(["season", season_seed]), "done_days": 0,
 	}
 
@@ -73,6 +75,13 @@ func load_game() -> bool:
 		s["ask"] = {}
 	for k in s["ask"]:
 		s["ask"][k] = int(s["ask"][k])
+	if typeof(s.get("used")) != TYPE_DICTIONARY:
+		s["used"] = {}
+	if typeof(s.get("pots")) != TYPE_ARRAY:
+		s["pots"] = []
+	for po in s["pots"]:
+		po["amount"] = int(po["amount"])
+		po["day"] = int(po["day"])
 	if typeof(s.get("terms")) != TYPE_ARRAY:
 		s["terms"] = []
 	for tm in s["terms"]:
@@ -721,11 +730,35 @@ func to_summary() -> void:
 	if s["day"] == Content.DAYS:
 		_see_concept("inflation", "lived")
 		_notebook_add("inflation_end")
+	if s["day"] == Content.DAYS:
+		_planning_and_risk()
 	if s["day"] == Content.DAYS and (s["vault"] > 0.0 or s["vault_in"] > 0.0):
 		_see_concept("compound", "lived")
 		_notebook_add("compound_end")
 	s["phase"] = "summary"
 	_commit()
+
+
+## Last-day Notebook entries for the two concepts that are about how the whole season was played.
+func _planning_and_risk() -> void:
+	var left := 0
+	for g in Content.GOODS:
+		left += int(s["stock"][g])
+	if left >= PLANNING_LEFTOVER:
+		_see_concept("planning", "seen")
+		_notebook_add("planning_waste")
+	else:
+		_see_concept("planning", "lived")
+		_notebook_add("planning_ok")
+	var ways := 0
+	for k in ["vault", "term", "pot"]:
+		ways += 1 if s["used"].get(k, false) else 0
+	if ways >= 2:
+		_see_concept("risk", "lived")
+		_notebook_add("risk_spread")
+	elif ways == 1:
+		_see_concept("risk", "seen")
+		_notebook_add("risk_one")
 
 
 # ---------- unexpected costs and the Caderno ----------
@@ -737,7 +770,7 @@ func _see_concept(id: String, level: String) -> void:
 
 
 func _notebook_def(id: String) -> Dictionary:
-	for table in [Content.NOTEBOOK, Content.NOTEBOOK_VAULT, Content.NOTEBOOK_TERM, Content.NOTEBOOK_INFLATION, Content.NOTEBOOK_SCAM, Content.NOTEBOOK_MARGIN]:
+	for table in [Content.NOTEBOOK, Content.NOTEBOOK_VAULT, Content.NOTEBOOK_TERM, Content.NOTEBOOK_POT, Content.NOTEBOOK_PLAN, Content.NOTEBOOK_RISK, Content.NOTEBOOK_INFLATION, Content.NOTEBOOK_SCAM, Content.NOTEBOOK_MARGIN]:
 		if table.has(id):
 			return table[id]
 	return {}
@@ -836,6 +869,7 @@ func vault_deposit(amount: int) -> bool:
 	s["cash"] -= amount
 	s["vault"] += amount
 	s["vault_in"] += amount
+	s["used"]["vault"] = true
 	_see_concept("compound", "seen")
 	_notebook_add("compound_first")
 	_commit()
@@ -916,6 +950,8 @@ func can_start_next_day() -> bool:
 func next_day() -> void:
 	vault_accrue()
 	_terms_accrue(is_last_day())
+	if is_last_day():
+		_pots_payout()
 	if not is_last_day():
 		_villagers_work()
 	if is_last_day():
@@ -1015,6 +1051,7 @@ func term_deposit(amount: int) -> bool:
 		return false
 	s["cash"] -= amount
 	s["terms"].append({"principal": amount, "value": float(amount), "age": 0})
+	s["used"]["term"] = true
 	_see_concept("liquidity", "seen")
 	_notebook_add("liquidity_first")
 	_commit()
@@ -1062,6 +1099,85 @@ func _terms_accrue(season_end: bool) -> void:
 		else:
 			keep.append(tm)
 	s["terms"] = keep
+
+
+# ---------- group pot "Vaquinha do farol" (T-013) ----------
+
+func pot_total() -> int:
+	var n := 0
+	for po in s["pots"]:
+		n += int(po["amount"])
+	return n
+
+
+## Locks coins in a work. They count as progress; they come back on the last day (plus a dividend if the work got built).
+func pot_in(id: String) -> int:
+	var n := 0
+	for po in s["pots"]:
+		if po["work"] == id:
+			n += int(po["amount"])
+	return n
+
+
+## How many more coins this player may lock in a work (half of its cost in total).
+func pot_room(id: String) -> int:
+	if not Content.WORKS.has(id) or work_built(id):
+		return 0
+	return maxi(0, int(floor(Content.WORKS[id]["cost"] * Content.POT_MAX_SHARE)) - pot_in(id))
+
+
+func pot_contribute(id: String, amount: int) -> bool:
+	if not Content.WORKS.has(id) or work_built(id) or amount <= 0 or amount > s["cash"] or amount > pot_room(id):
+		return false
+	var put := _add_to_work(id, amount)
+	if put <= 0:
+		return false
+	s["cash"] -= put
+	s["pots"].append({"work": id, "amount": put, "day": s["day"]})
+	s["used"]["pot"] = true
+	_see_concept("cooperation", "seen")
+	_notebook_add("coop_first")
+	_commit()
+	return true
+
+
+## Early exit: principal minus 20%, the fee goes to the works. Progress from this contribution is taken back from an unfinished work.
+func pot_exit(i: int) -> bool:
+	if i < 0 or i >= s["pots"].size():
+		return false
+	var po: Dictionary = s["pots"][i]
+	s["pots"].remove_at(i)
+	var fee := int(ceil(po["amount"] * Content.POT_EXIT_FEE - 0.000001))
+	s["cash"] += po["amount"] - fee
+	if not work_built(po["work"]):
+		s["fund"][po["work"]] = maxi(0, work_progress(po["work"]) - po["amount"])
+	_villagers_give(fee)
+	_notebook_add("coop_early")
+	add_log("Você saiu da vaquinha: %d moedas foram para as obras." % fee, "You left the pot: %d coins went to the works." % fee)
+	_commit()
+	return true
+
+
+## Last day: principal back; with the dividend (2% per day it stayed locked) when the work was built.
+func _pots_payout() -> void:
+	var met := false
+	var missed := false
+	for po in s["pots"]:
+		var out: int = po["amount"]
+		if work_built(po["work"]):
+			out += int(round(po["amount"] * Content.POT_DIVIDEND * (Content.DAYS - po["day"])))
+			met = true
+		else:
+			missed = true
+		s["cash"] += out
+		add_log("A vaquinha foi paga: +%d moedas." % out, "The pot was paid out: +%d coins." % out)
+	if met:
+		_see_concept("cooperation", "lived")
+		_notebook_add("coop_met")
+	elif missed:
+		_see_concept("cooperation", "lived")
+		_notebook_add("coop_missed")
+	s["pots"] = []
 
 
 # ---------- ending ----------

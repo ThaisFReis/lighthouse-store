@@ -899,8 +899,28 @@ func _works_panel() -> Control:
 				var b := _button(Loc.p("Doar %d", "Give %d") % a, _donate.bind(id, a), false, 0)
 				b.disabled = Game.s["cash"] < a
 				row.add_child(b)
+			var amt := mini(10, Game.pot_room(id))
+			var pb := _button(Loc.p("Vaquinha %d", "Pot %d") % amt, _pot_put.bind(id, amt), false, 0)
+			pb.disabled = amt <= 0 or Game.s["cash"] < amt
+			row.add_child(pb)
 		v.add_child(row)
+	v.add_child(_label(Loc.p("Vaquinha do farol: as moedas ficam trancadas até o dia %d e contam para a obra. Cada pessoa pode trancar até metade do custo da obra; o resto depende dos moradores. Meta batida: você recebe de volta mais 2%% por dia trancado (um bônus do jogo, não um investimento real). Meta perdida: só o seu dinheiro. Sair antes custa 20%%.",
+		"Lighthouse pot: coins stay locked until day %d and count toward the work. Each person may lock up to half of a work's cost; the rest depends on the villagers. Goal met: you get them back plus 2%% per locked day (a game bonus, not a real investment). Goal missed: only your money. Leaving early costs 20%%.") % Content.DAYS, 13, MUTED))
+	for i in Game.s["pots"].size():
+		var po: Dictionary = Game.s["pots"][i]
+		var r := _flow(8)
+		r.add_child(_label(Loc.p("Vaquinha: %d moedas em %s (desde o dia %d)", "Pot: %d coins in %s (since day %d)") % [po["amount"], Loc.s(Content.WORKS[po["work"]]["name"]), po["day"]], 14, INK, false))
+		r.add_child(_button(Loc.p("Sair (−20%)", "Leave (−20%)"), _pot_out.bind(i), false, 0))
+		v.add_child(r)
 	return p
+
+
+func _pot_put(id: String, a: int) -> void:
+	Game.pot_contribute(id, mini(a, Game.pot_room(id)))
+
+
+func _pot_out(i: int) -> void:
+	Game.pot_exit(i)
 
 
 func _term_panel() -> Control:
