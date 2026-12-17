@@ -43,6 +43,7 @@ var morning_panel := ""       # which object panel is open in the morning ("" = 
 var wood_cache := {}
 var top_left: Label
 var menu_btn: Button
+var tutorial_layer: Control
 var menu_layer: Control
 var hud_day: PanelContainer
 var hud_day_icon: TextureRect
@@ -197,7 +198,7 @@ func _layout_chrome() -> void:
 	bar.offset_left = 10 if compact else 24
 	bar.offset_right = -10 if compact else -24
 	bar.offset_top = 6 if compact else 10
-	top_left.visible = not compact and Game.s.get("phase", "title") != "title"
+	top_left.visible = false   # the title and the mode (local or testnet) live in the menu now
 
 
 func _process(delta: float) -> void:
@@ -244,14 +245,17 @@ func _make_theme() -> Theme:
 	th.set_constant("outline_size", "TooltipLabel", 0)
 	th.set_font_size("font_size", "TooltipLabel", 17)
 	th.set_stylebox("panel", "PanelContainer", _box(Color(PAPER, 0.97), EDGE, 14, 2, 16))
-	th.set_stylebox("normal", "Button", _box(PAPER_DARK, EDGE, 10, 2, 10))
-	th.set_stylebox("hover", "Button", _box(Color("f0dcae"), ACCENT, 10, 2, 10))
-	th.set_stylebox("pressed", "Button", _box(Color("d9c08a"), ACCENT_DARK, 10, 2, 10))
-	th.set_stylebox("disabled", "Button", _box(Color("e4dccb"), Color("d3c8b2"), 10, 2, 10))
-	th.set_stylebox("focus", "Button", _box(Color.TRANSPARENT, ACCENT, 10, 2, 10))
-	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		th.set_color(c, "Button", INK)
-	th.set_color("font_disabled_color", "Button", Color("9a8d7c"))
+	# every plain button is a small wooden plank (the paper-card buttons looked out of place on the dark scenes)
+	th.set_stylebox("normal", "Button", _plate("plate_hud_clean", 12, 14, 8))
+	th.set_stylebox("hover", "Button", _plate("plate_hud_clean", 12, 14, 8, Color(1.28, 1.16, 1.02)))
+	th.set_stylebox("pressed", "Button", _plate("plate_hud_clean", 12, 14, 8, Color(0.72, 0.66, 0.6)))
+	th.set_stylebox("disabled", "Button", _plate("plate_hud_clean", 12, 14, 8, Color(0.55, 0.5, 0.47, 0.8)))
+	th.set_stylebox("focus", "Button", _box(Color.TRANSPARENT, Color("ffd24a"), 6, 2, 0))
+	th.set_color("font_color", "Button", CREAM)
+	th.set_color("font_hover_color", "Button", Color.WHITE)
+	th.set_color("font_pressed_color", "Button", Color("e8c98d"))
+	th.set_color("font_focus_color", "Button", CREAM)
+	th.set_color("font_disabled_color", "Button", Color("8f7f6a"))
 	th.set_constant("separation", "VBoxContainer", 10)
 	th.set_constant("separation", "HBoxContainer", 10)
 	return th
@@ -309,9 +313,9 @@ func _button(text: String, cb: Callable, primary: bool = false, min_w: int = 0) 
 	b.custom_minimum_size = Vector2(min_w, 44)
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	if primary:
-		b.add_theme_stylebox_override("normal", _box(ACCENT, ACCENT_DARK, 10, 2, 10))
-		b.add_theme_stylebox_override("hover", _box(Color("e79a4e"), ACCENT_DARK, 10, 2, 10))
-		b.add_theme_stylebox_override("pressed", _box(ACCENT_DARK, ACCENT_DARK, 10, 2, 10))
+		b.add_theme_stylebox_override("normal", _plate("plate_hud_clean", 12, 14, 8, Color(1.32, 1.1, 0.78)))
+		b.add_theme_stylebox_override("hover", _plate("plate_hud_clean", 12, 14, 8, Color(1.5, 1.28, 0.95)))
+		b.add_theme_stylebox_override("pressed", _plate("plate_hud_clean", 12, 14, 8, Color(0.95, 0.78, 0.55)))
 		for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			b.add_theme_color_override(c, Color.WHITE)
 	return b
@@ -674,6 +678,9 @@ func _toggle_menu() -> void:
 	var resume := _wood_button(Loc.p("Continuar", "Resume"), _close_menu, 300, 24)
 	resume.name = "MenuResume"
 	v.add_child(resume)
+	var how_btn := _wood_button(Loc.p("Como jogar", "How to play"), func(): _close_menu(); _show_tutorial(), 300, 22)
+	how_btn.name = "MenuTutorial"
+	v.add_child(how_btn)
 	v.add_child(_menu_rule())
 	var lang_title := _label(Loc.p("Idioma", "Language"), 17, Color("e8c98d"), false)
 	lang_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -687,6 +694,9 @@ func _toggle_menu() -> void:
 		row.add_child(b)
 	v.add_child(row)
 	v.add_child(_menu_rule())
+	var mode := _label(Chain.backend_label(), 14, Color("c9b48b"), false)
+	mode.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(mode)
 	var home := _wood_button(Loc.p("Voltar ao início", "Back to the start"), func(): _close_menu(); Game.go_title(), 300, 22)
 	home.name = "MenuHome"
 	v.add_child(home)
@@ -711,6 +721,112 @@ func _menu_rule() -> Control:
 	return line
 
 
+## The first time the prologue ends the how-to-play tutorial opens over the first morning.
+func _leave_prologue(skip: bool) -> void:
+	if skip:
+		Game.skip_prologue()
+	else:
+		Game.end_prologue()
+	if not Game.tutorial_seen and Game.s["phase"] == "morning":
+		_show_tutorial()
+
+
+## The how-to-play steps: [title pt, title en, text pt, text en].
+const TUTORIAL := [
+	["De manhã, o estoque", "Morning: the stock room",
+		"O dia começa no estoque. Cada objeto abre uma área: o Fornecedor para comprar, os cofres e a Obra para cuidar do dinheiro, o Caderno para anotar.",
+		"The day starts in the stock room. Each object opens an area: the Supplier to buy, the vaults and the Works to look after your money, the Notebook to write in."],
+	["A vitrine", "The shelf",
+		"Passe pela porta para a loja e clique na estante. Arraste os produtos para as vagas (cabem 5 de cada) e ajuste o preço. Só o que está na estante é vendido.",
+		"Go through the door to the shop and click the shelf. Drag goods onto the slots (each holds 5) and set the price. Only what is on the shelf is sold."],
+	["À tarde, os clientes", "Afternoon: the customers",
+		"Abra a loja. Os clientes chegam um a um: proponha um preço ou deixe o cliente ir. A confiança da vila, nos corações do alto, mostra como você está indo.",
+		"Open the shop. Customers arrive one by one: propose a price or let them go. The village's trust, the hearts at the top, shows how you are doing."],
+	["O mar", "The sea",
+		"Todo dia o mar deixa um produto em falta no cais. Passe o mouse sobre o dia, no alto, para ver qual, e compre antes no Fornecedor.",
+		"Every day the sea leaves one good short at the quay. Hover over the day at the top to see which, and buy it beforehand at the Supplier."],
+]
+
+
+## The tutorial: a wooden board over a dimmed scene, one step at a time. Closing it (Esc, outside click or the last button) counts as seen.
+func _show_tutorial(step := 0) -> void:
+	_close_menu()
+	if tutorial_layer != null and is_instance_valid(tutorial_layer):
+		remove_child(tutorial_layer)
+		tutorial_layer.queue_free()
+	var last: bool = step >= TUTORIAL.size() - 1
+	var d: Array = TUTORIAL[step]
+	tutorial_layer = Control.new()
+	tutorial_layer.name = "TutorialLayer"
+	tutorial_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(tutorial_layer)
+	var dim := ColorRect.new()
+	dim.color = Color(0.03, 0.02, 0.05, 0.66)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed:
+			_close_tutorial())
+	tutorial_layer.add_child(dim)
+	var centre := CenterContainer.new()
+	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	centre.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tutorial_layer.add_child(centre)
+	var board := PanelContainer.new()
+	board.name = "TutorialBoard"
+	board.add_theme_stylebox_override("panel", _menu_style())
+	board.custom_minimum_size = Vector2(560, 0)
+	centre.add_child(board)
+	var v := _vbox(14)
+	board.add_child(v)
+	var banner := Control.new()
+	banner.custom_minimum_size = Vector2(0, 58)
+	var banner_tex := TextureRect.new()
+	banner_tex.texture = load("res://assets/ui/menu_banner.png")
+	banner_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	banner_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	banner_tex.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	banner_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	banner.add_child(banner_tex)
+	var title := _label(Loc.p(d[0], d[1]), 24, Color("fff3d6"), false)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	banner.add_child(title)
+	v.add_child(banner)
+	var body := _label(Loc.p(d[2], d[3]), 21, Color("fff3d6"), false)
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.custom_minimum_size = Vector2(430, 150)
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	body.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	v.add_child(body)
+	var count := _label("%d / %d" % [step + 1, TUTORIAL.size()], 16, Color("e8c98d"), false)
+	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(count)
+	var row := _hbox(12)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var back := _wood_button(Loc.p("Anterior", "Back"), _show_tutorial.bind(step - 1), 150, 20)
+	back.name = "TutorialBack"
+	back.disabled = step == 0
+	row.add_child(back)
+	var nxt := _wood_button(Loc.p("Começar", "Start") if last else Loc.p("Próximo", "Next"), _close_tutorial if last else _show_tutorial.bind(step + 1), 170, 22)
+	nxt.name = "TutorialNext"
+	row.add_child(nxt)
+	v.add_child(row)
+	v.add_child(_menu_gap(6))
+	tutorial_layer.modulate.a = 0.0
+	create_tween().tween_property(tutorial_layer, "modulate:a", 1.0, 0.12)
+
+
+func _close_tutorial() -> void:
+	Game.mark_tutorial_seen()
+	if tutorial_layer != null and is_instance_valid(tutorial_layer):
+		remove_child(tutorial_layer)
+		tutorial_layer.queue_free()
+	tutorial_layer = null
+
+
 func _close_menu() -> void:
 	if menu_layer != null and is_instance_valid(menu_layer):
 		menu_layer.queue_free()
@@ -724,6 +840,7 @@ func _refresh_hud(ph: String, phase_name: String) -> void:
 	hud_day.visible = show_day
 	hud_coin.visible = show_money
 	hud_trust.visible = show_money
+	hud_day.tooltip_text = _omen_line() if ph in ["morning", "afternoon", "broker"] else ""
 	hud_day_title.text = Loc.p("Dia %d de %d", "Day %d of %d") % [Game.s["day"], Content.DAYS]
 	hud_day_phase.text = phase_name
 	if compact and phase_name != "":
@@ -741,7 +858,7 @@ func _refresh_hud(ph: String, phase_name: String) -> void:
 	hud_trust.tooltip_text = Loc.p("Confiança da vila: %d de 10", "Village trust: %d of 10") % Game.s["trust"]
 	_clear(hud_hearts)
 	var n: int = clampi(int(Game.s["trust"]), 0, 10)
-	if compact:
+	if true:   # one heart and the number: ten hearts made the bar busy
 		var h := TextureRect.new()
 		h.texture = load("res://assets/ui/heart_on.png")
 		h.custom_minimum_size = Vector2(18, 18)
@@ -758,7 +875,7 @@ func _refresh_hud(ph: String, phase_name: String) -> void:
 			h.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			hud_hearts.add_child(h)
 		hud_trust_label.text = ""
-	hud_trust_label.visible = compact
+	hud_trust_label.visible = true
 
 
 func _build_stock_strip() -> void:
@@ -1042,6 +1159,10 @@ func _prologue_back() -> void:
 
 ## Click anywhere, Enter, Space or Right arrow turns the page; on the last page only the button opens the store.
 func _unhandled_key_input(event: InputEvent) -> void:
+	if tutorial_layer != null and is_instance_valid(tutorial_layer) and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+		_close_tutorial()
+		return
 	if menu_layer != null and is_instance_valid(menu_layer) and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
 		_close_menu()
@@ -1067,7 +1188,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_RIGHT]:
 		get_viewport().set_input_as_handled()
 		if _prologue_last():
-			Game.end_prologue()
+			_leave_prologue(false)
 		else:
 			_prologue_next()
 	elif event.keycode == KEY_LEFT:
@@ -1121,9 +1242,9 @@ func _screen_prologue() -> void:
 	if prologue_page > 0:
 		row.add_child(_wood_button(Loc.p("Voltar", "Back"), _prologue_back, 130, 20))
 	if Game.can_skip_prologue() and not last:
-		row.add_child(_wood_button(Loc.p("Pular", "Skip"), Game.skip_prologue, 130, 20))
+		row.add_child(_wood_button(Loc.p("Pular", "Skip"), _leave_prologue.bind(true), 130, 20))
 	if last:
-		row.add_child(_wood_button(Loc.p("Abrir o armazém", "Open the store"), Game.end_prologue, 260, 22))
+		row.add_child(_wood_button(Loc.p("Abrir o armazém", "Open the store"), _leave_prologue.bind(false), 260, 22))
 	else:
 		row.add_child(_wood_button(Loc.p("Continuar", "Continue"), _prologue_next, 190, 20))
 
@@ -1237,17 +1358,10 @@ func _screen_morning() -> void:
 			var open_btn := _wood_button(Loc.p("Abrir a loja", "Open the shop"), Game.open_shop, 260, 22)
 			open_btn.position = Vector2(640.0 - 130.0, 720.0 - 66.0)
 			scene.add_child(open_btn)
-	# the omen of the day and how to play this room
-	if not (morning_room == "shop" and shelf_focus):
-		var banner := _panel()
-		banner.add_theme_stylebox_override("panel", _box(Color("fbe9c6", 0.96), ACCENT, 12, 2, 8))
-		banner.add_child(_label(_omen_line(), 15, INK))
-		_place(banner, Rect2(480, 84, 960, 70))
-		scene.add_child(banner)
+	# the omen of the day is in the day plaque's tooltip and at the supplier; how to play is the tutorial (menu), not text on the scene
 	var how := _outlined(Label.new(), 14)
 	if in_stock:
-		how.text = Loc.p("Como jogar: de manhã arrume tudo no estoque: compre no Fornecedor, cuide do dinheiro nos cofres e na Obra e anote no Caderno. Depois passe pela porta para arrumar a vitrine e abrir a loja.",
-			"How to play: in the morning set everything up in the stock room: buy from the Supplier, look after your money in the vaults and the Works, and write in the Notebook. Then go through the door to arrange the shelf and open the shop.")
+		how.text = ""
 	else:
 		how.text = _shop_hint()
 		if Game.shelf_goods().is_empty() and shelf_pick == "":
