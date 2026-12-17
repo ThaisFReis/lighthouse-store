@@ -32,7 +32,7 @@ default_wallet = "dev"
 # default_wallet = "alice"
 
 [profile.futurenet.contracts]
-village = "4iBhwfDr53K5BxgKKeiTqXYLGu3QNfTa24CjkCyykqe5"
+village = "FWgLKuNQdEfQ1iVHjxJavszHhwKtvJ9WtqEPtZfMCynt"
 
 [profile.futurenet.wallets]
 

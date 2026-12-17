@@ -19,6 +19,13 @@ pub const START_COINS: u64 = 90;
 pub const COSTS: [u64; 4] = [30, 40, 50, 60];
 /// Leaving the pot early costs this share of the coins taken out; it goes to the work.
 pub const EXIT_FEE_PERCENT: u64 = 20;
+/// A game day is this many blocks (demo scale; the game's world day is 120 seconds).
+pub const DAY_BLOCKS: u64 = 10;
+/// Pot dividend per locked day, in tenths of a percent (2%), paid only when the work is built.
+pub const POT_DIVIDEND_PER_MILLE: u64 = 20;
+/// The term vault: 3 days at 3.5% a day, in tenths of a percent.
+pub const TERM_DAYS: u64 = 3;
+pub const TERM_PER_MILLE: u64 = 35;
 
 #[contract_exception]
 pub enum VillageError {
@@ -28,6 +35,9 @@ pub enum VillageError {
     OverPotCap = 4,
     ZeroAmount = 5,
     WorkFull = 6,
+    NotBuilt = 7,
+    AlreadyInTerm = 8,
+    NoTerm = 9,
 }
 
 #[derive(Event, Clone, Debug)]
@@ -53,6 +63,7 @@ pub struct Work {
     donors: Map<ContractAddress, Balance>,
     pot: Balance,
     pot_by: Map<ContractAddress, Balance>,
+    pot_since: Map<ContractAddress, Value<u64>>,
 }
 
 #[thruput_sdk::storage]
@@ -61,6 +72,12 @@ pub struct Village {
     coins: Map<ContractAddress, Balance>,
     claimed: Map<ContractAddress, Value<bool>>,
     works: Array<Node<Work>, 4>,
+    term: Map<ContractAddress, Balance>,
+    term_since: Map<ContractAddress, Value<u64>>,
+}
+
+fn height() -> u64 {
+    get_block_height().into_inner() as u64
 }
 
 fn check_work(work: u64) -> u32 {
@@ -124,6 +141,9 @@ impl Village {
             throw(VillageError::OverPotCap);
         }
         self.coins.at_mut(&me).decrease(amount as i128);
+        if mine == 0 {
+            item.pot_since.at_mut(&me).set(&height());
+        }
         item.pot_by.at_mut(&me).increase(amount as i128);
         item.pot.lazy_increase(amount as i128);
         log_event(&PotMoved { work, amount, locked: true });
@@ -178,5 +198,72 @@ impl Village {
     pub fn pot_of(&self, work: u64, who: ContractAddress) -> u64 {
         let w = check_work(work);
         self.works.at(w).pot_by.at(&who).get() as u64
+    }
+
+    /// Pays the pot dividend for the days the coins were locked, once the work is built.
+    pub fn pot_claim(&mut self, work: u64) -> u64 {
+        let w = check_work(work);
+        let me = get_caller();
+        let now = height();
+        let mut item = self.works.at_mut(w);
+        if item.left.get_remaining_capacity() > 0 {
+            throw(VillageError::NotBuilt);
+        }
+        let locked = item.pot_by.at(&me).get() as u64;
+        let since = item.pot_since.at(&me).try_get().unwrap_or(now);
+        let days = now.saturating_sub(since) / DAY_BLOCKS;
+        let pay = locked * POT_DIVIDEND_PER_MILLE * days / 1000;
+        if days > 0 {
+            item.pot_since.at_mut(&me).set(&(since + days * DAY_BLOCKS));
+        }
+        if pay > 0 {
+            self.coins.at_mut(&me).lazy_increase(pay as i128);
+        }
+        pay
+    }
+
+    /// Locks coins in the term vault. One term per player at a time.
+    pub fn term_deposit(&mut self, amount: u64) {
+        check_amount(amount);
+        let me = get_caller();
+        if self.term.at(&me).get() > 0 {
+            throw(VillageError::AlreadyInTerm);
+        }
+        self.coins.at_mut(&me).decrease(amount as i128);
+        self.term.at_mut(&me).increase(amount as i128);
+        self.term_since.at_mut(&me).set(&height());
+    }
+
+    /// Takes the term back. After the full term the player gets the principal and the yield. Leaving early
+    /// returns only the principal, and the yield accrued so far goes to `work` (as far as it still needs).
+    pub fn term_withdraw(&mut self, work: u64) -> u64 {
+        let w = check_work(work);
+        let me = get_caller();
+        let principal = self.term.at(&me).get() as u64;
+        if principal == 0 {
+            throw(VillageError::NoTerm);
+        }
+        let now = height();
+        let since = self.term_since.at(&me).get();
+        let days = (now.saturating_sub(since) / DAY_BLOCKS).min(TERM_DAYS);
+        let earned = principal * TERM_PER_MILLE * days / 1000;
+        self.term.at_mut(&me).decrease(principal as i128);
+        if days >= TERM_DAYS {
+            self.coins.at_mut(&me).lazy_increase((principal + earned) as i128);
+            return principal + earned;
+        }
+        self.coins.at_mut(&me).lazy_increase(principal as i128);
+        let mut item = self.works.at_mut(w);
+        let room = item.left.get_remaining_capacity().max(0) as u64;
+        let give = earned.min(room);
+        if give > 0 {
+            item.left.consume_capacity(give as i128);
+            item.raised.lazy_increase(give as i128);
+        }
+        principal
+    }
+
+    pub fn term_of(&self, who: ContractAddress) -> u64 {
+        self.term.at(&who).get() as u64
     }
 }

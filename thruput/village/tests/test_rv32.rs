@@ -73,3 +73,24 @@ fn pot_deposits_in_one_block_merge_rv32() {
     let (env, hash) = setup();
     common::pot_deposits_in_one_block_merge(&env, &hash);
 }
+
+#[test]
+#[ignore = "requires RV32 build — run via `thruput test`"]
+fn pot_dividend_needs_a_built_work_rv32() {
+    let (env, hash) = setup();
+    common::pot_dividend_needs_a_built_work(&env, &hash);
+}
+
+#[test]
+#[ignore = "requires RV32 build — run via `thruput test`"]
+fn term_pays_after_three_days_rv32() {
+    let (env, hash) = setup();
+    common::term_pays_after_three_days(&env, &hash);
+}
+
+#[test]
+#[ignore = "requires RV32 build — run via `thruput test`"]
+fn leaving_the_term_early_gives_the_yield_to_the_work_rv32() {
+    let (env, hash) = setup();
+    common::leaving_the_term_early_gives_the_yield_to_the_work(&env, &hash);
+}

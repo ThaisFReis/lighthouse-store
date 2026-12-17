@@ -57,3 +57,21 @@ fn pot_deposits_in_one_block_merge() {
     let (env, hash) = setup();
     common::pot_deposits_in_one_block_merge(&env, &hash);
 }
+
+#[test]
+fn pot_dividend_needs_a_built_work() {
+    let (env, hash) = setup();
+    common::pot_dividend_needs_a_built_work(&env, &hash);
+}
+
+#[test]
+fn term_pays_after_three_days() {
+    let (env, hash) = setup();
+    common::term_pays_after_three_days(&env, &hash);
+}
+
+#[test]
+fn leaving_the_term_early_gives_the_yield_to_the_work() {
+    let (env, hash) = setup();
+    common::leaving_the_term_early_gives_the_yield_to_the_work(&env, &hash);
+}

@@ -198,3 +198,68 @@ pub fn pot_deposits_in_one_block_merge(env: &TestEnvironmentHandle, hash: &SHA25
     env.advance_block();
     call(env, &a, "alice", |c| assert_eq!(c.pot_total(2), 40)).assert_success();
 }
+
+fn wait_days(env: &TestEnvironmentHandle, days: u64) {
+    for _ in 0..days * village::DAY_BLOCKS {
+        env.advance_block();
+    }
+}
+
+// The pot pays 2% of the locked coins per full day, but only once the work is built.
+pub fn pot_dividend_needs_a_built_work(env: &TestEnvironmentHandle, hash: &SHA256Hash) {
+    let a = deploy(env, hash);
+    claim(env, &a, "alice");
+    claim(env, &a, "bob");
+    call(env, &a, "alice", |c| c.pot_put(0, 10)).assert_success();
+    wait_days(env, 2);
+    call(env, &a, "alice", |c| assert!(c.try_pot_claim(0).is_err(), "not built yet")).assert_success();
+    call(env, &a, "bob", |c| c.donate(0, 30)).assert_success();
+    call(env, &a, "alice", |c| {
+        assert_eq!(c.pot_claim(0), 0, "10 coins x 2% x 2 days rounds down to 0");
+    })
+    .assert_success();
+    call(env, &a, "bob", |c| c.pot_put(1, 20)).assert_success();
+    call(env, &a, "alice", |c| c.pot_put(0, 5)).assert_success();
+    wait_days(env, 3);
+    call(env, &a, "alice", |c| {
+        let paid = c.pot_claim(0);
+        assert!(paid <= 1, "15 coins x 2% x 3 days = 0.9, rounds down to 0 or 1, got {paid}");
+    })
+    .assert_success();
+}
+
+pub fn term_pays_after_three_days(env: &TestEnvironmentHandle, hash: &SHA256Hash) {
+    let a = deploy(env, hash);
+    claim(env, &a, "alice");
+    call(env, &a, "alice", |c| c.term_deposit(60)).assert_success();
+    call(env, &a, "alice", |c| {
+        assert_eq!(c.term_of(who("alice")), 60);
+        assert_eq!(c.coins_of(who("alice")), 30);
+        assert!(c.try_term_deposit(10).is_err(), "one term at a time");
+    })
+    .assert_success();
+    wait_days(env, 3);
+    call(env, &a, "alice", |c| assert_eq!(c.term_withdraw(0), 60 + 6)).assert_success();
+    call(env, &a, "alice", |c| {
+        // 60 x 3.5% x 3 days = 6.3, rounded down.
+        assert_eq!(c.coins_of(who("alice")), 96);
+        assert_eq!(c.term_of(who("alice")), 0);
+        assert!(c.try_term_withdraw(0).is_err(), "nothing left to take");
+    })
+    .assert_success();
+}
+
+pub fn leaving_the_term_early_gives_the_yield_to_the_work(env: &TestEnvironmentHandle, hash: &SHA256Hash) {
+    let a = deploy(env, hash);
+    claim(env, &a, "alice");
+    call(env, &a, "alice", |c| c.term_deposit(80)).assert_success();
+    wait_days(env, 2);
+    call(env, &a, "alice", |c| assert_eq!(c.term_withdraw(1), 80)).assert_success();
+    call(env, &a, "alice", |c| {
+        // Principal back; the 2 days of yield (80 x 3.5% x 2 = 5.6, so 5) went to the bakery.
+        assert_eq!(c.coins_of(who("alice")), 90);
+        assert_eq!(c.raised(1), 5);
+        assert_eq!(c.left(1), 35);
+    })
+    .assert_success();
+}

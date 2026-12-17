@@ -17,7 +17,10 @@ Many players write to the same village work in the same block, and it never over
   (half of the work's cost) without touching anyone else's state. Leaving early costs 20%, paid to the work.
 - The contract is a ledger of game coins, not real tokens. Each player claims 90 coins once.
 
-Not ported yet: the pot's daily dividend and the three-day term vault.
+- The pot pays 2% of the locked coins per full day, only once the work is built (`pot_claim`). The three-day
+  term vault pays 3.5% a day (`term_deposit`, `term_withdraw`); leaving early returns the principal and gives
+  the yield accrued so far to a work. A "day" is 10 blocks here (`DAY_BLOCKS`), a demo scale: Futurenet
+  produced about one block per second in the smoke run, so a day lasts seconds, not the game's 120.
 
 ## Versions
 
@@ -30,7 +33,7 @@ the deployed address in `village/thruput.toml` may stop existing; redeploy from 
 
 ```bash
 cargo install thruput --version 0.48.0 --locked      # needs rustup and cargo
-cd village && thruput test                           # native and RV32 tests (8 each)
+cd village && thruput test                           # native and RV32 tests (11 each)
 thruput config use futurenet && thruput init --generate-key
 thruput airdrop --yes
 thruput deploy --fund 0.1 --init initialize --alias village --yes
