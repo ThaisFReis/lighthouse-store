@@ -652,6 +652,60 @@ const NOTEBOOK_POT := {
 	},
 }
 
+const NOTEBOOK_PLAN := {
+	"planning_ok": {
+		"concept": "planning",
+		"title": {"pt": "Caderno: comprou só o que vendeu", "en": "Notebook: you bought only what you sold"},
+		"lines": {
+			"pt": ["A temporada acabou com quase nada parado na prateleira: o que você comprou virou venda.",
+				"Planejar é comprar pensando na procura dos próximos dias, não só no preço de hoje.",
+				"Para tentar: veja quanto cada cliente costuma pedir antes de encher o estoque."],
+			"en": ["The season ended with almost nothing left on the shelf: what you bought became sales.",
+				"Planning is buying with the next days' demand in mind, not just today's price.",
+				"To try: see how much each customer usually asks for before filling the stock."],
+		},
+	},
+	"planning_waste": {
+		"concept": "planning",
+		"title": {"pt": "Caderno: dinheiro parado na prateleira", "en": "Notebook: money sitting on the shelf"},
+		"lines": {
+			"pt": ["Sobrou bastante mercadoria no último dia: moedas que você gastou e não voltaram.",
+				"Comprar demais prende dinheiro, e o que não sai da prateleira não paga o próximo imprevisto.",
+				"Para tentar: compre menos e mais vezes, e deixe uma folga no caixa."],
+			"en": ["A lot of goods were left on the last day: coins you spent that did not come back.",
+				"Buying too much ties up money, and what does not leave the shelf does not pay the next surprise.",
+				"To try: buy less, more often, and leave some room in your cash."],
+		},
+	},
+}
+
+const NOTEBOOK_RISK := {
+	"risk_one": {
+		"concept": "risk",
+		"title": {"pt": "Caderno: um só lugar para o dinheiro", "en": "Notebook: one place for the money"},
+		"lines": {
+			"pt": ["Você usou um único jeito de guardar: cofre livre, cofre a prazo ou vaquinha.",
+				"Cada um troca algo por retorno: o livre rende menos e libera, o prazo tranca, a vaquinha depende dos outros.",
+				"Para tentar: divida o dinheiro entre dois jeitos e compare o que cada um rendeu."],
+			"en": ["You used a single way to save: free vault, term vault or pot.",
+				"Each trades something for return: the free one earns less and lets you out, the term locks, the pot depends on others.",
+				"To try: split the money between two ways and compare what each earned."],
+		},
+	},
+	"risk_spread": {
+		"concept": "risk",
+		"title": {"pt": "Caderno: dividir o risco", "en": "Notebook: spreading the risk"},
+		"lines": {
+			"pt": ["Você usou mais de um jeito de guardar, com prazos e riscos diferentes.",
+				"Retorno maior costuma vir com algo em troca: dinheiro preso ou resultado que depende dos outros. Dividir protege de um único azar.",
+				"Para tentar: veja qual dos jeitos rendeu mais e qual teve mais risco de não pagar."],
+			"en": ["You used more than one way to save, with different terms and risks.",
+				"A higher return usually comes with a trade-off: locked money or a result that depends on others. Spreading protects against a single piece of bad luck.",
+				"To try: see which way earned the most and which had the most risk of not paying."],
+		},
+	},
+}
+
 const NOTEBOOK_INFLATION := {
 	"inflation_first": {
 		"concept": "inflation",

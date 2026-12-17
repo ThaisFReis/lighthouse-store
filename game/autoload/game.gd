@@ -4,10 +4,12 @@ extends Node
 signal changed
 
 const SAVE_PATH := "user://save.json"
-const SAVE_VERSION := 8
+const SAVE_VERSION := 9
 const SUPPLIER_STOCK := 6
 const SCARCE_SUPPLIER_STOCK := 2
 const CUSTOMERS_PER_DAY := 4
+## Units of stock left on the last day that count as buying too much.
+const PLANNING_LEFTOVER := 13
 
 var s: Dictionary = {}
 
@@ -28,7 +30,7 @@ func reset(season_seed: int = 0) -> void:
 		"log": [], "cash_at_dawn": Content.START_CASH, "trust_at_dawn": Content.START_TRUST,
 		"bought": {}, "customers": [], "cust_idx": 0, "market": [],
 		"night_choice": "", "night_extra": [], "gift_trust_given": false,
-		"save_version": SAVE_VERSION, "marks": {}, "concepts": {}, "notebook": [], "liquidated_loss": 0, "vault": 0.0, "vault_in": 0.0, "vault_hist": [], "broker_stake": 0, "ask": {}, "fund": {}, "built": {}, "terms": [], "pots": [],
+		"save_version": SAVE_VERSION, "marks": {}, "concepts": {}, "notebook": [], "liquidated_loss": 0, "vault": 0.0, "vault_in": 0.0, "vault_hist": [], "broker_stake": 0, "ask": {}, "fund": {}, "built": {}, "terms": [], "pots": [], "used": {},
 		"season_id": randi() if season_seed == 0 else hash(["season", season_seed]), "done_days": 0,
 	}
 
@@ -73,6 +75,8 @@ func load_game() -> bool:
 		s["ask"] = {}
 	for k in s["ask"]:
 		s["ask"][k] = int(s["ask"][k])
+	if typeof(s.get("used")) != TYPE_DICTIONARY:
+		s["used"] = {}
 	if typeof(s.get("pots")) != TYPE_ARRAY:
 		s["pots"] = []
 	for po in s["pots"]:
@@ -726,11 +730,35 @@ func to_summary() -> void:
 	if s["day"] == Content.DAYS:
 		_see_concept("inflation", "lived")
 		_notebook_add("inflation_end")
+	if s["day"] == Content.DAYS:
+		_planning_and_risk()
 	if s["day"] == Content.DAYS and (s["vault"] > 0.0 or s["vault_in"] > 0.0):
 		_see_concept("compound", "lived")
 		_notebook_add("compound_end")
 	s["phase"] = "summary"
 	_commit()
+
+
+## Last-day Notebook entries for the two concepts that are about how the whole season was played.
+func _planning_and_risk() -> void:
+	var left := 0
+	for g in Content.GOODS:
+		left += int(s["stock"][g])
+	if left >= PLANNING_LEFTOVER:
+		_see_concept("planning", "seen")
+		_notebook_add("planning_waste")
+	else:
+		_see_concept("planning", "lived")
+		_notebook_add("planning_ok")
+	var ways := 0
+	for k in ["vault", "term", "pot"]:
+		ways += 1 if s["used"].get(k, false) else 0
+	if ways >= 2:
+		_see_concept("risk", "lived")
+		_notebook_add("risk_spread")
+	elif ways == 1:
+		_see_concept("risk", "seen")
+		_notebook_add("risk_one")
 
 
 # ---------- unexpected costs and the Caderno ----------
@@ -742,7 +770,7 @@ func _see_concept(id: String, level: String) -> void:
 
 
 func _notebook_def(id: String) -> Dictionary:
-	for table in [Content.NOTEBOOK, Content.NOTEBOOK_VAULT, Content.NOTEBOOK_TERM, Content.NOTEBOOK_POT, Content.NOTEBOOK_INFLATION, Content.NOTEBOOK_SCAM, Content.NOTEBOOK_MARGIN]:
+	for table in [Content.NOTEBOOK, Content.NOTEBOOK_VAULT, Content.NOTEBOOK_TERM, Content.NOTEBOOK_POT, Content.NOTEBOOK_PLAN, Content.NOTEBOOK_RISK, Content.NOTEBOOK_INFLATION, Content.NOTEBOOK_SCAM, Content.NOTEBOOK_MARGIN]:
 		if table.has(id):
 			return table[id]
 	return {}
@@ -841,6 +869,7 @@ func vault_deposit(amount: int) -> bool:
 	s["cash"] -= amount
 	s["vault"] += amount
 	s["vault_in"] += amount
+	s["used"]["vault"] = true
 	_see_concept("compound", "seen")
 	_notebook_add("compound_first")
 	_commit()
@@ -1022,6 +1051,7 @@ func term_deposit(amount: int) -> bool:
 		return false
 	s["cash"] -= amount
 	s["terms"].append({"principal": amount, "value": float(amount), "age": 0})
+	s["used"]["term"] = true
 	_see_concept("liquidity", "seen")
 	_notebook_add("liquidity_first")
 	_commit()
@@ -1104,6 +1134,7 @@ func pot_contribute(id: String, amount: int) -> bool:
 		return false
 	s["cash"] -= put
 	s["pots"].append({"work": id, "amount": put, "day": s["day"]})
+	s["used"]["pot"] = true
 	_see_concept("cooperation", "seen")
 	_notebook_add("coop_first")
 	_commit()
