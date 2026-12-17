@@ -40,6 +40,33 @@ thruput deploy --fund 0.1 --init initialize --alias village --yes
 ../scripts/crowd.sh 6 1 10                           # 6 players give 10 each to the 40-coin work
 ```
 
+## Stress run (Futurenet, 2026-12-17, CLI 0.48.0, contract `Fx88PC6J...`)
+
+`scripts/stress.sh N op work amount` sends one transaction per player at the same moment, one profile per player,
+from one machine through the public RPC. Results (`pot_put`, 5 coins each, work 3):
+
+| Players | Landed | Blocks used | Per-call latency (min / median / max) |
+|--------:|-------:|------------:|---------------------------------------|
+| 20      | 20     | 1           | 4.1 / 4.2 / 4.3 s                     |
+| 50      | 50     | 2           | 4.5 / 4.9 / 8.9 s                     |
+| 100     | 100    | 4           | 3.9 / 9.9 / 14.3 s                    |
+
+Overfill rule under load: 100 players gave 1 coin each to a work with 59 left. Exactly 59 landed, `raised` ended
+at 60 and `left` at 0, so the work never overfilled. The other 41 got no clean refusal: the RPC kept them at
+`retry` (executor code 3) and then `unknown`, so a client sees a timeout, not a `WorkFull` error.
+
+What this does not show: it is one client machine, one public RPC and a shared test network, so it measures what
+that path accepts, not the capacity of the platform (the announced 7.02M payments/s is execution inside one
+validator, not end to end). Numbers will vary with Futurenet load.
+
+### Gotcha: fund the contract for its storage
+
+Storage locks native balance of the contract. A contract deployed with `--fund 0.1` ran out after a few dozen
+players: the next write failed with `{"status":"retry","error":{"source":"executor","code":3}}` and
+`recentFailure.cause = dbConflict ... insufficientFunds` on the contract address, then `unknown` after 15-40 s.
+Nothing in the CLI output says so. Look with `getTransactionStatus` (named params `{"transactionHash": ...}`),
+and top up with `thruput transfer <contract> 20`. After that the same calls landed in about 4 s.
+
 ## Result of the last live run (Futurenet, block 1315881)
 
 Six players tried to give 10 coins each to the bakery, which costs 40. Four donations landed in the same
