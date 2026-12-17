@@ -29,6 +29,10 @@ step "G6l term test"        "$GODOT" --headless --path game --script res://tests
 step "G6m pot test"         "$GODOT" --headless --path game --script res://tests/pot_test.gd
 step "G6n prologue test"    "$GODOT" --headless --path game --script res://tests/prologue_test.gd
 step "G6o shelf test"       "$GODOT" --headless --path game --script res://tests/shelf_test.gd
+step "G6p dock test"        "$GODOT" --headless --path game --script res://tests/dock_test.gd
+step "G6q works test"       "$GODOT" --headless --path game --script res://tests/works_test.gd
+step "G6r keeper test"      "$GODOT" --headless --path game --script res://tests/keeper_test.gd
+step "G6s shelf ui test"    "$GODOT" --headless --path game --script res://tests/shelf_ui_test.gd
 step "G7 web export"       bash -c "d=\$(mktemp -d) && $GODOT --headless --path game --export-release Web \$d/index.html >/dev/null 2>&1 && test -f \$d/index.wasm"
 step "G8 ops and bridge"   bash -c 'cd ops && npm ci --ignore-scripts >/dev/null 2>&1 && node --check keeper.mjs && node --check test-bridge.mjs && node --check ../web/chain.js && node test-vector.mjs'
 step "G11 repo guards"     scripts/check_repo.sh
