@@ -120,13 +120,18 @@ node test-bridge.mjs                               # runs web/chain.js against t
 - **Operator**: one admin key, run by the author on a personal machine. If it stops, testnet seasons
   stop advancing.
 - **Skip the wait** button exists only in local mode, for demos.
-- **Art and sound**: scenes are drawn in code and there is no audio. The title screen uses an
-  AI-generated art kit (see below).
+- **Art and sound**: the scenes (title, prologue, shop shelf, stock room, supplier dock, village
+  works, vault, term vault, notebook desk), the character portraits and the interface pieces are
+  AI-generated images (see "Art provenance"); the rest of the interface is drawn in code. There is
+  no audio in this build.
+- **Project Thruput experiment** (`thruput/`): a separate prototype of the village fund on Project
+  Thruput, a parallel-execution preview on Futurenet. It is not used by the game. See "Thruput
+  experiment" below.
 
 ## What the checks are
 
-`scripts/check.sh` runs formatting, lint, build, 19 contract tests and 14 Godot test scripts with
-6,309 headless checks at the time of writing (4,840 of them in the smoke test, which plays 40
+`scripts/check.sh` runs formatting, lint, build, 19 contract tests and 20 Godot test scripts with
+6,807 headless checks at the time of writing (4,840 of them in the smoke test, which plays 40
 random seasons). Most are range invariants of the local backend (cash never negative, the
 commitment verifies, save/load round trips, savings never return less than the principal apart
 from the documented exit fees). They are not independent oracles and do not prove the game is
@@ -139,11 +144,28 @@ balanced or fun. Balance was checked with scripted strategies, not with human pl
 - Vaquita, gamified savings pools with early-withdrawal penalties: SCF, Devfolio and ETHGlobal pages
   read on 2026-12-16. The "Vaquinha do farol" here is our own design for a game and shares no code.
 
+## Thruput experiment
+
+`thruput/` holds a Thruput contract (Rust to RV32, thruput-sdk 0.64.0, CLI 0.48.0) that rebuilds the
+village fund as a prototype: works with a fixed cost, a group pot with a per-player cap, a pot
+dividend and a term vault. It runs on Futurenet, a shared preview network that can be reset, and
+Soroban contracts do not run on it unchanged, so the playable game keeps using the Soroban contract
+above. The prototype has 11 native and 11 RV32 tests. On 2026-12-17, from one client machine through
+the public RPC, 20, 50 and 100 players each sent one transaction at the same moment and all landed
+(in 1, 2 and 4 blocks); when 100 players gave 1 coin each to a work with 59 coins left, exactly 59
+landed. That measures what this path accepted that day, not the capacity of the platform. One
+pitfall is written up in `thruput/README.md`: a contract that runs out of native balance stalls
+every write at `retry`, and only the status call says why.
+
 ## Art provenance
 
-The title-screen background, sign and button art were generated with Google Gemini image mode
-("Nano Banana") from text prompts written for this project, then processed by hand into
-transparent PNGs. No text is baked into any image.
+The title screen, the scenes, the character portraits and the interface pieces (signs, plaques,
+buttons, icons) were generated with Google Gemini image mode ("Nano Banana") from text prompts
+written for this project, then processed by hand (cut-outs into transparent images, scenes
+converted to WebP). No text is baked into any image. Fonts are open fonts under the SIL Open Font
+License 1.1, each with its licence file beside it in `game/assets/fonts`: Jersey 10, Nunito and
+Pixelify Sans. Dates, sources and file hashes are kept in the author's working notes, which are not part of this
+repository.
 
 ## License
 
