@@ -1,0 +1,150 @@
+# Project-local Thruput config.
+#
+# User-level defaults live in ~/.config/thruput/config.toml.
+# Profiles here merge with global profiles of the same name, and project
+# aliases override global aliases.
+
+# Follow the global default selected with `thruput config use <NAME> --global`.
+# To select a network only for this project, use `thruput config use <NAME> --project`.
+
+[profile.local]
+network = "local"
+# Set with `thruput wallet use <NAME> --profile local`.
+# default_wallet = "alice"
+
+[profile.local.contracts]
+# village = "11111111111111111111111111111111"
+
+# [profile.local.wallets.alice]
+# address = "11111111111111111111111111111111"
+# owner_public_key = "11111111111111111111111111111111"
+
+# Genesis parameter overrides read when the local profile is selected.
+# Use `THRUPUT_PROFILE=local thruput node` or `thruput test --integration --profile local`.
+# A `--network-config` flag replaces a value here.
+# [profile.local.network_config]
+# max_rv32_code_bytes = "256K"
+
+[profile.futurenet]
+network = "futurenet"
+default_wallet = "dev"
+# Set with `thruput wallet use <NAME> --profile futurenet`.
+# default_wallet = "alice"
+
+[profile.futurenet.contracts]
+village = "4iBhwfDr53K5BxgKKeiTqXYLGu3QNfTa24CjkCyykqe5"
+
+[profile.futurenet.wallets]
+
+[profile.futurenet.wallets.dev]
+address = "9xXw8GTmDu8yUkZ7dMp47vX7USsdHNjwAKducZPGJxFg"
+owner_public_key = "2KqJmXyWEFB8S9Mj4cBNZGd5izPHG3y44aZeaR4gp2Do"
+kind = "native"
+account_nonce = 0
+
+[profile.futurenet.wallets.crowd1]
+address = "9G5daoB8nuUKrV46rUMFv26bgSoC7ub4GoQLoFzmeNbf"
+owner_public_key = "4E1LAGSwPgAv66aBPJK1ZPWHLN3sGXsmJB1PPsMS7WM3"
+kind = "native"
+account_nonce = 0
+
+[profile.futurenet.wallets.crowd2]
+address = "62axYjWDGw3bV8Ge8x6xxNt8DRnUXW7eyu9AvHaPukqj"
+owner_public_key = "6L4utCruusLDFTRTBAhB1MFxT4Afn7i7Phzs2Er1WERS"
+kind = "native"
+account_nonce = 0
+
+[profile.futurenet.wallets.crowd3]
+address = "YT1VdFTv66Dgy3mX93Fpw9mq82sCPQfSGfFffxQWjJZ"
+owner_public_key = "D1FCe9eKZ79G1L89sbrBrr3v7UZDMuRQywk1jSNYoJme"
+kind = "native"
+account_nonce = 0
+
+[profile.futurenet.wallets.crowd4]
+address = "DERVuNy8AmGaRLbS9BeSF4usJNtJKw13BduzJuBDwhw"
+owner_public_key = "AsT7fUQQ8TtLWwkAtJZaFgu6BNkgnwE1cq75GpGDMsqg"
+kind = "native"
+account_nonce = 0
+
+[profile.futurenet.wallets.crowd5]
+address = "H6qaswSEb1HXhQKXMYbddXxDaV2gATtJkYhfB5Kn5nRA"
+owner_public_key = "C7dNacGP9jXzgjVtompaN19J95mDCdgb8P8MpCMtC1cC"
+kind = "native"
+account_nonce = 0
+
+[profile.futurenet.wallets.crowd6]
+address = "GhwmTqTiHR5b6KAcsc3HrLSEkXuP7Z1fGk2zETMv9Cc3"
+owner_public_key = "5TesTPEh5v7LvFen4zEAZDGpi9E9amdLfb5yH4m8Bnb8"
+kind = "native"
+account_nonce = 0
+
+[profile.crowd1]
+default_wallet = "crowd1"
+
+[profile.crowd1.wallets]
+
+[profile.crowd1.wallets.crowd1]
+address = "9G5daoB8nuUKrV46rUMFv26bgSoC7ub4GoQLoFzmeNbf"
+owner_public_key = "4E1LAGSwPgAv66aBPJK1ZPWHLN3sGXsmJB1PPsMS7WM3"
+kind = "native"
+account_nonce = 0
+
+[profile.crowd2]
+default_wallet = "crowd2"
+
+[profile.crowd2.wallets]
+
+[profile.crowd2.wallets.crowd2]
+address = "62axYjWDGw3bV8Ge8x6xxNt8DRnUXW7eyu9AvHaPukqj"
+owner_public_key = "6L4utCruusLDFTRTBAhB1MFxT4Afn7i7Phzs2Er1WERS"
+kind = "native"
+account_nonce = 0
+
+[profile.crowd3]
+default_wallet = "crowd3"
+
+[profile.crowd3.wallets]
+
+[profile.crowd3.wallets.crowd3]
+address = "YT1VdFTv66Dgy3mX93Fpw9mq82sCPQfSGfFffxQWjJZ"
+owner_public_key = "D1FCe9eKZ79G1L89sbrBrr3v7UZDMuRQywk1jSNYoJme"
+kind = "native"
+account_nonce = 0
+
+[profile.crowd4]
+default_wallet = "crowd4"
+
+[profile.crowd4.wallets]
+
+[profile.crowd4.wallets.crowd4]
+address = "DERVuNy8AmGaRLbS9BeSF4usJNtJKw13BduzJuBDwhw"
+owner_public_key = "AsT7fUQQ8TtLWwkAtJZaFgu6BNkgnwE1cq75GpGDMsqg"
+kind = "native"
+account_nonce = 0
+
+[profile.crowd5]
+default_wallet = "crowd5"
+
+[profile.crowd5.wallets]
+
+[profile.crowd5.wallets.crowd5]
+address = "H6qaswSEb1HXhQKXMYbddXxDaV2gATtJkYhfB5Kn5nRA"
+owner_public_key = "C7dNacGP9jXzgjVtompaN19J95mDCdgb8P8MpCMtC1cC"
+kind = "native"
+account_nonce = 0
+
+[profile.crowd6]
+default_wallet = "crowd6"
+
+[profile.crowd6.wallets]
+
+[profile.crowd6.wallets.crowd6]
+address = "GhwmTqTiHR5b6KAcsc3HrLSEkXuP7Z1fGk2zETMv9Cc3"
+owner_public_key = "5TesTPEh5v7LvFen4zEAZDGpi9E9amdLfb5yH4m8Bnb8"
+kind = "native"
+account_nonce = 0
+# village = "11111111111111111111111111111111"
+
+# [profile.futurenet.wallets.alice]
+# address = "11111111111111111111111111111111"
+# owner_public_key = "11111111111111111111111111111111"

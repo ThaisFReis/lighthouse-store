@@ -1,0 +1,44 @@
+# Thruput prototype: village fund and group pot
+
+An experiment, separate from the game. It ports two shared mechanics of The Lighthouse Store (the village
+fund and the group pot) to [Project Thruput](https://www.thruput.network/), a technology preview
+(alpha-pre.1) whose shared test network is called Futurenet. The shipped game still runs on the Soroban
+contract in `contracts/`. Nothing here is wired into the game yet.
+
+## What it shows
+
+Many players write to the same village work in the same block, and it never overfills:
+
+- `Work.left` is a `CapacityConstraint` holding what the work still needs. Donations in one block all
+  consume it and the runtime leaves out whatever would not fit.
+- `raised` and each donor's total are `Balance` values changed by deltas (`lazy_increase`), so
+  concurrent donations merge instead of queueing.
+- The pot keeps each player's locked coins in their own `Map` entry, which gives a per-player cap
+  (half of the work's cost) without touching anyone else's state. Leaving early costs 20%, paid to the work.
+- The contract is a ledger of game coins, not real tokens. Each player claims 90 coins once.
+
+Not ported yet: the pot's daily dividend and the three-day term vault.
+
+## Versions
+
+Futurenet platform 0.1.38 documents CLI 0.48.0, which pins SDK 0.64.0 (`village/Cargo.toml`). A contract built
+with CLI 0.49.1 and SDK 0.67.0 was accepted by the RPC but dropped by the executor (error source `executor`,
+code 200) three times; the same template built with CLI 0.48.0 deployed at once. Futurenet "can be reset", so
+the deployed address in `village/thruput.toml` may stop existing; redeploy from `village/` if so.
+
+## Run it
+
+```bash
+cargo install thruput --version 0.48.0 --locked      # needs rustup and cargo
+cd village && thruput test                           # native and RV32 tests (8 each)
+thruput config use futurenet && thruput init --generate-key
+thruput airdrop --yes
+thruput deploy --fund 0.1 --init initialize --alias village --yes
+../scripts/crowd.sh 6 1 10                           # 6 players give 10 each to the 40-coin work
+```
+
+## Result of the last live run (Futurenet, block 1315881)
+
+Six players tried to give 10 coins each to the bakery, which costs 40. Four donations landed in the same
+block, the work ended with `raised=40 left=0`, and the two that did not fit kept their 90 coins.
+This is one run on a shared test network, not a benchmark.
