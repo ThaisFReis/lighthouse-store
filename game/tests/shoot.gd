@@ -54,13 +54,60 @@ func _run(main) -> void:
 	Game.buy("oil", 1)
 	main._go_room("shop")
 	await _shot(main, "02a_shop")
+	main._toggle_menu()
+	await _shot(main, "02a1_menu")
+	main._close_menu()
+	main._set_shelf_focus(true)
+	await _shot(main, "02a2_shelf_focus")
+	Game.s["stock"]["bread"] = 9
+	Game.place_on_shelf(1, "bread", 5)
+	main.shelf_sel = 1
+	main._render()
+	await _shot(main, "02a3_slot_panel")
+	main.shelf_sel = -1
 	main.shelf_pick = "oil"
 	main._render()
 	await _shot(main, "02b_morning_pick")
 	main.shelf_pick = ""
+	main._set_shelf_focus(false)
+	var kept: Array = Game.s["shelf"].duplicate()
+	Game.clear_shelf()
+	await _shot(main, "02b2_shop_empty")
+	Game.s["shelf"] = kept
 	Game.place_on_shelf(4, "oil")
+	await _shot(main, "02b3_shop_full")
 	main._go_room("stock")
-	for id in ["supplier", "works", "vault", "term", "ledger"]:
+	# resizing the window must keep the objects on the scene
+	main._go_room("stock")
+	main.get_window().size = Vector2i(1000, 720)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await _shot(main, "02g_resized_stock")
+	main.get_window().size = Vector2i(1280, 720)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	main._go_room("dock")
+	await _shot(main, "02d_dock_greet")
+	main._buy_from_sailor("bread", 1)
+	await _shot(main, "02e_dock_bought")
+	main._buy_from_sailor(Game.scarce_good(), 1)
+	await _shot(main, "02f_dock_scarce")
+	main._go_room("works")
+	await _shot(main, "02h_works_greet")
+	main._works_donate("quay", 10)
+	await _shot(main, "02i_works_donated")
+	main._go_room("vault")
+	await _shot(main, "02j_vault")
+	main._keeper_act("save", Game.vault_deposit.bind(10))
+	await _shot(main, "02k_vault_saved")
+	main._go_room("term")
+	await _shot(main, "02l_term")
+	main._keeper_act("lock", Game.term_deposit.bind(10))
+	await _shot(main, "02m_term_locked")
+	main._go_room("ledger")
+	await _shot(main, "02n_ledger")
+	main._go_room("stock")
+	for id in []:
 		main.morning_panel = id
 		main._render()
 		await _shot(main, "02c_morning_%s" % id)
