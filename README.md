@@ -1,40 +1,75 @@
 # The Lighthouse Store (Armazém do Farol)
 
-A cozy shop at the foot of a lighthouse, with a dark side. By day you buy from the supplier, set the
-window display and serve villagers. At night the whole coast faces the same dilemma, and the shop
-remembers what you chose. Built for **Stellar Hacks: Full Orbit**.
+A cozy shop at the foot of a lighthouse, with a dark side. By day you buy from the supplier, set
+prices, haggle with villagers and decide where your coins go. At night the whole coast faces the
+same dilemma, and the shop remembers what you chose. Built for **Stellar Hacks: Full Orbit**.
 
-- Godot 4.7 (GDScript), exported to the web. Bilingual: pt-BR and English.
-- A Soroban contract keeps the **world clock** and the **shared night event** on Stellar testnet.
+It is a game and a simulator. Coins, prices and rates are make-believe and compressed on purpose
+(one world day stands for about a month in the text). Nothing here is financial advice, and nothing
+has real value: the chain part runs on **Stellar testnet only**.
+
+- Godot 4.7 (GDScript), exported to the web. Bilingual: pt-BR and English (the game picks the
+  device language; Portuguese locales get pt-BR, everything else gets English; a button switches).
+- A Soroban contract keeps the **world clock**, the **shared night event** and an opt-in
+  **anonymous result** on Stellar testnet.
 - Playable offline: a local backend simulates the same clock and commit-reveal.
+- Live build (GitHub Pages): https://thaisfreis.github.io/lighthouse-store/ . The testnet mode only
+  advances while the author's season operator is running (see "Trust model").
+
+## What you play
+
+Seven world days: morning (supplier, display, prices), afternoon (customers and haggling), night
+(a choice with a cost), summary. Around that loop sit the money ideas the game lets you live and
+write down in the "Caderno do Farol" notebook (nine of them: emergency reserve, compound interest,
+inflation, scams and easy promises, liquidity, saving together, margin and average cost, planning,
+risk and return). The game does not claim to measure learning.
 
 ## How the chain is used
 
-The season is 7 "world days". An on-chain counter advances by a clock (24 h in production, a few
-minutes in demo mode). You can play up to the current world day, never beyond it, and missed
-nights can be caught up without punishment.
+The season is 7 "world days". An on-chain clock advances (24 h in real mode, 2 minutes in the demo
+mode). You can play up to the current world day, never beyond it, and missed nights can be caught
+up without punishment.
 
 Each day's event ("omen": which good is scarce) is drawn ahead of time and **sealed** with a
-commitment `sha256(day u32 BE | omen u32 BE | salt 32 bytes)`. The operator reveals it when that
-world day begins, and the contract checks it against the commitment. So the draw cannot be changed
-once set, and the game shows "verified" next to the day. The player's night choice is recorded
-on-chain (`play_night`, once per player per day).
+commitment `sha256(day u32 BE | omen u32 BE | salt 32 bytes)`. A commitment cannot be added once its
+day has started. The operator reveals the omen when that world day begins and the contract checks it
+against the commitment; the game shows "verified" next to the day. The preimage is identical in Rust,
+JavaScript and GDScript (golden vector test).
+
+Your night choice is recorded on-chain (`play_night`, once per player per day), and after the night
+the game shows how many players made the same choice. At the end of a season you may send four
+yes/no marks about how you played (reserve before the surprises, vault day, fell for the scam) with
+one button. Marks leave your device only then, are public and permanent, and are tied only to a
+throw-away key.
 
 Luck lives only in the shared night event, never in item drops. There is no prize pot and no
-pay-to-skip. Testnet only.
+pay-to-skip.
 
 | Piece | Where |
 | --- | --- |
 | Contract (Rust, soroban-sdk 30) | `contracts/world` |
 | Game (Godot) | `game` |
 | Browser bridge to the contract | `web/chain.js` |
-| Season operator (commit / reveal) | `ops/keeper.mjs` |
+| Season operator (commit / reveal / new season) | `ops/keeper.mjs` |
 | Web export | `web` |
+| Page publishing | `scripts/publish_pages.sh` |
 
-Deployed on testnet: contract `CCDNQAO67KDYVGFXLPJJZX7OSPTLG2W2PNAYOJMAVK5GO76OE3DXS626`
-([view](https://lab.stellar.org/r/testnet/contract/CCDNQAO67KDYVGFXLPJJZX7OSPTLG2W2PNAYOJMAVK5GO76OE3DXS626)).
-That season used 300-second world days, so it has already ended. `init` runs once per contract:
-for a new season, deploy a new instance (below).
+Deployed on testnet (v2 contract): `CCDNQAO67KDYVGFXLPJJZX7OSPTLG2W2PNAYOJMAVK5GO76OE3DXS626`
+([view](https://lab.stellar.org/r/testnet/contract/CCDNQAO67KDYVGFXLPJJZX7OSPTLG2W2PNAYOJMAVK5GO76OE3DXS626)),
+first season started by init transaction `9f522a3911b7c6016a2b73fdc42107b70ab5586e1440f219166df48d9bdcddd5`
+on 2026-12-16 with 120-second world days. The v1 contract from earlier in the week is abandoned.
+Seasons roll on the same contract: when one ends, the operator calls `new_season`.
+
+## Trust model
+
+- **One operator.** A single admin key draws every omen, knows it before the day starts, seals it
+  and reveals it. The commit-reveal guarantees that a revealed omen matches what was sealed and that
+  nothing can be sealed after its day started. It does not make the operator impartial, and the
+  operator can stop revealing.
+- **Anyone can read the chain.** Counts per choice and the marks summary are public.
+- **Guest key.** The browser makes a throw-away key and funds it with friendbot. There are no
+  passkeys or fee relayer.
+- **Testnet.** Coins in the game are not tokens. Nothing of value moves.
 
 ## Run it
 
@@ -43,18 +78,18 @@ Needs Godot 4.7 with web export templates.
 ```bash
 godot --path game                 # play locally (local backend)
 godot --headless --path game --script res://tests/smoke_test.gd   # 40 simulated seasons
-cd contracts/world && cargo test  # 9 contract tests
+cd contracts/world && cargo test  # contract tests
+scripts/check.sh                  # every gate (needs stellar-cli 30 on PATH or STELLAR_CLI)
 ```
 
-Web build, with the testnet option enabled:
+Web build with the testnet option:
 
 ```bash
 godot --headless --path game --export-release Web ../web/index.html
 cd web && python3 -m http.server 8765    # open http://127.0.0.1:8765
 ```
 
-Choose "Stellar testnet" on the title screen. The page creates a guest key in `localStorage` and
-funds it with friendbot.
+Choose "Details", then "Stellar testnet". The page creates a guest key in `localStorage`.
 
 ## Run your own season
 
@@ -64,10 +99,10 @@ Needs stellar-cli 30+ (soroban-sdk 30 will not build with older versions) and No
 cd contracts/world && stellar contract build
 stellar contract deploy --wasm target/wasm32v1-none/release/world.wasm --source <identity> --network testnet
 # put the new contract ID in ops/deployment.json and web/config.json
-cd ops && npm install
+cd ops && npm ci
 export ADMIN_SECRET=<secret of the operator identity>
 node keeper.mjs init --day-len 120 --delay 60     # first season of a fresh contract (86400 for real days)
-node keeper.mjs run                                # reveals each day and starts the next season when one ends
+node keeper.mjs run                                # reveals each day and starts the next season
 node keeper.mjs status
 node test-bridge.mjs                               # runs web/chain.js against the contract
 ```
@@ -75,19 +110,42 @@ node test-bridge.mjs                               # runs web/chain.js against t
 ## What is mocked or not built (declared)
 
 - **Local backend**: simulated clock and commit-reveal, same preimage as the contract. Used offline.
-- **Market peers**: the afternoon "other shops" offers are simulated. They are not other players and
-  there is no order book integration yet.
-- **Guest key**: the browser uses a throw-away friendbot-funded key. Passkey smart accounts and a
-  fee relayer are the production path and are not built.
-- **Operator**: one admin key commits and reveals. A single operator is a trust assumption; the
-  commit-reveal only guarantees the draw cannot be altered after sealing.
+- **Villagers, customers and the Tide Broker**: scripted characters, not players. The village
+  works and the Village Fund are simulated (villagers add coins on a fixed rule); the group pot
+  dividend is a game rule paid by the game, not by other players.
+- **Market peers**: the afternoon "other shops" offers are simulated.
+- **Financial products**: vaults, the term vault and the pot are game mechanics with compressed
+  rates. They are not real products, rates or advice.
+- **Guest key**: throw-away key, no passkeys, no fee relayer.
+- **Operator**: one admin key, run by the author on a personal machine. If it stops, testnet seasons
+  stop advancing.
 - **Skip the wait** button exists only in local mode, for demos.
-- Art is procedural (drawn in code); there is no audio yet.
+- **Art and sound**: scenes are drawn in code and there is no audio. The title screen uses an
+  AI-generated art kit (see below).
 
-## Verified
+## What the checks are
 
-- Contract: 9 unit tests pass.
-- Game logic: 4,840 checks across 40 random seasons, all three endings reachable, every day's omen
-  verified against its commitment, save/load round trip.
-- Testnet: deployed, 7 commitments sealed, reveals checked on-chain, `play_night` recorded from the
-  browser bridge, web export loads and detects the bridge.
+`scripts/check.sh` runs formatting, lint, build, 19 contract tests and 14 Godot test scripts with
+6,309 headless checks at the time of writing (4,840 of them in the smoke test, which plays 40
+random seasons). Most are range invariants of the local backend (cash never negative, the
+commitment verifies, save/load round trips, savings never return less than the principal apart
+from the documented exit fees). They are not independent oracles and do not prove the game is
+balanced or fun. Balance was checked with scripted strategies, not with human players.
+
+## Prior work read
+
+- PigFi, a savings and financial-education app for Brazilian families on Stellar: README and listing
+  read on 2026-12-16 (`github.com/ChatPay-Go-Labs-Oficial/SmartPig_Stellar-37o`, `stellarlight.xyz/project/pigfi`).
+- Vaquita, gamified savings pools with early-withdrawal penalties: SCF, Devfolio and ETHGlobal pages
+  read on 2026-12-16. The "Vaquinha do farol" here is our own design for a game and shares no code.
+
+## Art provenance
+
+The title-screen background, sign and button art were generated with Google Gemini image mode
+("Nano Banana") from text prompts written for this project, then processed by hand into
+transparent PNGs. No text is baked into any image.
+
+## License
+
+MIT, see `LICENSE`. Third-party files (the Stellar SDK bundle, Godot web templates) keep their own
+licenses.

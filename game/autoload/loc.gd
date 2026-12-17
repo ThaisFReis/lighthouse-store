@@ -7,6 +7,15 @@ signal language_changed
 var lang := "pt"
 
 
+func _ready() -> void:
+	lang = detect(OS.get_locale_language())
+
+
+## Portuguese locales get pt-BR, everything else gets English (DEC-005, DEC-024).
+func detect(locale_language: String) -> String:
+	return "pt" if locale_language.to_lower().begins_with("pt") else "en"
+
+
 func set_lang(l: String) -> void:
 	if l != lang:
 		lang = l
