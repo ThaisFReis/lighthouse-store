@@ -426,6 +426,37 @@ const VILLAGER_DAILY := 6
 const QUAY_EXTRA_STOCK := 2
 const BAKERY_BREAD_DISCOUNT := 0.1
 const WORK_ORDER := ["quay", "bakery", "school", "lantern"]
+
+## Decoration store (T-037, DEC-032). Same order and base prices as the `world` contract (DECOR_BASE).
+## The price in coins is the base scaled by the day rate over the season's reference rate, rounded up.
+const DECOR_BAND := 0.15   # the day rate moves at most 15% from the day before
+const DECOR_SHARE := 0.5   # share of a price that goes to the village works (rounded down)
+const DECOR := [
+	{"id": "painting", "base": 20, "name": {"pt": "Quadro do farol", "en": "Lighthouse painting"}, "note": {"pt": "confiança +1, uma vez", "en": "trust +1, once"}},
+	{"id": "clock", "base": 15, "name": {"pt": "Relógio de parede", "en": "Wall clock"}, "note": {"pt": "cofre rende +0,1 ponto ao dia", "en": "the vault yields +0.1 point a day"}},
+	{"id": "fern", "base": 10, "name": {"pt": "Samambaia", "en": "Fern"}, "note": {"pt": "cofre a prazo rende +0,1 ponto ao dia", "en": "the term vault yields +0.1 point a day"}},
+	{"id": "bottle", "base": 25, "name": {"pt": "Navio na garrafa", "en": "Ship in a bottle"}, "note": {"pt": "o fornecedor sobe 0,1 ponto a menos ao dia", "en": "the supplier rises 0.1 point less a day"}},
+	{"id": "rug", "base": 15, "name": {"pt": "Tapete trançado", "en": "Braided rug"}, "note": {"pt": "taxa de saída da vaquinha 1 ponto menor", "en": "pot exit fee 1 point lower"}},
+	{"id": "lights", "base": 30, "name": {"pt": "Luzinhas", "en": "String lights"}, "note": {"pt": "dividendo da vaquinha +0,5 ponto ao dia", "en": "the pot dividend is +0.5 point a day"}},
+]
+## Where each piece hangs in the shop scene (1920x1080 design space); the same numbers as assets/decor/layout.json.
+const DECOR_RECTS := {
+	"painting": Rect2(312.9, 392.9, 205.0, 172.1),
+	"clock": Rect2(1429.3, 433.6, 152.1, 152.1),
+	"fern": Rect2(1433.6, 687.9, 187.1, 187.1),
+	"bottle": Rect2(1245.7, 627.1, 174.3, 103.6),
+	"rug": Rect2(729.3, 945.7, 465.0, 114.3),
+	"lights": Rect2(588.6, 139.3, 707.9, 142.9),
+}
+## One small change per piece, on numbers the game already has. Each piece is bought once, so these cannot stack.
+const DECOR_BONUS := {
+	"painting": {"trust": 1},
+	"clock": {"vault_rate": 0.001},
+	"fern": {"term_rate": 0.001},
+	"bottle": {"supplier_inflation": -0.001},
+	"rug": {"pot_exit_fee": -0.01},
+	"lights": {"pot_dividend": 0.005},
+}
 const WORKS := {
 	"quay": {"cost": 30, "name": {"pt": "O cais", "en": "The quay"}, "effect": {"pt": "mais mercadoria rara no fornecedor", "en": "more of the scarce good at the supplier"}},
 	"bakery": {"cost": 40, "name": {"pt": "A padaria", "en": "The bakery"}, "effect": {"pt": "pão 10% mais barato no fornecedor", "en": "bread 10% cheaper at the supplier"}},

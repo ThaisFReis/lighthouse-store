@@ -1366,6 +1366,7 @@ func _screen_morning() -> void:
 			_hotspot(scene, "", o[1], Loc.p(o[2], o[3]), _go_room.bind("dock" if o[0] == "supplier" else o[0]), o[0])
 		_hotspot(scene, "", STOCK_DOOR, Loc.p("Loja", "Shop"), _go_room.bind("shop"), "door")
 	else:
+		_build_decor(scene, shelf_focus)
 		_build_shelf(scene, shelf_focus)
 		if shelf_focus:
 			_stock_drawer(scene)
@@ -1387,6 +1388,11 @@ func _screen_morning() -> void:
 			var open_btn := _wood_button(Loc.p("Abrir a loja", "Open the shop"), Game.open_shop, 260, 22)
 			open_btn.position = Vector2(640.0 - 130.0, 720.0 - 66.0)
 			scene.add_child(open_btn)
+			var decor_btn := _button(Loc.p("Decorar", "Decorate"), _open_morning_panel.bind("decor"), false, 150)
+			decor_btn.name = "DecorButton"
+			decor_btn.tooltip_text = Loc.p("Compre enfeites para a loja: cada um dá um pequeno bônus", "Buy decorations for the shop: each gives a small bonus")
+			decor_btn.position = Vector2(640.0 + 130.0 + 20.0, 720.0 - 58.0)
+			scene.add_child(decor_btn)
 	# the omen of the day is in the day plaque's tooltip and at the supplier; how to play is the tutorial (menu), not text on the scene
 	var how := _outlined(Label.new(), 14)
 	if in_stock:
@@ -1398,7 +1404,7 @@ func _screen_morning() -> void:
 	how.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	how.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if morning_room == "shop" and shelf_focus:
+	if morning_room == "shop" and (shelf_focus or Game.decor_owned("lights")):   # the string lights hang where the hint usually sits
 		_place(how, Rect2(420, 92, 1180, 40))
 	else:
 		_place(how, Rect2(400, 204, 1120, 70))
@@ -2089,7 +2095,7 @@ func _morning_modal(stage: Control) -> void:
 	var v := _vbox(8)
 	frame.add_child(v)
 	var titles := {"supplier": ["Fornecedor", "Supplier"], "works": ["Obra da vila", "Village works"], "vault": ["Cofre da vila", "Village vault"],
-		"term": ["Cofre a prazo", "Term vault"], "ledger": ["Caderno do Farol", "Lighthouse notebook"]}
+		"term": ["Cofre a prazo", "Term vault"], "ledger": ["Caderno do Farol", "Lighthouse notebook"], "decor": ["Decoração", "Decorations"]}
 	v.add_child(_label(Loc.p(titles[morning_panel][0], titles[morning_panel][1]), 24, INK, false))
 	var inner: Control
 	match morning_panel:
@@ -2097,6 +2103,7 @@ func _morning_modal(stage: Control) -> void:
 		"works": inner = _works_panel()
 		"vault": inner = _vault_panel(true)
 		"term": inner = _term_panel()
+		"decor": inner = _decor_panel()
 		_: inner = _ledger_panel()
 	inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var sc := ScrollContainer.new()
@@ -2107,7 +2114,9 @@ func _morning_modal(stage: Control) -> void:
 	v.add_child(sc)
 	var foot := _hbox()
 	foot.alignment = BoxContainer.ALIGNMENT_CENTER
-	foot.add_child(_wood_button(Loc.p("Fechar", "Close"), _close_morning_panel, 200, 20))
+	var close_btn := _wood_button(Loc.p("Fechar", "Close"), _close_morning_panel, 200, 20)
+	close_btn.name = "DecorClose" if morning_panel == "decor" else "PanelClose"
+	foot.add_child(close_btn)
 	v.add_child(foot)
 
 
@@ -2129,6 +2138,74 @@ func _supplier_panel(dock := false) -> Control:
 			row.add_child(b)
 		sup.add_child(row)
 	return sup
+
+
+## The owned decorations, drawn in the shop at the spots they were painted for. In shelf focus they follow the zoom.
+func _build_decor(stage: Control, focus: bool) -> void:
+	for d in Content.DECOR:
+		if not Game.decor_owned(d["id"]):
+			continue
+		var tr := TextureRect.new()
+		tr.name = "Decor_" + d["id"]
+		tr.texture = _tex("res://assets/decor/%s.png" % d["id"])
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_place(tr, _fx(Content.DECOR_RECTS[d["id"]], focus))
+		stage.add_child(tr)
+
+
+## The decoration store: the day's rate, and the six pieces with their price today, what each gives and a Buy button.
+func _decor_panel() -> Control:
+	var v := _vbox(8)
+	var ppm := Game.decor_index_ppm(Game.decor_day())
+	var idx := float(ppm) / 1000000.0
+	var shown := ("%.2f" % idx).replace(".", Loc.p(",", "."))
+	var rate_text: String
+	if ppm < 0:
+		rate_text = Loc.p("Ainda não há cotação para hoje: ela é fixada quando o oráculo tem um preço novo. Compras em pausa.",
+				"No rate for today yet: it is fixed once the oracle has a fresh price. Buying is paused.")
+	elif Chain.decor_source() == "oracle":
+		rate_text = Loc.p("Cotação do dia: %s× a referência da temporada (oráculo Reflector, testnet). O preço em moedas acompanha a cotação.",
+				"Today's rate: %s× the season's reference (Reflector oracle, testnet). The price in coins follows the rate.") % shown
+	else:
+		rate_text = Loc.p("Cotação do dia: %s× a referência da temporada (simulada). O preço em moedas acompanha a cotação.",
+				"Today's rate: %s× the season's reference (simulated). The price in coins follows the rate.") % shown
+	var rate := _label(rate_text, 14, MUTED)
+	rate.name = "DecorRate"
+	v.add_child(rate)
+	v.add_child(_label(Loc.p("Metade do que você paga vai para as obras da vila.", "Half of what you pay goes to the village works."), 14, MUTED))
+	for d in Content.DECOR:
+		var id: String = d["id"]
+		var row := _panel()
+		row.name = "DecorRow_" + id
+		row.add_theme_stylebox_override("panel", _box(Color("fbe9c6"), EDGE, 10, 2, 8))
+		var h := _hbox(10)
+		row.add_child(h)
+		var pic := TextureRect.new()
+		pic.texture = _tex("res://assets/decor/%s.png" % id)
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pic.custom_minimum_size = Vector2(64, 64)
+		h.add_child(pic)
+		var col := _vbox(2)
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_child(_label(Loc.s(d["name"]), 17, INK, false))
+		col.add_child(_label(Loc.s(d["note"]), 14, MUTED))
+		h.add_child(col)
+		var price: int = Game.decor_price(id)
+		h.add_child(_label("—" if price < 0 else Loc.p("%d moedas", "%d coins") % price, 16, ACCENT_DARK, false))
+		var owned: bool = Game.decor_owned(id)
+		var buy := _button(Loc.p("Comprada", "Owned") if owned else Loc.p("Comprar", "Buy"), _buy_decor.bind(id), not owned, 110)
+		buy.name = "DecorBuy_" + id
+		buy.disabled = owned or price < 0 or price > Game.s["cash"]
+		h.add_child(buy)
+		v.add_child(row)
+	return v
+
+
+func _buy_decor(id: String) -> void:
+	Game.buy_decor(id)
 
 
 func _ledger_panel() -> Control:

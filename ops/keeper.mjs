@@ -3,6 +3,7 @@
 //
 //   ADMIN_SECRET=S... node keeper.mjs init [--day-len 120] [--delay 60]   (first season of a fresh contract)
 //   ADMIN_SECRET=S... node keeper.mjs run [--once] [--gap 90]            (reveals days; starts new seasons)
+//   ADMIN_SECRET=... node keeper.mjs set-oracle [ADDRESS]            (price oracle for the decoration store; default: deployment.json "oracle")
 //   node keeper.mjs status
 //
 // `init` sets the clock of season 1 and seals the omen of every day (commit).
@@ -10,6 +11,7 @@
 // next one on the same contract. Omens and salts live in season.json, private to the operator.
 import { randomBytes } from 'node:crypto';
 import { commitment } from './commitment.mjs';
+import { daysToRoll, isSoftRollError, rateLine } from './decor.mjs';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -102,6 +104,35 @@ async function sealSeason(kp, season, days) {
   }
 }
 
+// Fixes the day rate of every started day that has none (decoration store prices). Never fatal: an old
+// contract without the store, or an oracle that has no fresh price yet, is only logged.
+async function rollRates(kp, conf) {
+  const season = Number(conf.season);
+  const rolled = new Set();
+  try {
+    for (let d = 1; d <= Number(conf.days); d++) {
+      const r = await read('rate_of', u32(season), u32(d));
+      if (r !== undefined && r !== null) rolled.add(d);
+    }
+    const due = daysToRoll({ start: Number(conf.start), dayLen: Number(conf.day_len), days: Number(conf.days) }, nowSec(), rolled);
+    for (const d of due) {
+      await send(kp, 'roll_rate', u32(d));
+      const ref = await read('rate_ref', u32(season));
+      const rate = await read('rate_of', u32(season), u32(d));
+      console.log(`season ${season} ${rateLine(d, rate, ref)}`);
+    }
+  } catch (e) {
+    console.log(`rates not rolled${isSoftRollError(e.message) ? ' yet' : ''}: ${e.message}`);
+  }
+}
+
+async function setOracle() {
+  const kp = adminKeypair();
+  const addr = process.argv[3] ?? cfg.oracle;
+  if (!addr) throw new Error('Give the oracle contract address or set "oracle" in deployment.json.');
+  console.log('set_oracle', addr, await send(kp, 'set_oracle', new Address(addr).toScVal()));
+}
+
 // First season of a fresh contract.
 async function init() {
   const kp = adminKeypair();
@@ -136,6 +167,7 @@ async function run() {
         console.log(`season ${season}: waiting ${Math.ceil(wait / 1000)}s for world day ${d}`);
         await sleep(wait + 2000);
       }
+      await rollRates(kp, conf);
       const already = await read('omen_of', u32(season), u32(d));
       if (already !== undefined && already !== null) continue;
       const entry = all[season];
@@ -179,8 +211,18 @@ async function status() {
     const o = await read('omen_of', u32(season), u32(d));
     console.log(`day ${d}: omen ${o ?? 'sealed'}`);
   }
+  try {
+    const ref = await read('rate_ref', u32(season));
+    console.log('rate reference', ref === undefined || ref === null ? 'not set' : String(ref));
+    for (let d = 1; d <= Number(c.days); d++) {
+      const r = await read('rate_of', u32(season), u32(d));
+      if (r !== undefined && r !== null) console.log(rateLine(d, r, ref));
+    }
+  } catch (e) {
+    console.log('rates: this contract has no decoration store');
+  }
   console.log('marks summary', JSON.stringify(await read('marks_summary', u32(season)), (k, v) => (typeof v === 'bigint' ? Number(v) : v)));
 }
 
 const cmd = process.argv[2];
-({ init, run, status }[cmd] ?? (() => { console.log('usage: keeper.mjs init|run [--once]|status'); }))().catch((e) => { console.error(e.message); process.exit(1); });
+({ init, run, status, 'set-oracle': setOracle }[cmd] ?? (() => { console.log('usage: keeper.mjs init|run [--once]|set-oracle [ADDRESS]|status'); return Promise.resolve(); }))().catch((e) => { console.error(e.message); process.exit(1); });

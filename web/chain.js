@@ -1,5 +1,5 @@
 // Browser bridge between the Godot web export and the Lighthouse Store world contract.
-// Exposes window.StellarWorld { snapshot(), recordNight(day, choiceIndex), recordMarks(packed) }.
+// Exposes window.StellarWorld { snapshot(), recordNight(day, choiceIndex), recordMarks(packed), buyDecor(day, index, paid) }.
 // Godot reads snapshot() (a JSON string) and never awaits a promise: this module refreshes in the background.
 //
 // Prototype scope: a throw-away "guest" keypair is generated in localStorage and funded by friendbot
@@ -7,7 +7,7 @@
 (function () {
   const SDK = window.StellarSdk;
   const MAX_CHOICES = 4;
-  const state = { day: 0, season: 0, days: 7, next_in: 0, omens: [], commits: [], played: {}, counts: {}, marks_done: false, summary: {}, contract: '', player: '', error: '', start: 0, dayLen: 0 };
+  const state = { day: 0, season: 0, days: 7, next_in: 0, omens: [], commits: [], played: {}, counts: {}, marks_done: false, summary: {}, rates: {}, rate_ref: '', decor: 0, contract: '', player: '', error: '', start: 0, dayLen: 0 };
   let cfg = null, server = null, contract = null, keypair = null, ready = false, sending = false, refreshing = false;
 
   const u32 = (n) => SDK.nativeToScVal(n, { type: 'u32' });
@@ -90,6 +90,23 @@
         const s = await simulate('marks_summary', u32(season));
         state.summary = { players: Number(s.players), reserve_3: Number(s.reserve_3), reserve_5: Number(s.reserve_5), vault: Number(s.vault), scam: Number(s.scam) };
       }
+      // Decoration store (T-037): the day rates (14 decimals, as strings) and the pieces this player owns.
+      // A contract without the store answers with errors: then there are simply no rates.
+      try {
+        const ref = await simulate('rate_ref', u32(season));
+        const rates = {};
+        for (let d = 1; d <= day; d++) {
+          const r = await simulate('rate_of', u32(season), u32(d));
+          if (r !== undefined && r !== null) rates[String(d)] = String(r);
+        }
+        state.rate_ref = ref === undefined || ref === null ? '' : String(ref);
+        state.rates = rates;
+        state.decor = Number(await simulate('decor_of', u32(season), me));
+      } catch (_) {
+        state.rate_ref = '';
+        state.rates = {};
+        state.decor = 0;
+      }
       state.error = '';
     } catch (e) {
       state.error = String(e.message || e).slice(0, 160);
@@ -132,8 +149,26 @@
     }
   }
 
+  // Buys a decoration at today's price. Waits for a write in flight instead of dropping the purchase.
+  async function buyDecor(day, index, paid) {
+    for (let i = 0; i < 20 && sending; i++) await new Promise((ok) => setTimeout(ok, 1000));
+    if (!ready || sending) return;
+    sending = true;
+    try {
+      await send('buy_decor', new SDK.Address(keypair.publicKey()).toScVal(), u32(day), u32(index), u32(paid));
+      state.error = '';
+      sending = false;
+      await refresh();
+    } catch (e) {
+      state.error = String(e.message || e).slice(0, 160);
+    } finally {
+      sending = false;
+    }
+  }
+
   window.StellarWorld = {
     recordMarks,
+    buyDecor,
     snapshot() {
       const next = state.start + state.day * state.dayLen;
       state.next_in = state.start ? Math.max(0, next - Math.floor(Date.now() / 1000)) : 0;
