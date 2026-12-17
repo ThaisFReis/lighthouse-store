@@ -10,6 +10,15 @@ func check(c: bool, m: String) -> void:
 		failures += 1
 		printerr("FAIL: ", m)
 
+## The texture the customer is drawn with: the standing figure behind the counter (or the bust as a fallback).
+func _tex_of(who: Node) -> Texture2D:
+	if who == null:
+		return null
+	var fig = who.find_child("Figure", true, false)
+	if fig is TextureRect:
+		return fig.texture
+	return who.texture if who is TextureRect else null
+
 func _initialize() -> void:
 	var game = root.get_node("Game")
 	var content = root.get_node("Content")
@@ -21,6 +30,8 @@ func _initialize() -> void:
 		for k in 3:
 			var path := "res://assets/villagers/%s_%d.png" % [vid, k]
 			check(ResourceLoader.exists(path), "portrait " + path)
+			var body := "res://assets/villagers/%s_body_%d.png" % [vid, k]
+			check(ResourceLoader.exists(body), "standing figure " + body)
 	game.reset(11)
 	game.s["phase"] = "morning"
 	var main = load("res://main.tscn").instantiate()
@@ -44,10 +55,11 @@ func _initialize() -> void:
 		await process_frame
 		var c: Dictionary = game.current_customer()
 		var who = main.find_child("Customer", true, false)
-		check(who is TextureRect and who.texture != null, "customer portrait is art (" + l + ")")
+		check(_tex_of(who) != null, "customer is art (" + l + ")")
+		check(who is Control and who.clip_contents, "the figure is clipped by the counter (" + l + ")")
 		var rel: int = game.s["rel"][c["v"]]
 		var k := 2 if rel >= 4 else (0 if rel <= 1 else 1)
-		check(who != null and who.texture.resource_path.ends_with("%s_%d.png" % [c["v"], k]), "portrait follows friendship (" + l + ")")
+		check(who != null and _tex_of(who).resource_path.ends_with("%s_body_%d.png" % [c["v"], k]), "portrait follows friendship (" + l + ")")
 		check(main.find_child("Propose", true, false) is Button, "Propose button (" + l + ")")
 		check(main.find_child("LetGo", true, false) is Button, "Let go button (" + l + ")")
 		check(main.find_child("CustomerSpeech", true, false) != null and main.find_child("CustomerOrder", true, false) != null, "speech and order planks (" + l + ")")
@@ -57,11 +69,11 @@ func _initialize() -> void:
 	game.s["rel"][c2["v"]] = 5
 	main._render()
 	await process_frame
-	check(main.find_child("Customer", true, false).texture.resource_path.ends_with("%s_2.png" % c2["v"]), "friend shows the warm portrait")
+	check(_tex_of(main.find_child("Customer", true, false)).resource_path.ends_with("%s_body_2.png" % c2["v"]), "friend shows the warm portrait")
 	game.s["rel"][c2["v"]] = 0
 	main._render()
 	await process_frame
-	check(main.find_child("Customer", true, false).texture.resource_path.ends_with("%s_0.png" % c2["v"]), "cold friendship shows the cold portrait")
+	check(_tex_of(main.find_child("Customer", true, false)).resource_path.ends_with("%s_body_0.png" % c2["v"]), "cold friendship shows the cold portrait")
 	# the answer buttons still work
 	var before: int = game.s["cust_idx"]
 	main.find_child("LetGo", true, false).pressed.emit()

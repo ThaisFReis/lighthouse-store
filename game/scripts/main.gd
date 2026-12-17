@@ -2174,8 +2174,29 @@ func _customer_scene() -> void:
 	# the customer stands in the doorway, on the far side of the counter
 	var mood_i := 2 if rel >= 4 else (0 if rel <= 1 else 1)
 	var who_tex := _tex("res://assets/villagers/%s_%d.png" % [c["v"], mood_i])
+	var body_tex := _tex("res://assets/villagers/%s_body_%d.png" % [c["v"], mood_i])
 	var who: Control
-	if who_tex != null:
+	if body_tex != null:
+		# standing behind the counter: the figure is clipped at the far edge of the counter top
+		var clip := Control.new()
+		clip.name = "Customer"
+		clip.clip_contents = true
+		clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		clip.position = Vector2(330, 120)
+		clip.size = Vector2(620, 436)
+		var fig := TextureRect.new()
+		fig.name = "Figure"
+		fig.texture = body_tex
+		fig.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		fig.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
+		fig.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var fh := 480.0
+		var fw := fh * body_tex.get_width() / body_tex.get_height()
+		fig.size = Vector2(fw, fh)
+		fig.position = Vector2(310.0 - fw / 2.0, 70.0)
+		clip.add_child(fig)
+		who = clip
+	elif who_tex != null:
 		var tr := TextureRect.new()
 		tr.texture = who_tex
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
