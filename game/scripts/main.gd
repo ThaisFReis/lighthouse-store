@@ -11,6 +11,16 @@ const MUTED := Color("5e4f43")
 const GOOD_GREEN := Color("5d8a5a")
 const WARN_RED := Color("b4533a")
 
+## Title post (assets/ui/title_post.png, stored size) and the title sign: where the two iron rings and the two sign ropes sit,
+## so the ropes hang from the rings at any size. Measured on the files, in their own pixels.
+const POST_SIZE := Vector2(724.0, 1023.0)
+const POST_RING_X := 313.0
+const POST_RING_GAP := 253.25
+const POST_RING_Y := 126.0
+const SIGN_PX := 984.0
+const SIGN_ROPE_X := 198.0
+const SIGN_ROPE_GAP := 577.0
+
 var scene_view: SceneView
 var title_bg: TextureRect
 var prologue_bg: TextureRect
@@ -482,22 +492,44 @@ func _screen_title() -> void:
 	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var side := 24 if compact else int(vw * 0.07)
-	margin.add_theme_constant_override("margin_left", side)
+	# the gallows post needs room on the left and a taller window; small windows keep the plain sign
+	var post_on := vw >= 1000.0
+	var sign_w := 400 if post_on else int(minf(440.0, vw - 2.0 * side))
+	var ss := sign_w / SIGN_PX
+	var kp := ss * SIGN_ROPE_GAP / POST_RING_GAP
+	var side_left := side
+	if post_on:
+		side_left = int(POST_RING_X * kp - SIGN_ROPE_X * ss) + 20
+	margin.add_theme_constant_override("margin_left", side_left)
 	margin.add_theme_constant_override("margin_right", side)
 	margin.add_theme_constant_override("margin_top", 16)
 	margin.add_theme_constant_override("margin_bottom", 16)
 	scroll.add_child(margin)
 	var col := _vbox(10)
-	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if not compact else Control.SIZE_SHRINK_CENTER
+	col.alignment = BoxContainer.ALIGNMENT_BEGIN if post_on else BoxContainer.ALIGNMENT_CENTER
+	col.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if (post_on or not compact) else Control.SIZE_SHRINK_CENTER
 	margin.add_child(col)
-	var sign_w := int(minf(440.0, vw - 2.0 * side))
+	if post_on:
+		# leave room above the sign for the post; its top stub runs off the screen edge, which saves height
+		var lift := Control.new()
+		lift.custom_minimum_size.y = int(POST_RING_Y * kp) - 38
+		col.add_child(lift)
 	var sign := TextureRect.new()
 	sign.texture = load("res://assets/ui/title_sign.png")
 	sign.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	sign.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
 	sign.custom_minimum_size = Vector2(sign_w, sign_w * 652.0 / 984.0)
 	col.add_child(sign)
+	if post_on:
+		var post := TextureRect.new()
+		post.texture = load("res://assets/ui/title_post.png")
+		post.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		post.stretch_mode = TextureRect.STRETCH_SCALE
+		post.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		post.show_behind_parent = true
+		post.size = POST_SIZE * kp
+		post.position = Vector2(SIGN_ROPE_X * ss - POST_RING_X * kp, -POST_RING_Y * kp)
+		sign.add_child(post)
 	var title := _outlined(Label.new(), 34 if sign_w > 360 else 26)
 	title.text = Loc.p("Armazém do Farol", "The Lighthouse Store")
 	title.add_theme_color_override("font_color", Color("fff3d6"))
