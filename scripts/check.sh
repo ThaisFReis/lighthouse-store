@@ -51,6 +51,7 @@ step "G6w decor test"       "$GODOT" --headless --path game --script res://tests
 step "G6x decor ui test"    "$GODOT" --headless --path game --script res://tests/decor_ui_test.gd
 step "G6y decor chain test" "$GODOT" --headless --path game --script res://tests/decor_chain_test.gd
 step "G6aa continuous play test" "$GODOT" --headless --path game --script res://tests/continuous_test.gd
+step "G6ab story test"           "$GODOT" --headless --path game --script res://tests/story_test.gd
 step "G6z night test"       "$GODOT" --headless --path game --script res://tests/night_test.gd
 step "G7 web export"       bash -c "d=\$(mktemp -d) && $GODOT --headless --path game --export-release Web \$d/index.html >/dev/null 2>&1 && test -f \$d/index.wasm"
 step "G8 ops and bridge"   bash -c 'cd ops && npm ci --ignore-scripts >/dev/null 2>&1 && node --check keeper.mjs && node --check season.mjs && node --check test-bridge.mjs && node --check ../web/chain.js && node test-vector.mjs && node test-decor.mjs && node test-season.mjs'
