@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { daysToRoll, isSoftRollError, rateLine } from './decor.mjs';
 
-const conf = { start: 1000, dayLen: 100, days: 7 };
+const conf = { start: 1000, dayLen: 100, window: 30 };
 // before the season starts nothing is due
 assert.deepEqual(daysToRoll(conf, 999, new Set()), []);
 // day 1 begins at the start; every started day that has no rate is due, oldest first
@@ -11,8 +11,10 @@ assert.deepEqual(daysToRoll(conf, 1250, new Set()), [1, 2, 3]);
 // days that already have a rate are skipped
 assert.deepEqual(daysToRoll(conf, 1250, new Set([1, 3])), [2]);
 assert.deepEqual(daysToRoll(conf, 1250, new Set([1, 2, 3])), []);
-// the season never has more than `days` days, however late it is
-assert.deepEqual(daysToRoll(conf, 99999, new Set([1, 2, 3, 4])), [5, 6, 7]);
+// the window has 30 rate days (DEC-034), however late it is
+assert.equal(daysToRoll(conf, 99999, new Set([1, 2, 3, 4])).length, 26);
+assert.equal(daysToRoll(conf, 99999, new Set()).at(-1), 30);
+assert.deepEqual(daysToRoll(conf, 1000 + 100 * 12, new Set(Array.from({ length: 12 }, (_, i) => i + 1))), [13]);
 // the last second of a day still belongs to it
 assert.deepEqual(daysToRoll(conf, 1099, new Set()), [1]);
 assert.deepEqual(daysToRoll(conf, 1100, new Set()), [1, 2]);

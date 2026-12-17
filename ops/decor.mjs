@@ -1,9 +1,9 @@
 // Day-rate helpers for the keeper (T-037): which world days still need `roll_rate`, and how to log a rate.
 
 // Days of the current season that have started and have no rate yet, oldest first.
-export function daysToRoll({ start, dayLen, days }, nowSec, rolled) {
+export function daysToRoll({ start, dayLen, window = 30 }, nowSec, rolled) {
   if (nowSec < start || dayLen <= 0) return [];
-  const today = Math.min(days, Math.floor((nowSec - start) / dayLen) + 1);
+  const today = Math.min(window, Math.floor((nowSec - start) / dayLen) + 1);
   const due = [];
   for (let d = 1; d <= today; d++) if (!rolled.has(d)) due.push(d);
   return due;
