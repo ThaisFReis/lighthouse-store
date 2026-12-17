@@ -3,15 +3,25 @@ extends Control
 ## A small hand-drawn icon for each good, so the prototype needs no art files.
 
 var good := "bread"
+var tex: Texture2D = null   # the item's picture; the drawn shape below is only a fallback
 
 
 func _init(g: String = "bread", px: int = 36) -> void:
 	good = g
+	var path := "res://assets/goods/%s.png" % g
+	if ResourceLoader.exists(path):
+		tex = load(path)
 	custom_minimum_size = Vector2(px, px)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
 func _draw() -> void:
+	if tex != null:
+		# fit the picture inside the box, keeping its proportions
+		var k := minf(size.x / tex.get_width(), size.y / tex.get_height())
+		var sz := Vector2(tex.get_width(), tex.get_height()) * k
+		draw_texture_rect(tex, Rect2((size - sz) / 2.0, sz), false)
+		return
 	var w := size.x
 	var h := size.y
 	var ink := Color("3a2c24")

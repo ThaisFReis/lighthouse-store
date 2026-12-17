@@ -54,7 +54,8 @@ func _initialize() -> void:
 		var b = main.find_child("NightChoice%d" % i, true, false)
 		check(b is Button, "choice %d is a button" % i)
 		if b is Button:
-			check(choices[i]["label"] in b.text, "choice %d shows its label" % i)
+			check(choices[i]["label"] in _all_text(b) and choices[i]["hint"] in _all_text(b), "choice %d shows its label and hint" % i)
+			check(is_equal_approx(b.custom_minimum_size.y, 176.0), "choice %d has the common card height" % i)
 			check(b.disabled == not choices[i]["enabled"], "choice %d disabled state follows the game" % i)
 	check(main.find_child("NightResult", true, false) == null and main.find_child("ToSummary", true, false) == null, "no result before choosing")
 	for l in ["pt", "en"]:

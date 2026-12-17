@@ -99,6 +99,14 @@ func _run(main) -> void:
 	await _shot(main, "02h_works_greet")
 	main._works_donate("quay", 10)
 	await _shot(main, "02i_works_donated")
+	main._works_set_mode("pot")
+	main._works_pot("bakery", 5)
+	await _shot(main, "02i2_works_pot")
+	main.works_help = true
+	main._render()
+	await _shot(main, "02i3_works_help")
+	main.works_help = false
+	main._works_set_mode("give")
 	main._go_room("vault")
 	await _shot(main, "02j_vault")
 	main._keeper_act("save", Game.vault_deposit.bind(10))
