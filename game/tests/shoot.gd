@@ -117,6 +117,8 @@ func _run(main) -> void:
 	main.morning_panel = ""
 	main._go_room("shop")
 	Game.open_shop()
+	await _shot(main, "03a_greeting")
+	main._advance_serve()
 	await _shot(main, "03_customer")
 	Game.serve("friend")
 	Game.serve("sell")
