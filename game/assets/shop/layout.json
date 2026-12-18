@@ -120,19 +120,26 @@
   "h": 608
  },
  "_order": [
-  "shell.webp",
   "door",
   "window",
   "shelf_unit",
   "rope_hook",
-  "barrel_big(left x=264,y=727)",
+  "barrel_left",
   "sacks_pair",
   "barrel_big",
   "barrel_small",
   "sack_open",
-  "counter",
-  "decor:pack_*",
-  "lantern_ceiling"
+  "counter"
  ],
- "_note": "Scene space 1920x1080. Positions measured by hand from the approved room render; surfaces (ceiling, floor, wall_*) are not placed yet."
+ "_note": "Scene space 1920x1080. _order is drawn over shell.webp (bottom to top); decoration goes next; _top is drawn last (above decoration). 'art' reuses another piece's picture. Positions measured by hand; surfaces (ceiling, floor, wall_*) are not placed yet.",
+ "barrel_left": {
+  "art": "barrel_big",
+  "x": 264,
+  "y": 727,
+  "w": 108,
+  "h": 138
+ },
+ "_top": [
+  "lantern_ceiling"
+ ]
 }

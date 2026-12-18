@@ -99,7 +99,7 @@ func _ready() -> void:
 	prologue_bg.visible = false
 	add_child(prologue_bg)
 	shop_bg = TextureRect.new()
-	shop_bg.texture = load("res://assets/scenes/shop_shelf.webp")
+	shop_bg.texture = _shop_texture()
 	shop_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	shop_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	shop_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1480,6 +1480,12 @@ func _tex(path: String) -> Texture2D:
 	return load(path) if ResourceLoader.exists(path) else null
 
 
+## The shop room: composed from the layers in assets/shop/ (T-056); the old painted picture stays as the fallback.
+func _shop_texture() -> Texture2D:
+	var composed: Texture2D = ShopLayers.compose()
+	return composed if composed != null else load("res://assets/scenes/shop_shelf.webp")
+
+
 func _screen_morning() -> void:
 	var stage := Control.new()
 	stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -2543,6 +2549,16 @@ func _build_decor(stage: Control, focus: bool) -> void:
 			pc.name = "Decor_" + p["id"]
 			_place(pc, _fx(p["rect"], focus))
 			stage.add_child(pc)
+	# the ceiling lantern is its own layer, above every decoration, so they hang behind it
+	if ShopLayers.available():
+		var lantern := TextureRect.new()
+		lantern.name = "ShopLantern"
+		lantern.texture = ShopLayers.lantern_texture()
+		lantern.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		lantern.stretch_mode = TextureRect.STRETCH_SCALE
+		lantern.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_place(lantern, _fx(ShopLayers.lantern_rect(), focus))
+		stage.add_child(lantern)
 
 
 ## One piece of the season-1 pack: its picture when the art exists, otherwise a small gold tag with a letter.
