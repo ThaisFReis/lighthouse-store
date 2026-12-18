@@ -2654,8 +2654,8 @@ func _plank(tint := Color(0.78, 0.66, 0.56)) -> PanelContainer:
 
 func _customer_scene() -> void:
 	var c: Dictionary = Game.current_customer()
-	var vil: Dictionary = Content.VILLAGERS[c["v"]]
-	var rel: int = Game.s["rel"][c["v"]]
+	var vil: Dictionary = Content.person(c["v"])
+	var rel: int = int(Game.s["rel"].get(c["v"], 2))
 	var stage := Control.new()
 	stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE

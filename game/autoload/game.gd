@@ -8,6 +8,10 @@ const SAVE_VERSION := 10
 const SUPPLIER_STOCK := 6
 const SCARCE_SUPPLIER_STOCK := 2
 const CUSTOMERS_PER_DAY := 4
+## Basket sizes (DEC-037): the share of customers who take one good, and up to two goods; the rest take three.
+const BASKET_ONE := 0.9
+const BASKET_TWO := 0.98
+const WALKER_WEIGHT := 0.4
 ## Units of stock left on the last day that count as buying too much.
 const PLANNING_LEFTOVER := 13
 
@@ -290,6 +294,8 @@ func _clamp_trust() -> void:
 
 
 func _add_rel(v: String, delta: int) -> void:
+	if not Content.VILLAGERS.has(v):   # anonymous customers have no relationship level
+		return
 	s["rel"][v] = clampi(s["rel"].get(v, 2) + delta, 0, 5)
 
 
@@ -656,12 +662,12 @@ func open_shop() -> void:
 func _make_customers() -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([s["season_id"], s["day"], "customers"])
-	var ids: Array = Content.VILLAGERS.keys()
+	var ids: Array = Content.VILLAGERS.keys() + Content.WALKERS.keys()
 	var weights := PackedFloat32Array()
-	var known: Array = shop_goods()   # a resident only asks for what the supplier or the shop has today
+	var known: Array = shop_goods()   # a customer only asks for what the supplier or the shop has today
 	for v in ids:
-		var w := 1.0
-		for g in Content.VILLAGERS[v]["wants"]:
+		var w := 1.0 if Content.VILLAGERS.has(v) else WALKER_WEIGHT
+		for g in Content.person(v)["wants"]:
 			if g in shelf_goods():
 				w += 1.5
 		weights.append(w)
@@ -670,20 +676,35 @@ func _make_customers() -> Array:
 		var idx := rng.rand_weighted(weights)
 		weights[idx] = 0.0
 		var vid: String = ids[idx]
-		var wants: Array = Content.VILLAGERS[vid]["wants"].filter(func(g): return g in known)
+		var person: Dictionary = Content.person(vid)
+		var wants: Array = person["wants"].filter(func(g): return g in known)
 		if wants.is_empty():
-			wants = Content.VILLAGERS[vid]["wants"].filter(func(g): return g in Content.GOODS)
-		var preferred: Array = wants.filter(func(g): return g in shelf_goods())
-		var pool: Array = preferred if preferred.size() > 0 else wants
-		var good: String = pool[rng.randi() % pool.size()]
-		var qty := 1 + rng.randi() % 2
+			wants = person["wants"].filter(func(g): return g in Content.GOODS)
+		# a basket of one to three different goods: most customers take one, fewer two, fewest three (DEC-037)
+		var roll := rng.randf()
+		var lines_n := 1 if roll < BASKET_ONE else (2 if roll < BASKET_TWO else 3)
+		var basket: Array = []
+		for k in lines_n:
+			var left: Array = wants.filter(func(g): return not g in basket)
+			if left.is_empty():
+				break
+			var preferred: Array = left.filter(func(g): return g in shelf_goods())
+			var pool: Array = preferred if preferred.size() > 0 else left
+			basket.append(pool[rng.randi() % pool.size()])
+		var rel: int = int(s["rel"].get(vid, 2))
 		var factor := 0.8 + 0.05 * float(rng.randi() % 5)
-		if Content.VILLAGERS[vid]["needy"]:
+		if person["needy"]:
 			factor = 0.6
-		elif s["rel"][vid] >= Content.TIP_MIN_RELATION:
+		elif rel >= Content.TIP_MIN_RELATION:
 			factor = 1.0
-		out.append({"v": vid, "good": good, "qty": qty, "ref": market_unit(good) * factor, "tries": Content.NEGOTIATION_TRIES,
-			"reply": "", "done": false, "outcome": ""})
+		for k in basket.size():
+			var good: String = basket[k]
+			var cheap: bool = int(Content.SELL_PRICE[good]) <= 4
+			var qty := 1 + rng.randi() % (3 if cheap else 2)
+			if k > 0:
+				qty = 1   # the extra goods of a basket are single units
+			out.append({"v": vid, "good": good, "qty": qty, "ref": market_unit(good) * factor, "tries": Content.NEGOTIATION_TRIES,
+				"reply": "", "done": false, "outcome": "", "follow": k > 0})
 	return out
 
 
@@ -693,9 +714,11 @@ func current_customer() -> Dictionary:
 
 
 func customer_line(c: Dictionary) -> String:
-	var v: Dictionary = Content.VILLAGERS[c["v"]]
-	var rel: int = s["rel"][c["v"]]
+	var v: Dictionary = Content.person(c["v"])
+	var rel: int = int(s["rel"].get(c["v"], 2))
 	var idx := 2 if rel >= 4 else (0 if rel <= 1 else 1)
+	if c.get("follow", false):
+		return Loc.p("E já que estou aqui, também quero %s.", "And while I'm here, I'd like %s too.") % Content.good_qty(c["good"], c["qty"])
 	return Loc.s(v["lines"][idx], {"item": Content.good_qty(c["good"], c["qty"])})
 
 
@@ -738,6 +761,12 @@ func _finish_customer(c: Dictionary, outcome: String) -> void:
 	c["outcome"] = outcome
 	c["done"] = true
 	s["cust_idx"] += 1
+	if outcome != "sell":
+		# a person who was not served or left takes the rest of the basket with them
+		while s["cust_idx"] < s["customers"].size() and s["customers"][s["cust_idx"]].get("follow", false) and s["customers"][s["cust_idx"]]["v"] == c["v"]:
+			s["customers"][s["cust_idx"]]["done"] = true
+			s["customers"][s["cust_idx"]]["outcome"] = "skipped"
+			s["cust_idx"] += 1
 	_commit()
 
 
@@ -747,22 +776,23 @@ func propose(unit: int) -> String:
 	if c.is_empty() or not can_serve(c):
 		return "no"
 	var vid: String = c["v"]
-	var name_d: Dictionary = Content.VILLAGERS[vid]["short"]
+	var name_d: Dictionary = Content.person(vid)["short"]
 	var q := _both(c["good"], c["qty"])
 	unit = maxi(unit, price_floor(c["good"]))
 	var total: int = unit * c["qty"]
 	var ref_total: float = float(c["ref"]) * c["qty"]
 	if float(total) <= round(ref_total) + 0.0001:
 		var first: bool = c["tries"] == Content.NEGOTIATION_TRIES
-		var was_friend: bool = s["rel"][vid] >= Content.TIP_MIN_RELATION
+		var was_friend: bool = int(s["rel"].get(vid, 0)) >= Content.TIP_MIN_RELATION
 		s["cash"] += total
 		_stock_out(c["good"], c["qty"], true)
-		s["sold"][vid] = {"good": c["good"], "unit": unit, "qty": c["qty"], "day": s["day"]}
+		if Content.VILLAGERS.has(vid):
+			s["sold"][vid] = {"good": c["good"], "unit": unit, "qty": c["qty"], "day": s["day"]}
 		_count_sale(c["good"], c["qty"], total)
 		add_log("%s levou %s por %d moedas." % [name_d["pt"], q["pt"], total], "%s took %s for %d coins." % [name_d["en"], q["en"], total])
 		if first and float(total) <= round(ref_total * 0.9):
 			_add_rel(vid, 1)
-		if Content.VILLAGERS[vid]["needy"] and not s["gift_trust_given"]:
+		if Content.person(vid)["needy"] and not s["gift_trust_given"]:
 			s["gift_trust_given"] = true
 			s["trust"] += 1
 			_clamp_trust()
@@ -794,9 +824,9 @@ func serve(action: String) -> void:
 		return
 	if action == "decline":
 		var vid: String = c["v"]
-		var name_d: Dictionary = Content.VILLAGERS[vid]["short"]
+		var name_d: Dictionary = Content.person(vid)["short"]
 		_add_rel(vid, -1)
-		if Content.VILLAGERS[vid]["needy"] and can_serve(c):
+		if Content.person(vid)["needy"] and can_serve(c):
 			s["trust"] -= 1
 			_clamp_trust()
 		add_log("Você recusou %s." % name_d["pt"], "You turned %s away." % name_d["en"])
