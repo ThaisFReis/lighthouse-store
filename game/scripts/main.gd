@@ -2537,6 +2537,32 @@ func _build_decor(stage: Control, focus: bool) -> void:
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_place(tr, _fx(Content.DECOR_RECTS[d["id"]], focus))
 		stage.add_child(tr)
+	if Game.has_pack():
+		for p in Content.PACK_S1:
+			var pc := _pack_piece(p, 120)
+			pc.name = "Decor_" + p["id"]
+			_place(pc, _fx(p["rect"], focus))
+			stage.add_child(pc)
+
+
+## One piece of the season-1 pack: its picture when the art exists, otherwise a small gold tag with a letter.
+func _pack_piece(p: Dictionary, tag_size: int) -> Control:
+	var tex := _tex("res://assets/decor/%s.png" % p["id"])
+	if tex != null:
+		var tr := TextureRect.new()
+		tr.texture = tex
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		return tr
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", _box(Color("e8c06a"), ACCENT_DARK, 10, 2, 6))
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var l := _label(String(p["tag"]), 26, INK, false)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	pc.add_child(l)
+	return pc
 
 
 ## The decoration store: the day's rate, and the six pieces with their price today, what each gives and a Buy button.
@@ -2589,6 +2615,29 @@ func _decor_panel() -> Control:
 		buy.disabled = owned or price < 0 or price > Game.s["cash"]
 		h.add_child(buy)
 		v.add_child(row)
+	if Game.has_pack():
+		var head := _label(Loc.p("Edição da temporada 1: raras, dadas só na noite da inauguração (não estão à venda)",
+				"Season 1 edition: rare, given only on inauguration night (not for sale)"), 15, ACCENT_DARK)
+		head.name = "PackHead"
+		v.add_child(head)
+		for p in Content.PACK_S1:
+			var row := _panel()
+			row.name = "PackRow_" + p["id"]
+			row.add_theme_stylebox_override("panel", _box(Color("f4dca0"), EDGE, 10, 2, 8))
+			var h := _hbox(10)
+			row.add_child(h)
+			var pic := _pack_piece(p, 64)
+			pic.custom_minimum_size = Vector2(64, 64)
+			h.add_child(pic)
+			var col := _vbox(2)
+			col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var nm := _label(Loc.s(p["name"]), 17, INK, false)
+			nm.mouse_filter = Control.MOUSE_FILTER_PASS
+			nm.tooltip_text = Loc.s(p["story"])
+			col.add_child(nm)
+			col.add_child(_label(Loc.s(p["story"]), 13, MUTED))
+			h.add_child(col)
+			v.add_child(row)
 	return v
 
 

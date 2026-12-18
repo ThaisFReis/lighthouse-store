@@ -22,6 +22,7 @@ var s: Dictionary = {}
 const PROFILE_PATH := "user://profile.cfg"
 var profile_path := PROFILE_PATH
 var prologue_seen := false
+var pack_s1 := false   # the season-1 decoration pack (DEC-042); lives in the profile, not in the season save
 var tutorial_seen := false   # the how-to-play tutorial opens by itself once; the menu reopens it
 
 
@@ -34,16 +35,19 @@ func _ready() -> void:
 func load_profile() -> void:
 	prologue_seen = false
 	tutorial_seen = false
+	pack_s1 = false
 	var cf := ConfigFile.new()
 	if cf.load(profile_path) == OK:
 		prologue_seen = bool(cf.get_value("profile", "prologue_seen", false))
 		tutorial_seen = bool(cf.get_value("profile", "tutorial_seen", false))
+		pack_s1 = bool(cf.get_value("profile", "pack_s1", false))
 
 
 func save_profile() -> void:
 	var cf := ConfigFile.new()
 	cf.set_value("profile", "prologue_seen", prologue_seen)
 	cf.set_value("profile", "tutorial_seen", tutorial_seen)
+	cf.set_value("profile", "pack_s1", pack_s1)
 	cf.save(profile_path)
 
 
@@ -1397,6 +1401,8 @@ func _scene_open(sc: Dictionary) -> bool:
 	for vid in w.get("rel", {}):
 		if int(s["rel"].get(vid, 2)) < int(w["rel"][vid]):
 			return false
+	if w.has("season") and Chain.season() != int(w["season"]):
+		return false
 	if w.has("day") and int(s["day"]) != int(w["day"]):
 		return false
 	if w.has("day_min") and int(s["day"]) < int(w["day_min"]):
@@ -1433,8 +1439,16 @@ func play_scene(id: String) -> bool:
 		_add_rel(v, int(fx["rel"][v]))
 	for f in fx.get("flags", []):
 		_set_flag(f)
+	if sc.get("grant", "") == "pack_s1":
+		pack_s1 = true
+		save_profile()
 	_commit()
 	return true
+
+
+## True once the player has the season-1 decoration pack (DEC-042).
+func has_pack() -> bool:
+	return pack_s1
 
 
 func work_built(id: String) -> bool:

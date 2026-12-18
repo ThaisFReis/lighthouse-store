@@ -151,6 +151,10 @@ game rule.
   notebooks, paint, lamps, paper lanterns) are on sale on rotating days or after a village work. A customer
   takes a basket of one to three goods (most take one). Neighbours, fishermen and children, who have no
   relationship level, are scripted customers like the residents.
+- **Season-1 pack**: on the second day of season 1 of the contract, an inauguration night scene gives four
+  decorations (pennants, plaque, flower pot, welcome lamp). They are rare in the sense that only players of season 1
+  receive them. They have no price and no effect on any number. They are recorded in the local profile file only, not on
+  chain, so they prove nothing and a player can edit them. Until the pictures exist they are drawn as small gold tags.
 - **Story scenes**: the first talk scenes show the speaker's portrait where a scene picture will go
   (placeholder art, `assets/scenes/story/<scene id>.webp` once it exists). Scenes only change a
   relationship step and a memory; they never change the night's draw or a price.
