@@ -148,8 +148,9 @@ game rule.
   (`sha256(commitment | chapter)`), the same for every player. No transaction is made after chapter 1, and the marks
   are recorded once.
 - **Wider catalogue**: twelve goods beyond the four staples (salt, matches, biscuits, rope, yarn, tea, hooks, flour,
-  notebooks, paint, lamps, paper lanterns) are on sale on rotating days or after a village work. Their icons are
-  provisional lettered tags until the art exists. Residents ask for them, one good at a time for now.
+  notebooks, paint, lamps, paper lanterns) are on sale on rotating days or after a village work. A customer
+  takes a basket of one to three goods (most take one). Neighbours, fishermen and children, who have no
+  relationship level, are scripted customers like the residents.
 - **Story scenes**: the first talk scenes show the speaker's portrait where a scene picture will go
   (placeholder art, `assets/scenes/story/<scene id>.webp` once it exists). Scenes only change a
   relationship step and a memory; they never change the night's draw or a price.
