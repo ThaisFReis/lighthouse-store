@@ -464,8 +464,23 @@ const DECOR_BONUS := {
 ##   id, kind ("resident" | "visitor" | "work" | "close"), who (villager id or "narrator"),
 ##   when: {rel: {villager: min}, day: n (exactly), day_min: n, chapter: n, work: id, piece: id},
 ##   title {pt, en}, lines [{who, pt, en}], fx {rel: {villager: delta}, flags: [flag]}
-## The scenes themselves arrive with T-048 and T-049.
-const SCENES := []
+## Resident arcs: three scenes each, opened by relationship 3, 4 and 5 (the scale is 0 to 5, start 2). Art: one picture
+## per scene is planned; until it exists the scene shows the speaker's portrait (a declared placeholder).
+const SCENES := [
+	{
+		"id": "marta_1", "kind": "resident", "who": "marta",
+		"when": {"rel": {"marta": 3}},
+		"title": {"pt": "A massa que não sobe", "en": "The dough that won't rise"},
+		"lines": [
+			{"who": "narrator", "pt": "A padaria está aberta, mas o cheiro é de forno frio. Marta mexe numa lata vazia em cima do balcão.", "en": "The bakery is open, but it smells of a cold oven. Marta stirs an empty tin on the counter."},
+			{"who": "marta", "pt": "Era a minha massa-mãe. Estava comigo desde antes do cais cair.", "en": "That was my sourdough starter. It had been with me since before the quay fell."},
+			{"who": "marta", "pt": "Hoje o pão sai sem alma. Todo mundo come e ninguém reclama, e isso é pior.", "en": "Today the bread comes out soulless. Everyone eats it and nobody complains, which is worse."},
+			{"who": "narrator", "pt": "Ela passa o pano na lata, devagar, como quem alisa uma coberta.", "en": "She wipes the tin with a cloth, slowly, the way you smooth a blanket."},
+			{"who": "marta", "pt": "Fique um pouco. A sua loja está vazia, a minha também. Já ajuda.", "en": "Stay a while. Your shop is empty, so is mine. That already helps."},
+		],
+		"fx": {"rel": {"marta": 1}, "flags": ["marta_starter_lost"]},
+	},
+]
 ## Order in which eligible scenes are offered: a visitor on its day, then a finished work, then a closing, then a resident.
 const SCENE_KIND_ORDER := ["visitor", "work", "close", "resident"]
 
