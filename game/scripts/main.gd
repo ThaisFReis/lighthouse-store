@@ -881,10 +881,10 @@ func _refresh_hud(ph: String, phase_name: String) -> void:
 	hud_coin.visible = show_money
 	hud_trust.visible = show_money
 	hud_day.tooltip_text = _omen_line() if ph in ["morning", "afternoon", "broker"] else ""
-	hud_day_title.text = Loc.p("Dia %d de %d", "Day %d of %d") % [Game.s["day"], Content.DAYS]
+	hud_day_title.text = Loc.p("Dia %d de %d", "Day %d of %d") % [Game.s["day"], Content.DAYS * Content.CHAPTERS]
 	hud_day_phase.text = phase_name
 	if compact and phase_name != "":
-		hud_day_title.text = Loc.p("Dia %d/%d", "Day %d/%d") % [Game.s["day"], Content.DAYS] + " · " + phase_name
+		hud_day_title.text = Loc.p("Dia %d/%d", "Day %d/%d") % [Game.s["day"], Content.DAYS * Content.CHAPTERS] + " · " + phase_name
 	hud_day_phase.visible = not compact
 	var icon_name := "sun"
 	if ph == "broker":
@@ -1419,6 +1419,9 @@ func _screen_prologue() -> void:
 func _omen_line() -> String:
 	var sc := Game.scarce_good()
 	var day: int = Game.s["day"]
+	if day > Content.DAYS:   # chapters 2 and 3 are played off chain (DEC-038)
+		return Loc.p("O mar anda inquieto: hoje falta %s no cais.", "The sea is restless: %s is short at the quay today.") % Content.scarce_name(sc) \
+			+ "\n" + Loc.p("Sorteio do capítulo %d, derivado dos compromissos da temporada (fora da cadeia)", "Chapter %d draw, derived from the season's commitments (off chain)") % Game.chapter()
 	var c := Chain.commitment(day)
 	var short := c.substr(0, 10) + "…" if c != "" else "?"
 	var tail := Loc.p(" (compromisso ", " (commitment ") + short + ")" if show_details else ""
@@ -1677,7 +1680,7 @@ func _works_dock_panel() -> Control:
 	give.tooltip_text = Loc.p("As moedas vão para a obra e não voltam.", "The coins go to the work and do not come back.")
 	var pot := _wood_button(Loc.p("Vaquinha", "Pot"), _works_set_mode.bind("pot"), 150, 20)
 	pot.name = "WorksModePot"
-	pot.tooltip_text = Loc.p("As moedas ficam trancadas até o dia %d e voltam com bônus se a obra ficar pronta.", "The coins stay locked until day %d and come back with a bonus if the work is finished.") % Content.DAYS
+	pot.tooltip_text = Loc.p("As moedas ficam trancadas até o dia %d e voltam com bônus se a obra ficar pronta.", "The coins stay locked until day %d and come back with a bonus if the work is finished.") % (Game.chapter() * Content.DAYS)
 	if works_mode == "give":
 		_light_button(give)
 	else:
@@ -1739,7 +1742,7 @@ func _works_help_panel() -> Control:
 	var lines := [
 		Loc.p("Cada obra precisa de moedas para ficar pronta. A barra mostra quanto já tem.", "Each work needs coins to be finished. The bar shows how many it has."),
 		Loc.p("Doar: as moedas vão para a obra e não voltam.", "Give: the coins go to the work and do not come back."),
-		Loc.p("Vaquinha: as moedas ficam trancadas até o dia %d e contam para a obra. Obra pronta: elas voltam com +2%% por dia trancado (um bônus do jogo, não um investimento real). Obra não pronta: voltam só as suas. Sair antes custa 20%%.", "Pot: the coins stay locked until day %d and count toward the work. Work done: they come back with +2%% per locked day (a game bonus, not a real investment). Work not done: only yours come back. Leaving early costs 20%%.") % Content.DAYS,
+		Loc.p("Vaquinha: as moedas ficam trancadas até o dia %d e contam para a obra. Obra pronta: elas voltam com +2%% por dia trancado (um bônus do jogo, não um investimento real). Obra não pronta: voltam só as suas. Sair antes custa 20%%.", "Pot: the coins stay locked until day %d and count toward the work. Work done: they come back with +2%% per locked day (a game bonus, not a real investment). Work not done: only yours come back. Leaving early costs 20%%.") % (Game.chapter() * Content.DAYS),
 		Loc.p("Cada pessoa pode trancar até metade do custo de uma obra. O resto depende dos moradores.", "Each person may lock up to half of a work's cost. The rest depends on the villagers."),
 		Loc.p("Os moradores simulados somam %d moedas por dia às obras.", "Simulated villagers add %d coins a day to the works.") % Content.VILLAGER_DAILY,
 	]
@@ -3459,7 +3462,7 @@ func _works_panel(dock := false) -> Control:
 	if dock:
 		v.add_child(_label(Loc.p("Moradores simulados somam %d moedas por dia.", "Simulated villagers add %d coins a day.") % Content.VILLAGER_DAILY, 13, dim))
 	v.add_child(_label(Loc.p("Vaquinha do farol: as moedas ficam trancadas até o dia %d e contam para a obra. Cada pessoa pode trancar até metade do custo da obra; o resto depende dos moradores. Meta batida: você recebe de volta mais 2%% por dia trancado (um bônus do jogo, não um investimento real). Meta perdida: só o seu dinheiro. Sair antes custa 20%%.",
-		"Lighthouse pot: coins stay locked until day %d and count toward the work. Each person may lock up to half of a work's cost; the rest depends on the villagers. Goal met: you get them back plus 2%% per locked day (a game bonus, not a real investment). Goal missed: only your money. Leaving early costs 20%%.") % Content.DAYS, 13, dim))
+		"Lighthouse pot: coins stay locked until day %d and count toward the work. Each person may lock up to half of a work's cost; the rest depends on the villagers. Goal met: you get them back plus 2%% per locked day (a game bonus, not a real investment). Goal missed: only your money. Leaving early costs 20%%.") % (Game.chapter() * Content.DAYS), 13, dim))
 	for i in Game.s["pots"].size():
 		var po: Dictionary = Game.s["pots"][i]
 		var r := _flow(8)
@@ -3577,6 +3580,11 @@ func _screen_waiting() -> void:
 
 # ---------- epilogue ----------
 
+func _continue_story() -> void:
+	Game.continue_story()
+	_render()
+
+
 func _screen_epilogue() -> void:
 	var end: Dictionary = Content.ENDINGS[Game.ending_key()]
 	var p := _panel()
@@ -3597,7 +3605,7 @@ func _screen_epilogue() -> void:
 		names.append(Loc.s(Content.WORKS[id]["name"]))
 	left.add_child(_label(Loc.p("Obras da vila reconstruídas: %s", "Village works rebuilt: %s") % (", ".join(names) if not names.is_empty() else Loc.p("nenhuma", "none")), 15, INK))
 	left.add_child(_label(_marks_text(), 15, INK))
-	if Chain.backend == "testnet":
+	if Chain.backend == "testnet" and Game.chapter() == 1:   # the marks are recorded once, for the week played on chain
 		left.add_child(_share_box())
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -3623,6 +3631,10 @@ func _screen_epilogue() -> void:
 		right.add_child(row)
 	right.add_child(_spacer())
 	var foot := _hbox()
-	foot.add_child(_button(Loc.p("Nova temporada", "New season"), _new_season, true, 200))
+	if Game.can_continue():
+		var go := _button(Loc.p("O Farol continua", "The lighthouse goes on"), _continue_story, true, 240)
+		go.name = "ContinueStory"
+		foot.add_child(go)
+	foot.add_child(_button(Loc.p("Nova temporada", "New season"), _new_season, Game.can_continue() == false, 200))
 	foot.add_child(_button(Loc.p("Início", "Home"), Game.go_title, false, 120))
 	right.add_child(foot)

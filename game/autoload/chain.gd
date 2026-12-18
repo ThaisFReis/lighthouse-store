@@ -157,6 +157,28 @@ func omen(day: int) -> int:
 	return int(omens[day - 1]) if has_season() else -1
 
 
+## The omen of day `day` (1..7) in chapter `week`. Week 1 is the revealed omen of the contract. Later weeks are played off chain
+## (DEC-038): the omen is sha256(commitment of that day | week as u32 BE)[0] % 4. The commitments are public, so every player of
+## the season sees the same market, and the contract and the frozen preimage do not change.
+func omen_week(week: int, day: int) -> int:
+	if week <= 1:
+		return omen(day)
+	if day < 1 or day > DAYS or open_days() < day:
+		return -1
+	var c: String = commitment(day)
+	if c == "":
+		return -1
+	var b: PackedByteArray = c.hex_decode()
+	b.append((week >> 24) & 255)
+	b.append((week >> 16) & 255)
+	b.append((week >> 8) & 255)
+	b.append(week & 255)
+	var ctx := HashingContext.new()
+	ctx.start(HashingContext.HASH_SHA256)
+	ctx.update(b)
+	return int(ctx.finish()[0]) % 4
+
+
 func commitment(day: int) -> String:
 	if backend == "testnet":
 		var arr: Array = web.get("commits", [])
