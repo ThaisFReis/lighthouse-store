@@ -49,6 +49,8 @@ var _cust_scene: Control = null
 var shelf_pick := ""          # the good chosen on the counter, waiting for a shelf slot
 var tips_seen := {}          # the how-to hints already earned this session: "focus", "drop", "slot"
 var morning_panel := ""       # which object panel is open in the morning ("" = none)
+var scene_open := ""          # the id of the scene being read on the summary ("" = none), T-048
+var scene_line := 0
 var wood_cache := {}
 var top_left: Label
 var menu_btn: Button
@@ -1021,6 +1023,8 @@ func _render() -> void:
 	if Game.s["phase"] != "morning":
 		morning_panel = ""
 		shelf_pick = ""
+	if Game.s["phase"] != "summary":
+		scene_open = ""
 	match Game.s["phase"]:
 		"title": _screen_title()
 		"prologue": _screen_prologue()
@@ -1031,6 +1035,83 @@ func _render() -> void:
 		"summary": _screen_summary()
 		"waiting": _screen_waiting()
 		"epilogue": _screen_epilogue()
+	if scene_open != "":
+		_scene_overlay()
+
+
+# ---------- scenes (T-048) ----------
+
+func _open_scene(id: String) -> void:
+	scene_open = id
+	scene_line = 0
+	_render()
+
+
+func _close_scene() -> void:
+	scene_open = ""
+	_render()
+
+
+func _next_scene_line() -> void:
+	var sc := Game.scene_offer()
+	if sc.is_empty() or sc["id"] != scene_open:
+		_close_scene()
+		return
+	scene_line += 1
+	if scene_line >= sc["lines"].size():
+		Game.play_scene(scene_open)
+		scene_open = ""
+	_render()
+
+
+## The scene card over the summary: a picture (the speaker's portrait until the art exists), who speaks, the line,
+## and Continue. Closing early loses nothing: the scene stays unseen and can be opened again.
+func _scene_overlay() -> void:
+	var sc := Game.scene_offer()
+	if sc.is_empty() or sc["id"] != scene_open:
+		scene_open = ""
+		return
+	var dim := ColorRect.new()
+	dim.name = "SceneDim"
+	dim.color = Color(0.02, 0.03, 0.08, 0.72)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	content.add_child(dim)
+	var card := _panel()
+	card.name = "SceneCard"
+	card.add_theme_stylebox_override("panel", _card_style())
+	var row := _hbox(18)
+	card.add_child(row)
+	var art := TextureRect.new()
+	art.name = "ScenePortrait"
+	var pic := "res://assets/scenes/story/%s.webp" % sc["id"]
+	var portrait := "res://assets/villagers/%s_1.png" % sc["who"]
+	art.texture = _tex(pic) if ResourceLoader.exists(pic) else _tex(portrait)
+	art.custom_minimum_size = Vector2(220, 260)
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	row.add_child(art)
+	var col := _vbox(10)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(col)
+	col.add_child(_label(Loc.s(sc["title"]), 24, Color("ffd9a0")))
+	var line: Dictionary = sc["lines"][clampi(scene_line, 0, sc["lines"].size() - 1)]
+	var speaker: String = line["who"]
+	if speaker != "narrator" and Content.VILLAGERS.has(speaker):
+		col.add_child(_label(Loc.s(Content.VILLAGERS[speaker]["short"]), 18, Color("e0cfa5")))
+	var text := _label(Loc.s(line), 20, Color("f3ead6"))
+	text.name = "SceneText"
+	text.custom_minimum_size.y = 110
+	col.add_child(text)
+	var btns := _hbox(12)
+	var last: bool = scene_line >= sc["lines"].size() - 1
+	var nx := _button(Loc.p("Fechar a conversa", "End the talk") if last else Loc.p("Continuar", "Continue"), _next_scene_line, true, 200)
+	nx.name = "SceneNext"
+	btns.add_child(nx)
+	var cl := _button(Loc.p("Deixar para depois", "Leave it for later"), _close_scene, false, 200)
+	cl.name = "SceneClose"
+	btns.add_child(cl)
+	col.add_child(btns)
+	_center(card, 860)
 
 
 func _center(panel: Control, width: int) -> void:
@@ -3228,6 +3309,14 @@ func _screen_summary() -> void:
 	go.add_theme_font_size_override("font_size", 20)
 	go.position = Vector2(300, 640)
 	scene.add_child(go)
+	var offered := Game.scene_offer()
+	if not offered.is_empty():
+		var who: String = offered["who"]
+		var name_s: String = Loc.s(Content.VILLAGERS[who]["short"]) if Content.VILLAGERS.has(who) else Loc.s(offered["title"])
+		var so := _button(Loc.p("Uma conversa com %s", "A talk with %s") % name_s, _open_scene.bind(offered["id"]), false, 260)
+		so.name = "SceneOffer"
+		so.position = Vector2(660, 640)
+		scene.add_child(so)
 
 
 ## A right-aligned amount of coins on the ledger.
