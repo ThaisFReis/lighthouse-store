@@ -276,6 +276,7 @@ const MEMORY := {
 	"vidal_tourists": {"pt": "Os Vidal vieram para a festa da luz e prometeram voltar.", "en": "The Vidals came for the light festival and promised to return."},
 	"close_ch2": {"pt": "No inverno, as luzes da vila ficaram acesas por mais tempo.", "en": "In winter the village lights stayed on longer."},
 	"festival_light": {"pt": "Você viu as lanternas de papel subirem na festa da luz.", "en": "You watched the paper lanterns rise at the light festival."},
+	"inauguration": {"pt": "Na temporada 1, a vila inaugurou a loja com você.", "en": "In season 1 the village opened the shop with you."},
 	"close_ch3": {"pt": "Você guardou, e o mar devolveu.", "en": "You saved, and the sea gave back."},
 	"opened_doors": {"pt": "Na última noite, a loja abriu as portas para todos.", "en": "On the last night, the shop opened its doors to everyone."},
 	"kept_prices": {"pt": "Na última noite, você manteve os preços de sempre.", "en": "On the last night, you kept your usual prices."},
@@ -606,6 +607,23 @@ const DECOR_BONUS := {
 	"rug": {"pot_exit_fee": -0.01},
 	"lights": {"pot_dividend": 0.005},
 }
+## The season-1 pack (DEC-042, T-054): four cosmetic pieces granted by the inauguration night, only to players of season 1.
+## No price, no bonus, not known to the contract; kept in the profile file. The rects are provisional until the art
+## stream sends the pictures (assets/decor/<id>.png); without a picture a small tag is drawn.
+const PACK_S1 := [
+	{"id": "pack_bunting", "rect": Rect2(640.0, 300.0, 640.0, 90.0), "tag": "B",
+		"name": {"pt": "Bandeirolas da inauguração", "en": "Inauguration pennants"},
+		"story": {"pt": "Bordadas pela Dona Iris com o nome dos barcos que voltaram, e penduradas (tortas) pelo Tino.", "en": "Embroidered by Dona Iris with the names of the boats that came back, and hung (crooked) by Tino."}},
+	{"id": "pack_plaque", "rect": Rect2(1560.0, 300.0, 200.0, 140.0), "tag": "T1",
+		"name": {"pt": "Placa da temporada 1", "en": "Season 1 plaque"},
+		"story": {"pt": "Capitão Rui mandou gravar: a loja foi inaugurada na temporada 1.", "en": "Captain Rui had it engraved: the shop was inaugurated in season 1."}},
+	{"id": "pack_flowers", "rect": Rect2(120.0, 800.0, 190.0, 230.0), "tag": "F",
+		"name": {"pt": "Vaso de flores do cais", "en": "Quay flower pot"},
+		"story": {"pt": "Nael trouxe uma flor que nasceu entre as tábuas do cais velho.", "en": "Nael brought a flower that grew between the planks of the old quay."}},
+	{"id": "pack_lamp", "rect": Rect2(1650.0, 800.0, 170.0, 220.0), "tag": "L",
+		"name": {"pt": "Lamparina de boas-vindas", "en": "Welcome lamp"},
+		"story": {"pt": "Segundo o Nael, não apaga com vento. Ele testou.", "en": "According to Nael, it does not go out in the wind. He tested it."}},
+]
 ## Scenes (T-047, DEC-035). A scene is data. It opens by relationship, day, chapter, work or piece, is offered
 ## once, at most one a day, and never forced. Effects are limited to relationship and memory flags: a scene never
 ## changes the omen or a price (INV-01).
@@ -1006,6 +1024,23 @@ const SCENES := [
 			{"who": "narrator", "pt": "O mar devolve, mas só a quem guardou. Você guardou.", "en": "The sea gives back, but only to those who saved. You saved."},
 		],
 		"fx": {"flags": ["close_ch3"]},
+	},
+	{
+		"id": "inauguration", "kind": "close", "who": "narrator",
+		"when": {"season": 1, "day": 2},
+		"grant": "pack_s1",
+		"title": {"pt": "A noite da inauguração", "en": "Inauguration night"},
+		"lines": [
+			{"who": "narrator", "pt": "Ao anoitecer, a porta da loja se abre sem que você a chame. Um a um, os moradores entram trazendo alguma coisa nas mãos.", "en": "At dusk the shop door opens without being called. One by one the villagers come in, each carrying something."},
+			{"who": "marta", "pt": "Não é a padaria, mas hoje o cheiro de pão vai ser daqui. Trouxe a primeira fornada.", "en": "It is not the bakery, but tonight the smell of bread will be from here. I brought the first batch."},
+			{"who": "olavo", "pt": "Em quarenta anos de farol, nunca vi uma loja inaugurada em vez de reaberta. Fica bem em você.", "en": "In forty years at the lighthouse I never saw a shop inaugurated instead of reopened. It suits you."},
+			{"who": "iris", "pt": "Bordei duas bandeirolas com os nomes dos barcos que voltaram. Ainda faltam os que não voltaram.", "en": "I embroidered two pennants with the names of the boats that came back. The ones that did not are still missing."},
+			{"who": "tino", "pt": "Eu pendurei tudo! Pode olhar, está torto, mas está pendurado!", "en": "I hung everything! Look, it is crooked, but it is hung!"},
+			{"who": "nael", "pt": "Uma flor do cais velho, para a mesa. E uma lamparina: ela não apaga com vento, eu testei.", "en": "A flower from the old quay, for the table. And a lamp: it does not go out in the wind, I tested it."},
+			{"who": "narrator", "pt": "Pela primeira vez desde a tempestade, a loja está cheia de gente e de luz. Ninguém diz quanto custa. Ninguém precisa.", "en": "For the first time since the storm the shop is full of people and light. Nobody says what it costs. Nobody needs to."},
+			{"who": "narrator", "pt": "Eles deixam quatro peças de lembrança. Foi só nesta temporada que a vila inaugurou a loja com você.", "en": "They leave four pieces as a keepsake. It was only this season that the village opened the shop with you."},
+		],
+		"fx": {"flags": ["inauguration"]},
 	},
 ]
 ## Order in which eligible scenes are offered: a visitor on its day, then a finished work, then a closing, then a resident.

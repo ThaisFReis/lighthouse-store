@@ -58,6 +58,7 @@ step "G6ae catalogue test"        "$GODOT" --headless --path game --script res:/
 step "G6af basket test"           "$GODOT" --headless --path game --script res://tests/basket_test.gd
 step "G6ag weeks test"            "$GODOT" --headless --path game --script res://tests/weeks_test.gd
 step "G6ah weeks screen test"     "$GODOT" --headless --path game --script res://tests/weeks_ui_test.gd
+step "G6ai inauguration test"      "$GODOT" --headless --path game --script res://tests/inauguration_test.gd
 step "G6z night test"       "$GODOT" --headless --path game --script res://tests/night_test.gd
 step "G6zb polish test"      "$GODOT" --headless --path game --script res://tests/polish_test.gd
 step "G6zc goods art"         "$GODOT" --headless --path game --script res://tests/goods_art_test.gd
