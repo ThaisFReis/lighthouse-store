@@ -52,3 +52,15 @@ func _draw() -> void:
 			for i in 3:
 				var y := h * (0.4 + 0.12 * i)
 				draw_line(Vector2(w * 0.12, y), Vector2(w * 0.88, y), Color("f1e2a6"), 2.0)
+		_:
+			# provisional icon for the goods of the wider catalogue (DEC-037) until the art stream draws them: a rounded tag in
+			# the good's colour with its first letter. Declared as a mock in the README.
+			var col: Color = Content.GOOD[good]["color"] if Content.GOOD.has(good) else Color("b8a58a")
+			draw_rect(Rect2(w * 0.14, h * 0.14, w * 0.72, h * 0.72), col)
+			draw_rect(Rect2(w * 0.14, h * 0.14, w * 0.72, h * 0.72), ink, false, 1.5)
+			var name_pt: String = Content.GOOD[good]["pt"][0] if Content.GOOD.has(good) else good
+			var f := ThemeDB.fallback_font
+			var fs := int(h * 0.46)
+			var letter := name_pt.substr(0, 1).to_upper()
+			var tw := f.get_string_size(letter, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			draw_string(f, Vector2((w - tw) / 2.0, h * 0.66), letter, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)

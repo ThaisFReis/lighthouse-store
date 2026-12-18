@@ -140,6 +140,9 @@ game rule.
 - **Operator**: one admin key, run by the author on a personal machine. If it stops, testnet seasons
   stop advancing.
 - **Waiting**: the only wait left is for a season to open on the testnet. The local mode has no clock.
+- **Wider catalogue**: twelve goods beyond the four staples (salt, matches, biscuits, rope, yarn, tea, hooks, flour,
+  notebooks, paint, lamps, paper lanterns) are on sale on rotating days or after a village work. Their icons are
+  provisional lettered tags until the art exists. Residents ask for them, one good at a time for now.
 - **Story scenes**: the first talk scenes show the speaker's portrait where a scene picture will go
   (placeholder art, `assets/scenes/story/<scene id>.webp` once it exists). Scenes only change a
   relationship step and a memory; they never change the night's draw or a price.

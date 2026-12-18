@@ -987,15 +987,18 @@ func _refresh_chrome() -> void:
 	_clear(stock_row)
 	if not compact:
 		stock_row.add_child(_label(Loc.p("Estoque:", "Stock:"), 16, MUTED, false))
-	for g in Content.GOODS:
+	for g in Game.stock_goods():
 		var item := _hbox(5)
-		var ph_icon := TextureRect.new()
-		ph_icon.texture = load("res://assets/goods/%s.png" % g)
-		ph_icon.custom_minimum_size = Vector2(30, 30)
-		ph_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		ph_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		ph_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		item.add_child(ph_icon)
+		if ResourceLoader.exists("res://assets/goods/%s.png" % g):
+			var ph_icon := TextureRect.new()
+			ph_icon.texture = load("res://assets/goods/%s.png" % g)
+			ph_icon.custom_minimum_size = Vector2(30, 30)
+			ph_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			ph_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			ph_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			item.add_child(ph_icon)
+		else:
+			item.add_child(GoodIcon.new(g, 30))
 		item.add_child(_hud_label(16, CREAM))
 		(item.get_child(1) as Label).text = ("×%d" % Game.s["stock"][g]) if compact else "%s ×%d" % [_cap(Content.good_name(g, 2)), Game.s["stock"][g]]
 		item.tooltip_text = _cap(Content.good_name(g, 2))
@@ -1316,9 +1319,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if Game.s["phase"] == "morning" and morning_room == "shop" and event is InputEventKey and event.pressed and not event.echo:
 		var n: int = event.keycode - KEY_1
-		if shelf_focus and n >= 0 and n < Content.GOODS.size():
+		if shelf_focus and n >= 0 and n < Game.stock_goods().size():
 			get_viewport().set_input_as_handled()
-			_pick_good(Content.GOODS[n])
+			_pick_good(Game.stock_goods()[n])
 		elif event.keycode == KEY_ESCAPE and shelf_focus:
 			get_viewport().set_input_as_handled()
 			if shelf_pick != "":
@@ -1968,7 +1971,7 @@ func _buy_from_sailor(g: String, n: int) -> void:
 		dock_kind = "buy_scarce" if scarce else "buy"
 		var cheapest := 1000000.0
 		var any_left := false
-		for k in Content.GOODS:
+		for k in Game.goods_open():
 			if Game.supplier_left(k) > 0:
 				any_left = true
 				cheapest = minf(cheapest, Game.supplier_cost(k, 1))
@@ -2336,7 +2339,7 @@ func _stock_drawer(scene: Control) -> void:
 	title.text = Loc.p("Estoque", "Stock")
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(title)
-	for g in Content.GOODS:
+	for g in Game.stock_goods():
 		col.add_child(_drawer_item(g))
 	_place(frame, Rect2(21, 105, 372, 10))
 	scene.add_child(frame)
@@ -2344,7 +2347,7 @@ func _stock_drawer(scene: Control) -> void:
 
 ## One good in the drawer. Dragging it (or clicking it, then a slot) puts it on the shelf; dropping a shelf pile on it takes the pile off.
 func _drawer_item(g: String) -> PanelContainer:
-	var stock: int = int(Game.s["stock"][g])
+	var stock: int = int(Game.s["stock"].get(g, 0))
 	var on_shelf: int = Game.shelf_count(g)
 	var free: int = stock - on_shelf
 	var picked: bool = shelf_pick == g
@@ -2490,8 +2493,8 @@ func _morning_modal(stage: Control) -> void:
 
 
 func _supplier_panel(dock := false) -> Control:
-	var sup := _vbox(6)
-	for g in Content.GOODS:
+	var sup := _vbox(4 if Game.goods_open().size() > 6 else 6)
+	for g in Game.goods_open():
 		var row := _hbox(8)
 		row.add_child(GoodIcon.new(g, 34))
 		var nm := _label(_cap(Content.good_name(g, 2)), 16 if dock else 17, Color("f4e4c4") if dock else INK, false)
@@ -2506,6 +2509,15 @@ func _supplier_panel(dock := false) -> Control:
 			b.disabled = Game.supplier_left(g) < n or Game.supplier_cost(g, n) > Game.s["cash"]
 			row.add_child(b)
 		sup.add_child(row)
+	# with the wider catalogue (DEC-037) the list can be long: it scrolls inside a fixed height
+	if Game.goods_open().size() > 5:
+		sup.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var scroll := ScrollContainer.new()
+		scroll.name = "SupplierScroll"
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.custom_minimum_size = Vector2(0, 236 if dock else 360)
+		scroll.add_child(sup)
+		return scroll
 	return sup
 
 
@@ -2938,7 +2950,7 @@ func _guide_prices() -> Control:
 	grid.add_theme_constant_override("v_separation", 10)
 	for h in [Loc.p("Item", "Item"), Loc.p("Estoque", "Stock"), Loc.p("custo médio", "avg cost"), Loc.p("piso", "floor"), Loc.p("mercado", "market"), Loc.p("fornecedor", "supplier")]:
 		grid.add_child(_label(h, 14, MUTED))
-	for g in Content.GOODS:
+	for g in Game.stock_goods():
 		var nm := HBoxContainer.new()
 		nm.add_theme_constant_override("separation", 8)
 		nm.add_child(GoodIcon.new(g, 34))
@@ -3244,7 +3256,7 @@ func _screen_summary() -> void:
 	# what was sold, by good (like the end-of-day list of a farm game)
 	var total := 0
 	var any := false
-	for g in Content.GOODS:
+	for g in Content.CATALOGUE:
 		var row_d: Dictionary = Game.s["day_sales"].get(g, {})
 		if row_d.is_empty():
 			continue
