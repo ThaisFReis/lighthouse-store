@@ -109,4 +109,4 @@ func _dev_jump(game, chain) -> void:
 	check(game.s["cash"] == 200, "dev_set_cash")
 	game.dev_set_trust(99)
 	check(game.s["trust"] == 10, "dev_set_trust clamps to the maximum")
-	check(not game.dev_jump(9) or game.s["day"] == 7, "dev_jump clamps to the season length")
+	check(not game.dev_jump(40) or game.s["day"] == 21, "dev_jump clamps to the story length (21 days)")

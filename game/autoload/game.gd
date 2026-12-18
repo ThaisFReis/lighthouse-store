@@ -208,8 +208,8 @@ func _begin_day(d: int) -> void:
 
 ## Jumps to the morning of `day` (local backend only). Earlier days are not replayed.
 func dev_jump(day: int) -> bool:
-	day = clampi(day, 1, Content.DAYS)
-	if Chain.open_days() < day:
+	day = clampi(day, 1, Content.DAYS * Content.CHAPTERS)
+	if not day_open(day):
 		return false
 	_begin_day(day)
 	s["phase"] = "morning"
@@ -281,8 +281,43 @@ func resume() -> void:
 func scarce_good(day: int = -1) -> String:
 	if day < 0:
 		day = s["day"]
-	var o := Chain.omen(day)
+	var o := omen_of(day)
 	return Content.GOODS[o] if o >= 0 else ""
+
+
+## The omen of a story day 1..21: the contract's for the first week, derived from the commitments for the next ones.
+func omen_of(day: int) -> int:
+	return Chain.omen_week(1 + (day - 1) / Content.DAYS, ((day - 1) % Content.DAYS) + 1)
+
+
+## Day 1..7 inside its chapter.
+func day_in_week(day: int = -1) -> int:
+	if day < 0:
+		day = int(s["day"])
+	return ((day - 1) % Content.DAYS) + 1
+
+
+## Is that story day open to play: the seven chain days follow the contract, later weeks are always open.
+func day_open(day: int) -> bool:
+	return day > Content.DAYS or Chain.open_days() >= day
+
+
+func is_story_end() -> bool:
+	return int(s["day"]) >= Content.DAYS * Content.CHAPTERS
+
+
+func can_continue() -> bool:
+	return s["phase"] == "epilogue" and not is_story_end()
+
+
+## After a chapter's epilogue the shop opens for the next chapter: coins, stock, shelf, relations, works and scenes carry over.
+func continue_story() -> bool:
+	if not can_continue():
+		return false
+	_begin_day(int(s["day"]) + 1)
+	s["phase"] = "morning"
+	_commit()
+	return true
 
 
 func add_log(pt: String, en: String) -> void:
@@ -914,13 +949,16 @@ func end_afternoon() -> void:
 # ---------- night ----------
 
 func night_def() -> Dictionary:
-	return Content.NIGHTS[s["day"] - 1]
+	return Content.NIGHTS[day_in_week() - 1]
 
 
 func night_text() -> String:
 	var n: Dictionary = night_def()
 	var args := {"scarce": Content.scarce_name(scarce_good())}
-	var parts: Array = [Loc.s(n["text"], args)]
+	var parts: Array = []
+	if chapter() > 1:
+		parts.append(Loc.s(Content.WEEK_ECHO[chapter()]))
+	parts.append(Loc.s(n["text"], args))
 	for v in n["variants"]:
 		if s["flags"].has(v["flag"]):
 			parts.append(Loc.s(v["text"], args))
@@ -972,7 +1010,7 @@ func choose(choice_id: String) -> void:
 	s["night_choice"] = choice_id
 	s["night_extra"] = extra
 	s["done_days"] = maxi(s["done_days"], s["day"])
-	if not season_ended():
+	if not season_ended() and int(s["day"]) <= Content.DAYS:   # later chapters are played off chain
 		Chain.record_night(s["day"], idx)
 	_commit()
 
@@ -1298,11 +1336,11 @@ func concepts_seen() -> int:
 # ---------- after the night ----------
 
 func is_last_day() -> bool:
-	return s["day"] >= Content.DAYS
+	return day_in_week() >= Content.DAYS
 
 
 func can_start_next_day() -> bool:
-	return Chain.open_days() >= s["day"] + 1
+	return day_open(int(s["day"]) + 1)
 
 
 func next_day() -> void:
@@ -1323,12 +1361,12 @@ func next_day() -> void:
 		_commit()
 		return
 	_begin_day(s["day"] + 1)
-	s["phase"] = "morning" if Chain.open_days() >= s["day"] else "waiting"
+	s["phase"] = "morning" if day_open(int(s["day"])) else "waiting"
 	_commit()
 
 
 func check_waiting() -> void:
-	if s["phase"] == "waiting" and Chain.open_days() >= s["day"]:
+	if s["phase"] == "waiting" and day_open(int(s["day"])):
 		s["phase"] = "morning"
 		_commit()
 
@@ -1647,7 +1685,7 @@ func pot_contribute(id: String, amount: int) -> bool:
 	if put <= 0:
 		return false
 	s["cash"] -= put
-	s["pots"].append({"work": id, "amount": put, "day": s["day"]})
+	s["pots"].append({"work": id, "amount": put, "day": day_in_week()})
 	s["used"]["pot"] = true
 	_see_concept("cooperation", "seen")
 	_notebook_add("coop_first")

@@ -2,6 +2,14 @@ extends Node
 ## Static game content. Every player-facing string is a { "pt": ..., "en": ... } dictionary.
 
 const DAYS := 7
+## The story runs for three chapters of DAYS days (DEC-038). Chapter 1 is the season played on chain; chapters 2 and 3 are
+## played off chain and are declared as such in the README.
+const CHAPTERS := 3
+## A line that opens each night of a later week, so the same seven nights read as echoes of the earlier ones.
+const WEEK_ECHO := {
+	2: {"pt": "Uma semana se passou, e a vila já não é a mesma. Mesmo assim, a noite lembra a anterior.", "en": "A week has passed and the village is not the same. Even so, the night reminds you of the last one."},
+	3: {"pt": "A luz aguenta mais uma semana. Os rostos da fila já têm nome, e a noite, um ar de despedida.", "en": "The light holds for another week. The faces in the line have names now, and the night has a feel of farewell."},
+}
 const START_CASH := 90
 const START_TRUST := 5
 const MAX_TRUST := 10

@@ -140,6 +140,11 @@ game rule.
 - **Operator**: one admin key, run by the author on a personal machine. If it stops, testnet seasons
   stop advancing.
 - **Waiting**: the only wait left is for a season to open on the testnet. The local mode has no clock.
+- **Chapters 2 and 3 are off chain**: the story runs 21 days in three chapters of seven. Only the first chapter is the
+  season played against the testnet contract (omens, choices, marks). After its epilogue the player can go on; chapters
+  2 and 3 reuse the seven nights as echoes, and each night's omen is derived from the season's public commitments
+  (`sha256(commitment | chapter)`), the same for every player. No transaction is made after chapter 1, and the marks
+  are recorded once.
 - **Wider catalogue**: twelve goods beyond the four staples (salt, matches, biscuits, rope, yarn, tea, hooks, flour,
   notebooks, paint, lamps, paper lanterns) are on sale on rotating days or after a village work. Their icons are
   provisional lettered tags until the art exists. Residents ask for them, one good at a time for now.
