@@ -49,7 +49,7 @@ func reset(season_seed: int = 0) -> void:
 		rel[v] = 2
 	s = {
 		"phase": "title", "day": 1, "cash": Content.START_CASH, "trust": Content.START_TRUST,
-		"stock": Content.START_STOCK.duplicate(), "value": _start_value(), "shelf": Content.START_SHELF.duplicate(true),
+		"stock": _full_stock(Content.START_STOCK), "value": _start_value(), "shelf": Content.START_SHELF.duplicate(true),
 		"rel": rel, "flags": {}, "flag_order": [],
 		"log": [], "cash_at_dawn": Content.START_CASH, "trust_at_dawn": Content.START_TRUST,
 		"bought": {}, "customers": [], "cust_idx": 0, "market": [],
@@ -82,6 +82,7 @@ func load_game() -> bool:
 		s[k] = int(s.get(k, 0))
 	for k in s["stock"]:
 		s["stock"][k] = int(s["stock"][k])
+	s["stock"] = _full_stock(s["stock"])   # additive: a slot for every good of the catalogue (DEC-037)
 	# save_version 8 -> 10 (two lines of work both wrote "9"): the displayed goods become shelf slots; "used" defaults below
 	if typeof(s.get("shelf")) != TYPE_ARRAY or s["shelf"].size() != Content.SHELF_SLOTS:
 		s["shelf"] = shelf_from_display(s.get("display", ["bread", "candle"]), s["stock"])
@@ -335,8 +336,51 @@ func power_for(day: int) -> float:
 
 
 func supplier_left(good: String) -> int:
+	if not good in goods_open():
+		return 0
 	var cap := (SCARCE_SUPPLIER_STOCK + (Content.QUAY_EXTRA_STOCK if work_built("quay") else 0)) if good == scarce_good() else SUPPLIER_STOCK
 	return cap - int(s["bought"].get(good, 0))
+
+
+## Stock with a slot (zero) for every good of the catalogue, so a good is never missing from the dictionary (DEC-037).
+func _full_stock(have: Dictionary) -> Dictionary:
+	var out := {}
+	for g in Content.CATALOGUE:
+		out[g] = int(have.get(g, 0))
+	return out
+
+
+## The goods the supplier offers on the current day: staples, "always" goods, today's rotating goods, and the goods unlocked
+## by a work or a day. A pure function of the season, the day and the good, so every player of a season sees one market (INV-01).
+func goods_open() -> Array:
+	var out: Array = []
+	for g in Content.CATALOGUE:
+		var rule: Dictionary = Content.SUPPLY[g]
+		var on := false
+		match rule["mode"]:
+			"staple", "always":
+				on = true
+			"rotating":
+				var r := int(hash([s["season_id"], s["day"], g]) % 5)
+				on = r == 0 if rule.get("rare", false) else r < 3
+			"work":
+				on = work_built(rule["work"])
+			"day_min", "festival":
+				on = int(s["day"]) >= int(rule["day"])
+		if on:
+			out.append(g)
+	return out
+
+
+## The goods the shop shows today: everything on sale plus anything still in stock.
+func shop_goods() -> Array:
+	var open := goods_open()
+	return Content.CATALOGUE.filter(func(g): return g in open or int(s["stock"].get(g, 0)) > 0)
+
+
+## The goods the player holds or always keeps in view: the four staples plus anything with stock.
+func stock_goods() -> Array:
+	return Content.CATALOGUE.filter(func(g): return g in Content.GOODS or int(s["stock"].get(g, 0)) > 0)
 
 
 func _start_value() -> Dictionary:
@@ -347,25 +391,25 @@ func _start_value() -> Dictionary:
 
 
 func _stock_in(good: String, qty: int, cost: float) -> void:
-	s["stock"][good] += qty
+	s["stock"][good] = int(s["stock"].get(good, 0)) + qty
 	s["value"][good] = float(s["value"].get(good, 0.0)) + cost
 
 
 func _stock_out(good: String, qty: int, from_shelf: bool = false) -> void:
-	var have: int = s["stock"][good]
+	var have: int = int(s["stock"].get(good, 0))
 	if from_shelf:
 		_remove_units(good, qty)
 	var avg := avg_cost(good)
 	s["stock"][good] = have - qty
 	s["value"][good] = maxf(0.0, float(s["value"].get(good, 0.0)) - avg * minf(qty, have))
-	if s["stock"][good] <= 0:
+	if int(s["stock"].get(good, 0)) <= 0:
 		s["value"][good] = 0.0
 	_trim_shelf(good)
 
 
 ## Average price paid per unit of what is in stock (free items count as 0).
 func avg_cost(good: String) -> float:
-	var n: int = s["stock"][good]
+	var n: int = int(s["stock"].get(good, 0))
 	if n <= 0:
 		return 0.0
 	return float(s["value"].get(good, 0.0)) / n
@@ -373,7 +417,7 @@ func avg_cost(good: String) -> float:
 
 ## "bad" below cost, "ok" up to 40% over cost, "good" beyond. Empty stock: judged by the supplier price.
 func price_verdict(good: String, unit_price: float) -> String:
-	var base := avg_cost(good) if s["stock"][good] > 0 else float(Content.BUY_PRICE[good])
+	var base := avg_cost(good) if int(s["stock"].get(good, 0)) > 0 else float(Content.BUY_PRICE[good])
 	if unit_price < base - 0.001:
 		return "bad"
 	if unit_price < base * 1.4:
@@ -399,7 +443,7 @@ func buy(good: String, qty: int) -> bool:
 func shelf_from_display(goods: Array, stock: Dictionary) -> Array:
 	var distinct: Array = []
 	for g in goods:
-		if g in Content.GOODS and not g in distinct:
+		if g in Content.CATALOGUE and not g in distinct:
 			distinct.append(g)
 	var out: Array = []
 	if distinct.is_empty():
@@ -430,11 +474,11 @@ func _normalize_shelf(raw: Array) -> Array:
 			elif typeof(e) == TYPE_STRING:
 				g = e
 				n = 1 if e != "" else 0
-		if not g in Content.GOODS or n <= 0:
+		if not g in Content.CATALOGUE or n <= 0:
 			g = ""
 			n = 0
 		out.append({"good": g, "qty": mini(n, Content.SHELF_CAP)})
-	for g in Content.GOODS:   # never more units than in stock
+	for g in Content.CATALOGUE:   # never more units than in stock
 		var extra := 0
 		for sl in out:
 			if sl["good"] == g:
@@ -484,11 +528,11 @@ func _set_slot(i: int, good: String, qty: int) -> void:
 ## that are in stock and not already on the shelf can be placed. The same good adds to the slot; another good replaces
 ## what was there (those units go back to the back room). Morning only. False when nothing was placed.
 func place_on_shelf(slot: int, good: String, qty: int = Content.SHELF_CAP) -> bool:
-	if s["phase"] != "morning" or slot < 0 or slot >= Content.SHELF_SLOTS or not good in Content.GOODS:
+	if s["phase"] != "morning" or slot < 0 or slot >= Content.SHELF_SLOTS or not good in Content.CATALOGUE:
 		return false
 	var same: bool = slot_good(slot) == good
 	var held: int = slot_qty(slot) if same else 0
-	var free: int = int(s["stock"][good]) - shelf_count(good)
+	var free: int = int(s["stock"].get(good, 0)) - shelf_count(good)
 	var add := mini(qty, mini(Content.SHELF_CAP - held, free))
 	if add <= 0:
 		return false
@@ -540,7 +584,7 @@ func clear_shelf() -> void:
 ## One-click arrangement: every good in stock gets a slot, then the remaining slots go to the goods with the most
 ## units left, five units a slot, grouped by good. Morning only.
 func fill_shelf() -> void:
-	auto_shelf(Content.GOODS)
+	auto_shelf(Content.CATALOGUE)
 
 
 ## Lays out the shelf for these goods (see `fill_shelf`). Morning only.
@@ -551,9 +595,9 @@ func auto_shelf(goods: Array) -> void:
 	var slots := {}
 	var order: Array = []
 	for g in goods:
-		if g in Content.GOODS and not g in order and int(s["stock"][g]) > 0:
+		if g in Content.CATALOGUE and not g in order and int(s["stock"].get(g, 0)) > 0:
 			order.append(g)
-			left[g] = int(s["stock"][g])
+			left[g] = int(s["stock"].get(g, 0))
 			slots[g] = []
 	var used := 0
 	var progress := true
@@ -594,7 +638,7 @@ func _remove_units(good: String, n: int) -> void:
 
 ## Units on the shelf can never outnumber units in stock; takes the extra ones off, last slot first.
 func _trim_shelf(good: String) -> void:
-	var extra := shelf_count(good) - int(s["stock"][good])
+	var extra := shelf_count(good) - int(s["stock"].get(good, 0))
 	if extra > 0:
 		_remove_units(good, extra)
 
@@ -614,6 +658,7 @@ func _make_customers() -> Array:
 	rng.seed = hash([s["season_id"], s["day"], "customers"])
 	var ids: Array = Content.VILLAGERS.keys()
 	var weights := PackedFloat32Array()
+	var known: Array = shop_goods()   # a resident only asks for what the supplier or the shop has today
 	for v in ids:
 		var w := 1.0
 		for g in Content.VILLAGERS[v]["wants"]:
@@ -625,7 +670,9 @@ func _make_customers() -> Array:
 		var idx := rng.rand_weighted(weights)
 		weights[idx] = 0.0
 		var vid: String = ids[idx]
-		var wants: Array = Content.VILLAGERS[vid]["wants"]
+		var wants: Array = Content.VILLAGERS[vid]["wants"].filter(func(g): return g in known)
+		if wants.is_empty():
+			wants = Content.VILLAGERS[vid]["wants"].filter(func(g): return g in Content.GOODS)
 		var preferred: Array = wants.filter(func(g): return g in shelf_goods())
 		var pool: Array = preferred if preferred.size() > 0 else wants
 		var good: String = pool[rng.randi() % pool.size()]
@@ -670,7 +717,7 @@ func market_price(good: String) -> int:
 
 ## The lowest asking price: the average cost rounded up (the supplier price when out of stock).
 func price_floor(good: String) -> int:
-	if s["stock"][good] > 0:
+	if int(s["stock"].get(good, 0)) > 0:
 		return maxi(1, int(ceil(avg_cost(good) - 0.0001)))
 	return Content.BUY_PRICE[good]
 
@@ -1112,10 +1159,10 @@ func _charge_expense() -> void:
 	s["marks"]["reserve_%d" % s["day"]] = covered
 	var lost := 0
 	if not covered:
-		var goods: Array = Content.GOODS.duplicate()
+		var goods: Array = Content.CATALOGUE.duplicate()
 		goods.sort_custom(func(a, b): return Content.SELL_PRICE[a] < Content.SELL_PRICE[b])
 		for g in goods:
-			while s["cash"] < cost and s["stock"][g] > 0:
+			while s["cash"] < cost and int(s["stock"].get(g, 0)) > 0:
 				var price: int = maxi(1, int(Content.SELL_PRICE[g] * Content.LIQUIDATION_SHARE))
 				s["cash"] += price
 				lost += Content.SELL_PRICE[g] - price

@@ -12,8 +12,56 @@ const SHELF_CAP := 5   # units of one good a slot holds
 const START_SHELF := [{"good": "bread", "qty": 2}, {"good": "candle", "qty": 2}, {"good": "", "qty": 0}, {"good": "", "qty": 0}, {"good": "", "qty": 0}, {"good": "", "qty": 0}]
 
 const GOODS := ["bread", "candle", "oil", "blanket"]
-const BUY_PRICE := {"bread": 3, "candle": 2, "oil": 4, "blanket": 6}
-const SELL_PRICE := {"bread": 5, "candle": 4, "oil": 7, "blanket": 10}
+const BUY_PRICE := {
+	"bread": 3, "candle": 2, "oil": 4, "blanket": 6,
+	"salt": 1, "matches": 1, "biscuit": 2, "rope": 3, "yarn": 4, "tea": 5, "hooks": 2,
+	"flour": 2, "notebook": 3, "paint": 5, "lamp": 12, "lanterns": 4,
+}
+const SELL_PRICE := {
+	"bread": 5, "candle": 4, "oil": 7, "blanket": 10,
+	"salt": 3, "matches": 3, "biscuit": 4, "rope": 6, "yarn": 7, "tea": 8, "hooks": 4,
+	"flour": 4, "notebook": 6, "paint": 9, "lamp": 20, "lanterns": 9,
+}
+
+## The 16 goods of DEC-037. The four staples come first and keep their order: the omen index 0..3 picks the scarce good
+## among them (INV-01, the contract and the commitments do not change). GOODS above is the staples list.
+const CATALOGUE := ["bread", "candle", "oil", "blanket", "salt", "matches", "biscuit", "rope", "yarn", "tea", "hooks",
+	"flour", "notebook", "paint", "lamp", "lanterns"]
+
+## How the supplier offers each good. staple: every day, may be scarce; always: every day; rotating: some days (a pure
+## function of season, day and good, so every player of a season sees the same market); work: once the work is built;
+## day_min: from that day; festival: from that day, the paper lanterns of the light festival (chapter 3).
+const SUPPLY := {
+	"bread": {"mode": "staple"}, "candle": {"mode": "staple"}, "oil": {"mode": "staple"}, "blanket": {"mode": "staple"},
+	"salt": {"mode": "always"}, "matches": {"mode": "always"},
+	"biscuit": {"mode": "rotating"}, "rope": {"mode": "rotating"}, "yarn": {"mode": "rotating"},
+	"tea": {"mode": "rotating"}, "hooks": {"mode": "rotating"},
+	"flour": {"mode": "work", "work": "bakery"}, "notebook": {"mode": "work", "work": "school"},
+	"paint": {"mode": "day_min", "day": 8}, "lamp": {"mode": "rotating", "rare": true},
+	"lanterns": {"mode": "festival", "day": 15},
+}
+
+## Who asks for each good. A good with fewer than three groups would sit on a limited shelf for one buyer (DEC-037).
+## The five residents have their own entries in VILLAGERS; the other groups are anonymous.
+const CUSTOMER_GROUPS := ["marta", "olavo", "iris", "tino", "nael", "neighbours", "fishermen", "children", "travellers"]
+const DEMAND := {
+	"bread": ["marta", "tino", "nael", "neighbours", "children", "fishermen"],
+	"candle": ["olavo", "iris", "tino", "neighbours"],
+	"oil": ["olavo", "nael", "fishermen", "neighbours"],
+	"blanket": ["iris", "neighbours", "travellers"],
+	"salt": ["marta", "nael", "fishermen", "neighbours"],
+	"matches": ["olavo", "iris", "neighbours", "fishermen", "travellers"],
+	"biscuit": ["fishermen", "travellers", "children", "neighbours"],
+	"rope": ["nael", "fishermen", "olavo", "neighbours", "travellers"],
+	"yarn": ["iris", "neighbours", "travellers"],
+	"tea": ["iris", "marta", "olavo", "neighbours", "travellers"],
+	"hooks": ["nael", "fishermen", "tino", "children"],
+	"flour": ["marta", "neighbours", "tino"],
+	"notebook": ["tino", "children", "olavo", "travellers"],
+	"paint": ["neighbours", "olavo", "marta", "iris"],
+	"lamp": ["olavo", "nael", "fishermen", "neighbours", "travellers"],
+	"lanterns": ["marta", "olavo", "iris", "tino", "nael", "neighbours", "fishermen", "children", "travellers"],
+}
 
 # pt/en: [singular, plural]; "scarce" is the noun phrase used in the night texts.
 const GOOD := {
@@ -37,13 +85,25 @@ const GOOD := {
 		"scarce": {"pt": "cobertores", "en": "blankets"},
 		"color": Color("b4533a"),
 	},
+	"salt": {"pt": ["sal grosso", "sal grosso"], "en": ["coarse salt", "coarse salt"], "color": Color("d8d4cc")},
+	"matches": {"pt": ["caixa de fósforos", "caixas de fósforos"], "en": ["box of matches", "boxes of matches"], "color": Color("c7473a")},
+	"biscuit": {"pt": ["biscoito de bordo", "biscoitos de bordo"], "en": ["sea biscuit", "sea biscuits"], "color": Color("c9a56b")},
+	"rope": {"pt": ["rolo de corda", "rolos de corda"], "en": ["coil of rope", "coils of rope"], "color": Color("a88c5d")},
+	"yarn": {"pt": ["novelo de lã", "novelos de lã"], "en": ["ball of wool yarn", "balls of wool yarn"], "color": Color("8aa5b8")},
+	"tea": {"pt": ["pacote de chá de ervas", "pacotes de chá de ervas"], "en": ["packet of herbal tea", "packets of herbal tea"], "color": Color("7c9a5e")},
+	"hooks": {"pt": ["cartela de anzóis", "cartelas de anzóis"], "en": ["card of fish hooks", "cards of fish hooks"], "color": Color("9aa2a8")},
+	"flour": {"pt": ["saco de farinha", "sacos de farinha"], "en": ["sack of flour", "sacks of flour"], "color": Color("ece3cf")},
+	"notebook": {"pt": ["caderno com lápis", "cadernos com lápis"], "en": ["notebook and pencil", "notebooks and pencils"], "color": Color("d9c38a")},
+	"paint": {"pt": ["lata de cal e tinta", "latas de cal e tinta"], "en": ["tin of lime and paint", "tins of lime and paint"], "color": Color("e8e3d3")},
+	"lamp": {"pt": ["lampião", "lampiões"], "en": ["lamp", "lamps"], "color": Color("e0a93a")},
+	"lanterns": {"pt": ["lanterna de papel", "lanternas de papel"], "en": ["paper lantern", "paper lanterns"], "color": Color("f2c4a0")},
 }
 
 const VILLAGERS := {
 	"marta": {
 		"name": {"pt": "Marta, a padeira", "en": "Marta, the baker"},
 		"short": {"pt": "Marta", "en": "Marta"},
-		"wants": ["bread"], "needy": false, "color": Color("d98c5f"),
+		"wants": ["bread", "salt", "tea", "flour", "paint"], "needy": false, "color": Color("d98c5f"),
 		"lines": [
 			{"pt": "Preciso de {item}. Rápido, por favor.", "en": "I need {item}. Quickly, please."},
 			{"pt": "Bom dia! Hoje vou precisar de {item}.", "en": "Morning! I'll need {item} today."},
@@ -59,7 +119,7 @@ const VILLAGERS := {
 	"olavo": {
 		"name": {"pt": "Capitão Rui", "en": "Captain Rui"},
 		"short": {"pt": "Rui", "en": "Rui"},
-		"wants": ["oil", "candle"], "needy": false, "color": Color("5f7f9a"),
+		"wants": ["oil", "candle", "matches", "rope", "tea", "notebook", "paint", "lamp"], "needy": false, "color": Color("5f7f9a"),
 		"lines": [
 			{"pt": "{item}. Sem conversa.", "en": "{item}. No small talk."},
 			{"pt": "Capitão Rui aqui. Me vê {item}.", "en": "Captain Rui here. Give me {item}."},
@@ -74,7 +134,7 @@ const VILLAGERS := {
 	"iris": {
 		"name": {"pt": "Dona Iris", "en": "Mrs. Iris"},
 		"short": {"pt": "Iris", "en": "Iris"},
-		"wants": ["candle", "blanket"], "needy": false, "color": Color("9b7bb0"),
+		"wants": ["candle", "blanket", "matches", "yarn", "tea", "paint"], "needy": false, "color": Color("9b7bb0"),
 		"lines": [
 			{"pt": "Vim pelo de sempre: {item}.", "en": "I came for the usual: {item}."},
 			{"pt": "Boa tarde, querido. Me separe {item}, por favor.", "en": "Good afternoon, dear. Set aside {item} for me, please."},
@@ -89,7 +149,7 @@ const VILLAGERS := {
 	"tino": {
 		"name": {"pt": "Tino", "en": "Tino"},
 		"short": {"pt": "Tino", "en": "Tino"},
-		"wants": ["bread", "candle"], "needy": true, "color": Color("e0b04a"),
+		"wants": ["bread", "candle", "hooks", "flour", "notebook"], "needy": true, "color": Color("e0b04a"),
 		"lines": [
 			{"pt": "... {item}. Tenho moedas contadas.", "en": "... {item}. I've got exact change."},
 			{"pt": "Oi! Mamãe mandou buscar {item}.", "en": "Hi! Mom sent me for {item}."},
@@ -104,7 +164,7 @@ const VILLAGERS := {
 	"nael": {
 		"name": {"pt": "Nael, o pescador", "en": "Nael, the fisherman"},
 		"short": {"pt": "Nael", "en": "Nael"},
-		"wants": ["oil", "bread"], "needy": false, "color": Color("6aa08f"),
+		"wants": ["oil", "bread", "salt", "rope", "hooks", "lamp"], "needy": false, "color": Color("6aa08f"),
 		"lines": [
 			{"pt": "{item}. Maré não espera.", "en": "{item}. Tide doesn't wait."},
 			{"pt": "Pesca ruim hoje. Mas preciso de {item}.", "en": "Bad catch today. But I need {item}."},
