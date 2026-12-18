@@ -11,7 +11,7 @@ func check(c: bool, m: String) -> void:
 
 func _initialize() -> void:
 	var ids := ["marta_1", "marta_2", "marta_3", "olavo_1", "olavo_2", "olavo_3", "nael_1", "nael_2", "nael_3",
-		"work_quay", "work_bakery", "work_school", "work_lantern", "lena_letters", "caio_painter", "helena_doctor", "close_ch1"]
+		"work_quay", "work_bakery", "work_school", "work_lantern", "lena_letters", "caio_painter", "helena_doctor", "close_ch1", "inauguration"]
 	# autoloads are not available to --script runs, so read the scene ids from the source
 	var src := FileAccess.get_file_as_string("res://autoload/content.gd")
 	var known := {}
