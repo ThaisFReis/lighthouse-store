@@ -57,6 +57,47 @@ func _initialize() -> void:
 			check(mine[2]["when"].get("work", "") == arcs[who], "%s: the last scene needs the %s" % [who, arcs[who]])
 			check(not mine[0]["when"].has("work") and not mine[1]["when"].has("work"), who + ": the first two need no work")
 
+	# the arcs of Dona Iris and Tino (point 2 of DEC-038): three scenes at relationship 3, 4 and 5; Tino's last one needs the school
+	for who in ["iris", "tino"]:
+		var mine2: Array = content.SCENES.filter(func(x): return x["who"] == who and x["kind"] == "resident")
+		check(mine2.size() == 3, "three scenes in the arc of " + who)
+		var rels2: Array = mine2.map(func(x): return int(x["when"]["rel"][who]))
+		check(rels2 == [3, 4, 5], "%s: relationship 3, 4, 5 (got %s)" % [who, str(rels2)])
+	var tino3: Array = content.SCENES.filter(func(x): return x["id"] == "tino_3")
+	check(tino3.size() == 1 and tino3[0]["when"].get("work", "") == "school", "Tino's last scene needs the school")
+
+	# objects tell (DEC-035): every decoration piece has a memory, shown in the epilogue once the piece is owned
+	for d in content.DECOR:
+		var st: Dictionary = content.DECOR_STORY.get(d["id"], {})
+		check(st.has("pt") and st.has("en"), "story for the piece " + str(d["id"]))
+	game.reset(5)
+	game.s["decor"] = {}
+	var before: int = game.memories().size()
+	game.s["decor"]["painting"] = true
+	check(game.decor_owned("painting"), "the painting counts as owned")
+	check(game.memories().size() == before + 1, "an owned piece adds one memory")
+	game.s["decor"] = {}
+
+	# chapters 2 and 3 (DEC-038): passing visitors on fixed days and the chapter closes; no two day-fixed scenes share a day, so
+	# none of them hides another (the engine offers one scene a day)
+	var days2 := {"berenice_books": 8, "lena_letters_2": 10, "broker_returns": 11, "ruth_wreck": 13, "lena_letters_3": 16,
+		"stranger_returns": 17, "vidal_tourists": 19}
+	for id in days2:
+		var vs2: Array = content.SCENES.filter(func(x): return x["id"] == id)
+		check(vs2.size() == 1, "visitor scene " + id)
+		if vs2.size() == 1:
+			check(vs2[0]["kind"] == "visitor" and int(vs2[0]["when"].get("day", 0)) == days2[id], id + ": visitor on day " + str(days2[id]))
+	var closes2 := {"close_ch2": 14, "festival_light": 20, "close_ch3": 21}
+	for id in closes2:
+		var cs3: Array = content.SCENES.filter(func(x): return x["id"] == id)
+		check(cs3.size() == 1 and cs3[0]["kind"] == "close" and int(cs3[0]["when"].get("day", 0)) == closes2[id], "close scene %s on day %d" % [id, closes2[id]])
+	var taken := {}
+	for sc in content.SCENES:
+		if sc["kind"] != "resident" and sc["kind"] != "work" and sc["when"].has("day"):
+			var dd: int = int(sc["when"]["day"])
+			check(not taken.has(dd), "day %d holds only one day-fixed scene (%s and %s)" % [dd, str(taken.get(dd, "")), sc["id"]])
+			taken[dd] = sc["id"]
+
 	# the four works open one scene each (DEC-035); the village picture changes with them
 	for w in ["quay", "bakery", "school", "lantern"]:
 		var ws: Array = content.SCENES.filter(func(x): return x["kind"] == "work" and x["when"].get("work", "") == w)

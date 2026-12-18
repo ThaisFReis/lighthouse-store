@@ -15,6 +15,13 @@ func _open(game, day: int, seed_i: int) -> void:
 	game.dev_jump(day)
 	game.open_shop()
 
+## These scenarios are about haggling, not about what is asked: the customer asks for bread, which is in stock and on the shelf.
+func _force_bread(game, c: Dictionary) -> void:
+	game.s["stock"]["bread"] = 9
+	game.s["shelf"][0] = {"good": "bread", "qty": 5}
+	c["good"] = "bread"
+	c["qty"] = mini(int(c["qty"]), 2)
+
 func _initialize() -> void:
 	var game = root.get_node("Game")
 	var content = root.get_node("Content")
@@ -43,9 +50,9 @@ func _initialize() -> void:
 		_open(game, 2, seed_i)
 		for c in game.s["customers"]:
 			check(c["ref"] <= game.market_unit(c["good"]) + 0.0001, "reference never above market")
-			if content.VILLAGERS[c["v"]]["needy"]:
+			if content.person(c["v"])["needy"]:
 				check(absf(c["ref"] - game.market_unit(c["good"]) * 0.6) < 0.001, "Tino keeps paying 60%")
-			elif game.s["rel"][c["v"]] >= 3:
+			elif int(game.s["rel"].get(c["v"], 2)) >= 3:
 				check(absf(c["ref"] - game.market_unit(c["good"])) < 0.001, "friends pay up to the market")
 			else:
 				check(c["ref"] >= game.market_unit(c["good"]) * 0.8 - 0.001, "others pay 80% to 100% of market")
@@ -54,6 +61,7 @@ func _initialize() -> void:
 	game.s["stock"] = {"bread": 9, "candle": 9, "oil": 9, "blanket": 9}
 	game.s["value"] = {"bread": 27.0, "candle": 18.0, "oil": 36.0, "blanket": 54.0}
 	var c: Dictionary = game.current_customer()
+	_force_bread(game, c)
 	c["ref"] = 4.0
 	c["v"] = "iris"
 	game.s["rel"]["iris"] = 2
@@ -79,7 +87,9 @@ func _initialize() -> void:
 	_open(game, 2, 6)
 	game.s["stock"] = {"bread": 9, "candle": 9, "oil": 9, "blanket": 9}
 	var c3: Dictionary = game.current_customer()
+	_force_bread(game, c3)
 	c3["ref"] = 1.0
+	c3["v"] = "iris"   # the scenario is about a resident's relationship; the draw may give an anonymous customer
 	var v3: String = c3["v"]
 	game.s["rel"][v3] = 2
 	var cash3: int = game.s["cash"]
@@ -93,6 +103,7 @@ func _initialize() -> void:
 	_open(game, 2, 8)
 	game.s["stock"] = {"bread": 9, "candle": 9, "oil": 9, "blanket": 9}
 	var c4: Dictionary = game.current_customer()
+	_force_bread(game, c4)
 	c4["v"] = "marta"
 	c4["ref"] = 50.0
 	game.s["rel"]["marta"] = 3
@@ -105,6 +116,7 @@ func _initialize() -> void:
 	var c5: Dictionary = game.current_customer()
 	if not c5.is_empty():
 		c5["v"] = "iris"
+		_force_bread(game, c5)
 		c5["ref"] = 50.0
 		game.s["rel"]["iris"] = 2
 		var cash5: int = game.s["cash"]
@@ -114,6 +126,7 @@ func _initialize() -> void:
 	# auto helpers used by the other tests
 	_open(game, 2, 9)
 	game.s["stock"] = {"bread": 9, "candle": 9, "oil": 9, "blanket": 9}
+	_force_bread(game, game.current_customer())
 	var cash6: int = game.s["cash"]
 	game.serve("friend")
 	check(game.s["cash"] >= cash6, "serve('friend') offers the floor and never loses money")

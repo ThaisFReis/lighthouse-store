@@ -34,7 +34,8 @@ func _initialize() -> void:
 					game.buy(g, n)
 			game.set_display([content.GOODS[rng.randi() % 4], content.GOODS[rng.randi() % 4]])
 			game.open_shop()
-			check(game.s["customers"].size() == 4, "4 customers")
+			var people: int = game.s["customers"].filter(func(c): return not c.get("follow", false)).size()
+			check(people == 4 and game.s["customers"].size() <= 12, "4 people a day, each with a basket of up to 3 goods")
 			while game.customers_left():
 				var c: Dictionary = game.current_customer()
 				var actions := ["decline"]

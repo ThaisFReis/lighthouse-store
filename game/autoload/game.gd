@@ -8,6 +8,10 @@ const SAVE_VERSION := 10
 const SUPPLIER_STOCK := 6
 const SCARCE_SUPPLIER_STOCK := 2
 const CUSTOMERS_PER_DAY := 4
+## Basket sizes (DEC-037): the share of customers who take one good, and up to two goods; the rest take three.
+const BASKET_ONE := 0.9
+const BASKET_TWO := 0.98
+const WALKER_WEIGHT := 0.4
 ## Units of stock left on the last day that count as buying too much.
 const PLANNING_LEFTOVER := 13
 
@@ -204,8 +208,8 @@ func _begin_day(d: int) -> void:
 
 ## Jumps to the morning of `day` (local backend only). Earlier days are not replayed.
 func dev_jump(day: int) -> bool:
-	day = clampi(day, 1, Content.DAYS)
-	if Chain.open_days() < day:
+	day = clampi(day, 1, Content.DAYS * Content.CHAPTERS)
+	if not day_open(day):
 		return false
 	_begin_day(day)
 	s["phase"] = "morning"
@@ -277,8 +281,43 @@ func resume() -> void:
 func scarce_good(day: int = -1) -> String:
 	if day < 0:
 		day = s["day"]
-	var o := Chain.omen(day)
+	var o := omen_of(day)
 	return Content.GOODS[o] if o >= 0 else ""
+
+
+## The omen of a story day 1..21: the contract's for the first week, derived from the commitments for the next ones.
+func omen_of(day: int) -> int:
+	return Chain.omen_week(1 + (day - 1) / Content.DAYS, ((day - 1) % Content.DAYS) + 1)
+
+
+## Day 1..7 inside its chapter.
+func day_in_week(day: int = -1) -> int:
+	if day < 0:
+		day = int(s["day"])
+	return ((day - 1) % Content.DAYS) + 1
+
+
+## Is that story day open to play: the seven chain days follow the contract, later weeks are always open.
+func day_open(day: int) -> bool:
+	return day > Content.DAYS or Chain.open_days() >= day
+
+
+func is_story_end() -> bool:
+	return int(s["day"]) >= Content.DAYS * Content.CHAPTERS
+
+
+func can_continue() -> bool:
+	return s["phase"] == "epilogue" and not is_story_end()
+
+
+## After a chapter's epilogue the shop opens for the next chapter: coins, stock, shelf, relations, works and scenes carry over.
+func continue_story() -> bool:
+	if not can_continue():
+		return false
+	_begin_day(int(s["day"]) + 1)
+	s["phase"] = "morning"
+	_commit()
+	return true
 
 
 func add_log(pt: String, en: String) -> void:
@@ -290,6 +329,8 @@ func _clamp_trust() -> void:
 
 
 func _add_rel(v: String, delta: int) -> void:
+	if not Content.VILLAGERS.has(v):   # anonymous customers have no relationship level
+		return
 	s["rel"][v] = clampi(s["rel"].get(v, 2) + delta, 0, 5)
 
 
@@ -656,12 +697,12 @@ func open_shop() -> void:
 func _make_customers() -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([s["season_id"], s["day"], "customers"])
-	var ids: Array = Content.VILLAGERS.keys()
+	var ids: Array = Content.VILLAGERS.keys() + Content.WALKERS.keys()
 	var weights := PackedFloat32Array()
-	var known: Array = shop_goods()   # a resident only asks for what the supplier or the shop has today
+	var known: Array = shop_goods()   # a customer only asks for what the supplier or the shop has today
 	for v in ids:
-		var w := 1.0
-		for g in Content.VILLAGERS[v]["wants"]:
+		var w := 1.0 if Content.VILLAGERS.has(v) else WALKER_WEIGHT
+		for g in Content.person(v)["wants"]:
 			if g in shelf_goods():
 				w += 1.5
 		weights.append(w)
@@ -670,20 +711,35 @@ func _make_customers() -> Array:
 		var idx := rng.rand_weighted(weights)
 		weights[idx] = 0.0
 		var vid: String = ids[idx]
-		var wants: Array = Content.VILLAGERS[vid]["wants"].filter(func(g): return g in known)
+		var person: Dictionary = Content.person(vid)
+		var wants: Array = person["wants"].filter(func(g): return g in known)
 		if wants.is_empty():
-			wants = Content.VILLAGERS[vid]["wants"].filter(func(g): return g in Content.GOODS)
-		var preferred: Array = wants.filter(func(g): return g in shelf_goods())
-		var pool: Array = preferred if preferred.size() > 0 else wants
-		var good: String = pool[rng.randi() % pool.size()]
-		var qty := 1 + rng.randi() % 2
+			wants = person["wants"].filter(func(g): return g in Content.GOODS)
+		# a basket of one to three different goods: most customers take one, fewer two, fewest three (DEC-037)
+		var roll := rng.randf()
+		var lines_n := 1 if roll < BASKET_ONE else (2 if roll < BASKET_TWO else 3)
+		var basket: Array = []
+		for k in lines_n:
+			var left: Array = wants.filter(func(g): return not g in basket)
+			if left.is_empty():
+				break
+			var preferred: Array = left.filter(func(g): return g in shelf_goods())
+			var pool: Array = preferred if preferred.size() > 0 else left
+			basket.append(pool[rng.randi() % pool.size()])
+		var rel: int = int(s["rel"].get(vid, 2))
 		var factor := 0.8 + 0.05 * float(rng.randi() % 5)
-		if Content.VILLAGERS[vid]["needy"]:
+		if person["needy"]:
 			factor = 0.6
-		elif s["rel"][vid] >= Content.TIP_MIN_RELATION:
+		elif rel >= Content.TIP_MIN_RELATION:
 			factor = 1.0
-		out.append({"v": vid, "good": good, "qty": qty, "ref": market_unit(good) * factor, "tries": Content.NEGOTIATION_TRIES,
-			"reply": "", "done": false, "outcome": ""})
+		for k in basket.size():
+			var good: String = basket[k]
+			var cheap: bool = int(Content.SELL_PRICE[good]) <= 4
+			var qty := 1 + rng.randi() % (3 if cheap else 2)
+			if k > 0:
+				qty = 1   # the extra goods of a basket are single units
+			out.append({"v": vid, "good": good, "qty": qty, "ref": market_unit(good) * factor, "tries": Content.NEGOTIATION_TRIES,
+				"reply": "", "done": false, "outcome": "", "follow": k > 0})
 	return out
 
 
@@ -693,9 +749,11 @@ func current_customer() -> Dictionary:
 
 
 func customer_line(c: Dictionary) -> String:
-	var v: Dictionary = Content.VILLAGERS[c["v"]]
-	var rel: int = s["rel"][c["v"]]
+	var v: Dictionary = Content.person(c["v"])
+	var rel: int = int(s["rel"].get(c["v"], 2))
 	var idx := 2 if rel >= 4 else (0 if rel <= 1 else 1)
+	if c.get("follow", false):
+		return Loc.p("E já que estou aqui, também quero %s.", "And while I'm here, I'd like %s too.") % Content.good_qty(c["good"], c["qty"])
 	return Loc.s(v["lines"][idx], {"item": Content.good_qty(c["good"], c["qty"])})
 
 
@@ -738,6 +796,12 @@ func _finish_customer(c: Dictionary, outcome: String) -> void:
 	c["outcome"] = outcome
 	c["done"] = true
 	s["cust_idx"] += 1
+	if outcome != "sell":
+		# a person who was not served or left takes the rest of the basket with them
+		while s["cust_idx"] < s["customers"].size() and s["customers"][s["cust_idx"]].get("follow", false) and s["customers"][s["cust_idx"]]["v"] == c["v"]:
+			s["customers"][s["cust_idx"]]["done"] = true
+			s["customers"][s["cust_idx"]]["outcome"] = "skipped"
+			s["cust_idx"] += 1
 	_commit()
 
 
@@ -747,22 +811,23 @@ func propose(unit: int) -> String:
 	if c.is_empty() or not can_serve(c):
 		return "no"
 	var vid: String = c["v"]
-	var name_d: Dictionary = Content.VILLAGERS[vid]["short"]
+	var name_d: Dictionary = Content.person(vid)["short"]
 	var q := _both(c["good"], c["qty"])
 	unit = maxi(unit, price_floor(c["good"]))
 	var total: int = unit * c["qty"]
 	var ref_total: float = float(c["ref"]) * c["qty"]
 	if float(total) <= round(ref_total) + 0.0001:
 		var first: bool = c["tries"] == Content.NEGOTIATION_TRIES
-		var was_friend: bool = s["rel"][vid] >= Content.TIP_MIN_RELATION
+		var was_friend: bool = int(s["rel"].get(vid, 0)) >= Content.TIP_MIN_RELATION
 		s["cash"] += total
 		_stock_out(c["good"], c["qty"], true)
-		s["sold"][vid] = {"good": c["good"], "unit": unit, "qty": c["qty"], "day": s["day"]}
+		if Content.VILLAGERS.has(vid):
+			s["sold"][vid] = {"good": c["good"], "unit": unit, "qty": c["qty"], "day": s["day"]}
 		_count_sale(c["good"], c["qty"], total)
 		add_log("%s levou %s por %d moedas." % [name_d["pt"], q["pt"], total], "%s took %s for %d coins." % [name_d["en"], q["en"], total])
 		if first and float(total) <= round(ref_total * 0.9):
 			_add_rel(vid, 1)
-		if Content.VILLAGERS[vid]["needy"] and not s["gift_trust_given"]:
+		if Content.person(vid)["needy"] and not s["gift_trust_given"]:
 			s["gift_trust_given"] = true
 			s["trust"] += 1
 			_clamp_trust()
@@ -794,9 +859,9 @@ func serve(action: String) -> void:
 		return
 	if action == "decline":
 		var vid: String = c["v"]
-		var name_d: Dictionary = Content.VILLAGERS[vid]["short"]
+		var name_d: Dictionary = Content.person(vid)["short"]
 		_add_rel(vid, -1)
-		if Content.VILLAGERS[vid]["needy"] and can_serve(c):
+		if Content.person(vid)["needy"] and can_serve(c):
 			s["trust"] -= 1
 			_clamp_trust()
 		add_log("Você recusou %s." % name_d["pt"], "You turned %s away." % name_d["en"])
@@ -884,13 +949,16 @@ func end_afternoon() -> void:
 # ---------- night ----------
 
 func night_def() -> Dictionary:
-	return Content.NIGHTS[s["day"] - 1]
+	return Content.NIGHTS[day_in_week() - 1]
 
 
 func night_text() -> String:
 	var n: Dictionary = night_def()
 	var args := {"scarce": Content.scarce_name(scarce_good())}
-	var parts: Array = [Loc.s(n["text"], args)]
+	var parts: Array = []
+	if chapter() > 1:
+		parts.append(Loc.s(Content.WEEK_ECHO[chapter()]))
+	parts.append(Loc.s(n["text"], args))
 	for v in n["variants"]:
 		if s["flags"].has(v["flag"]):
 			parts.append(Loc.s(v["text"], args))
@@ -942,7 +1010,7 @@ func choose(choice_id: String) -> void:
 	s["night_choice"] = choice_id
 	s["night_extra"] = extra
 	s["done_days"] = maxi(s["done_days"], s["day"])
-	if not season_ended():
+	if not season_ended() and int(s["day"]) <= Content.DAYS:   # later chapters are played off chain
 		Chain.record_night(s["day"], idx)
 	_commit()
 
@@ -1268,11 +1336,11 @@ func concepts_seen() -> int:
 # ---------- after the night ----------
 
 func is_last_day() -> bool:
-	return s["day"] >= Content.DAYS
+	return day_in_week() >= Content.DAYS
 
 
 func can_start_next_day() -> bool:
-	return Chain.open_days() >= s["day"] + 1
+	return day_open(int(s["day"]) + 1)
 
 
 func next_day() -> void:
@@ -1293,12 +1361,12 @@ func next_day() -> void:
 		_commit()
 		return
 	_begin_day(s["day"] + 1)
-	s["phase"] = "morning" if Chain.open_days() >= s["day"] else "waiting"
+	s["phase"] = "morning" if day_open(int(s["day"])) else "waiting"
 	_commit()
 
 
 func check_waiting() -> void:
-	if s["phase"] == "waiting" and Chain.open_days() >= s["day"]:
+	if s["phase"] == "waiting" and day_open(int(s["day"])):
 		s["phase"] = "morning"
 		_commit()
 
@@ -1617,7 +1685,7 @@ func pot_contribute(id: String, amount: int) -> bool:
 	if put <= 0:
 		return false
 	s["cash"] -= put
-	s["pots"].append({"work": id, "amount": put, "day": s["day"]})
+	s["pots"].append({"work": id, "amount": put, "day": day_in_week()})
 	s["used"]["pot"] = true
 	_see_concept("cooperation", "seen")
 	_notebook_add("coop_first")
@@ -1685,4 +1753,7 @@ func memories() -> Array:
 	for f in s["flag_order"]:
 		if Content.MEMORY.has(f):
 			out.append(Loc.s(Content.MEMORY[f]))
+	for d in Content.DECOR:   # objects tell (DEC-035)
+		if decor_owned(d["id"]) and Content.DECOR_STORY.has(d["id"]):
+			out.append(Loc.s(Content.DECOR_STORY[d["id"]]))
 	return out

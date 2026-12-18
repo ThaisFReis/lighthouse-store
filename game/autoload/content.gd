@@ -2,6 +2,14 @@ extends Node
 ## Static game content. Every player-facing string is a { "pt": ..., "en": ... } dictionary.
 
 const DAYS := 7
+## The story runs for three chapters of DAYS days (DEC-038). Chapter 1 is the season played on chain; chapters 2 and 3 are
+## played off chain and are declared as such in the README.
+const CHAPTERS := 3
+## A line that opens each night of a later week, so the same seven nights read as echoes of the earlier ones.
+const WEEK_ECHO := {
+	2: {"pt": "Uma semana se passou, e a vila já não é a mesma. Mesmo assim, a noite lembra a anterior.", "en": "A week has passed and the village is not the same. Even so, the night reminds you of the last one."},
+	3: {"pt": "A luz aguenta mais uma semana. Os rostos da fila já têm nome, e a noite, um ar de despedida.", "en": "The light holds for another week. The faces in the line have names now, and the night has a feel of farewell."},
+}
 const START_CASH := 90
 const START_TRUST := 5
 const MAX_TRUST := 10
@@ -40,6 +48,43 @@ const SUPPLY := {
 	"paint": {"mode": "day_min", "day": 8}, "lamp": {"mode": "rotating", "rare": true},
 	"lanterns": {"mode": "festival", "day": 15},
 }
+
+## Anonymous customers (DEC-037): they have no relationship level and no portrait yet. They buy the goods that the
+## residents alone would never ask for (biscuits, hooks, notebooks). Travellers join in chapter 2 (T-041).
+const WALKERS := {
+	"neighbours": {
+		"name": {"pt": "Uma vizinha", "en": "A neighbour"}, "short": {"pt": "Uma vizinha", "en": "A neighbour"}, "needy": false, "color": Color("a58d74"),
+		"wants": ["bread", "candle", "oil", "blanket", "salt", "matches", "biscuit", "rope", "yarn", "tea", "flour", "paint", "lamp", "lanterns"],
+		"lines": [
+			{"pt": "Passei só para ver se tinha {item}.", "en": "I only came by to see if you had {item}."},
+			{"pt": "Bom dia! Preciso de {item}, se não for pedir demais.", "en": "Good morning! I need {item}, if it isn't too much to ask."},
+			{"pt": "Sempre compro aqui. Hoje, {item}.", "en": "I always buy here. Today, {item}."},
+		],
+	},
+	"fishermen": {
+		"name": {"pt": "Um pescador", "en": "A fisherman"}, "short": {"pt": "Um pescador", "en": "A fisherman"}, "needy": false, "color": Color("5d7f8c"),
+		"wants": ["bread", "oil", "salt", "matches", "biscuit", "rope", "hooks", "lamp", "lanterns"],
+		"lines": [
+			{"pt": "A maré virou cedo. Me vê {item}?", "en": "The tide turned early. Can I have {item}?"},
+			{"pt": "Vou sair antes do sol. Preciso de {item}.", "en": "I'm heading out before sunrise. I need {item}."},
+			{"pt": "Ontem a rede voltou vazia. Hoje levo {item} e tento de novo.", "en": "Yesterday the net came back empty. Today I take {item} and try again."},
+		],
+	},
+	"children": {
+		"name": {"pt": "Uma criança", "en": "A child"}, "short": {"pt": "Uma criança", "en": "A child"}, "needy": false, "color": Color("d9b36a"),
+		"wants": ["bread", "biscuit", "hooks", "notebook", "lanterns"],
+		"lines": [
+			{"pt": "Minha mãe mandou buscar {item}!", "en": "My mum sent me to get {item}!"},
+			{"pt": "Tenho umas moedas. Dá para {item}?", "en": "I have a few coins. Is it enough for {item}?"},
+			{"pt": "Posso olhar a vitrine antes? Quero {item}.", "en": "Can I look at the window first? I want {item}."},
+		],
+	},
+}
+
+## A resident or an anonymous customer by id.
+func person(id: String) -> Dictionary:
+	return VILLAGERS[id] if VILLAGERS.has(id) else WALKERS[id]
+
 
 ## Who asks for each good. A good with fewer than three groups would sit on a limited shelf for one buyer (DEC-037).
 ## The five residents have their own entries in VILLAGERS; the other groups are anonymous.
@@ -216,6 +261,22 @@ const MEMORY := {
 	"caio_painter": {"pt": "Um pintor deixou um farol secando na parede da loja.", "en": "A painter left a lighthouse drying on the wall of the store."},
 	"helena_doctor": {"pt": "Você sabe o caminho até a casa da Dra. Helena.", "en": "You know the way to Dr. Helena's house."},
 	"first_light": {"pt": "Na primeira semana, a sua janela acendeu.", "en": "In the first week your window lit up."},
+	"iris_embroidery": {"pt": "Você viu a Dona Iris bordar nomes num pano azul.", "en": "You watched Dona Iris stitch names onto a blue cloth."},
+	"iris_names": {"pt": "Você ajudou a Dona Iris a lembrar os nomes dos barcos.", "en": "You helped Dona Iris remember the names of the boats."},
+	"iris_cloth": {"pt": "O nome da sua loja foi bordado no pano da janela.", "en": "Your store's name was stitched onto the window cloth."},
+	"tino_window": {"pt": "O Tino quer ver a loja lá de cima do farol.", "en": "Tino wants to see the shop from the top of the lighthouse."},
+	"tino_tin": {"pt": "O Tino lhe mostrou a lata de moedas dele.", "en": "Tino showed you his coin tin."},
+	"tino_notebook": {"pt": "O Tino leu o seu caderno do farol em voz alta.", "en": "Tino read your lighthouse notebook aloud."},
+	"berenice_books": {"pt": "A contadora da cidade leu o seu caderno e deixou um guarda-chuva na porta.", "en": "The town accountant read your notebook and left an umbrella at the door."},
+	"lena_letters_2": {"pt": "A Lena entrega cartas mesmo para quem já se foi.", "en": "Lena delivers letters even to those who are gone."},
+	"broker_returns": {"pt": "O Corretor da Maré voltou com um papel e foi embora com ele.", "en": "The Tide Broker came back with a paper and left with it."},
+	"ruth_wreck": {"pt": "A Ruth só queria saber se o mar tinha devolvido a caixinha dela.", "en": "Ruth only wanted to know whether the sea had returned her little box."},
+	"lena_letters_3": {"pt": "A última carta do antigo faroleiro diz que, se a sua luz está acesa, está tudo certo.", "en": "The old keeper's last letter says that if your light is on, all is well."},
+	"stranger_returns": {"pt": "O estranho de capa coloca lamparinas nas pedras do baixio.", "en": "The caped stranger puts small lamps on the shoal's rocks."},
+	"vidal_tourists": {"pt": "Os Vidal vieram para a festa da luz e prometeram voltar.", "en": "The Vidals came for the light festival and promised to return."},
+	"close_ch2": {"pt": "No inverno, as luzes da vila ficaram acesas por mais tempo.", "en": "In winter the village lights stayed on longer."},
+	"festival_light": {"pt": "Você viu as lanternas de papel subirem na festa da luz.", "en": "You watched the paper lanterns rise at the light festival."},
+	"close_ch3": {"pt": "Você guardou, e o mar devolveu.", "en": "You saved, and the sea gave back."},
 	"opened_doors": {"pt": "Na última noite, a loja abriu as portas para todos.", "en": "On the last night, the shop opened its doors to everyone."},
 	"kept_prices": {"pt": "Na última noite, você manteve os preços de sempre.", "en": "On the last night, you kept your usual prices."},
 	"closed_up": {"pt": "Na última noite, você fechou e esperou a manhã.", "en": "On the last night, you closed up and waited for morning."},
@@ -518,6 +579,16 @@ const DECOR := [
 	{"id": "lights", "base": 30, "name": {"pt": "Luzinhas", "en": "String lights"}, "note": {"pt": "dividendo da vaquinha +0,5 ponto ao dia", "en": "the pot dividend is +0.5 point a day"}},
 ]
 ## Where each piece hangs in the shop scene (1920x1080 design space); the same numbers as assets/decor/layout.json.
+## What each piece remembers (DEC-035: objects tell). Shown in the decoration store and, once owned, in the epilogue.
+const DECOR_STORY := {
+	"painting": {"pt": "O quadro do Caio mostra o farol que fica na cabeça de quem volta de noite.", "en": "Caio's painting shows the lighthouse that stays in the head of whoever comes back at night."},
+	"clock": {"pt": "O relógio parou na hora em que o cais caiu. Era do antigo dono da loja.", "en": "The clock stopped at the hour the quay fell. It belonged to the shop's old owner."},
+	"fern": {"pt": "A samambaia é uma muda da Dona Iris, tirada da janela dela.", "en": "The fern is a cutting from Dona Iris, taken from her window."},
+	"bottle": {"pt": "O navio na garrafa é do Nael: ele jura que é uma miniatura do primeiro barco da família.", "en": "The ship in a bottle is Nael's: he swears it is a miniature of the family's first boat."},
+	"rug": {"pt": "O tapete foi trançado com sacos de farinha da padaria da Marta.", "en": "The rug was braided from flour sacks from Marta's bakery."},
+	"lights": {"pt": "As luzinhas são as que o Tino pendura na vitrine toda noite.", "en": "The string lights are the ones Tino hangs in the window every night."},
+}
+
 const DECOR_RECTS := {
 	"painting": Rect2(312.9, 392.9, 205.0, 172.1),
 	"clock": Rect2(1429.3, 433.6, 152.1, 152.1),
@@ -749,6 +820,192 @@ const SCENES := [
 			{"who": "narrator", "pt": "A vila vira o rosto para a janela, como quem encontra uma porta aberta.", "en": "The village turns its face toward the window, like someone finding an open door."},
 		],
 		"fx": {"flags": ["first_light"]},
+	},
+	{
+		"id": "iris_1", "kind": "resident", "who": "iris",
+		"when": {"rel": {"iris": 3}},
+		"title": {"pt": "O bordado de janela", "en": "The window embroidery"},
+		"lines": [
+			{"who": "narrator", "pt": "Dona Iris se senta no banquinho perto da janela e tira da bolsa um pano azul, preso a um bastidor de madeira.", "en": "Dona Iris sits on the stool by the window and takes a blue cloth from her bag, held in a wooden hoop."},
+			{"who": "narrator", "pt": "Cada ponto branco é pequeno e firme. Entre um e outro, ela para, como se contasse alguma coisa.", "en": "Each white stitch is small and firm. Between one and the next she pauses, as if counting something."},
+			{"who": "iris", "pt": "Não é enfeite. Eu só não consigo deixar de bordar.", "en": "It isn't decoration. I just can't stop embroidering."},
+			{"who": "narrator", "pt": "Ela leva uma vela e deixa o pano sobre o balcão por um instante. Você vê letras, tão miúdas que parecem fios soltos.", "en": "She takes a candle and leaves the cloth on the counter for a moment. You see letters, so tiny they look like loose threads."},
+		],
+		"fx": {"rel": {"iris": 1}, "flags": ["iris_embroidery"]},
+	},
+	{
+		"id": "iris_2", "kind": "resident", "who": "iris",
+		"when": {"rel": {"iris": 4}},
+		"title": {"pt": "Nome por nome", "en": "Name by name"},
+		"lines": [
+			{"who": "iris", "pt": "Você que vê o movimento da doca: lembra o nome dos barcos que passaram?", "en": "You who watch the dock: do you remember the names of the boats that came by?"},
+			{"who": "narrator", "pt": "Você tenta. O Aurora, a Gaivota, o Dois Irmãos. Ela anota cada nome numa tira de papel, devagar, sem corrigir a ortografia que você inventa.", "en": "You try. The Aurora, the Gull, the Two Brothers. She writes each name on a strip of paper, slowly, without correcting the spelling you invent."},
+			{"who": "iris", "pt": "Os que voltam eu bordo em branco. Os que não voltaram, em azul, para a cor não se perder no pano.", "en": "The ones that return I stitch in white. The ones that didn't, in blue, so the colour doesn't get lost in the cloth."},
+			{"who": "narrator", "pt": "Ela agradece como quem recebe um favor muito maior do que a lista.", "en": "She thanks you like someone receiving a favour much bigger than the list."},
+		],
+		"fx": {"rel": {"iris": 1}, "flags": ["iris_names"]},
+	},
+	{
+		"id": "iris_3", "kind": "resident", "who": "iris",
+		"when": {"rel": {"iris": 5}},
+		"title": {"pt": "A toalha", "en": "The cloth"},
+		"lines": [
+			{"who": "narrator", "pt": "Numa manhã sem vento, Dona Iris estende o pano na janela da loja, preso por dois pregos.", "en": "One windless morning Dona Iris hangs the cloth in the shop window, held by two nails."},
+			{"who": "narrator", "pt": "Há nomes brancos, nomes azuis, e no canto de baixo, em letras maiores, uma linha nova: Armazém do Farol.", "en": "There are white names, blue names, and in the bottom corner, in larger letters, a new line: The Lighthouse Store."},
+			{"who": "iris", "pt": "Os nomes precisavam de um endereço. Agora têm.", "en": "The names needed an address. Now they have one."},
+			{"who": "narrator", "pt": "A luz da manhã atravessa o pano. Por um instante, os nomes azuis ficam quase brancos.", "en": "The morning light passes through the cloth. For a moment the blue names look almost white."},
+		],
+		"fx": {"rel": {"iris": 1}, "flags": ["iris_cloth"]},
+	},
+	{
+		"id": "tino_1", "kind": "resident", "who": "tino",
+		"when": {"rel": {"tino": 3}},
+		"title": {"pt": "O farol visto daqui", "en": "The lighthouse seen from here"},
+		"lines": [
+			{"who": "narrator", "pt": "Tino entra sem pedir nada e para na frente da janela, com as mãos no peitoril.", "en": "Tino comes in asking for nothing and stops at the window, hands on the sill."},
+			{"who": "tino", "pt": "Daqui ele é do tamanho do meu dedo. Mas eu nunca subi.", "en": "From here it's the size of my finger. But I've never climbed it."},
+			{"who": "narrator", "pt": "Ele fecha um olho e cobre o farol com o polegar, como quem mede o céu.", "en": "He shuts one eye and covers the lighthouse with his thumb, as if measuring the sky."},
+			{"who": "tino", "pt": "Quando eu for grande, quero ver de cima a loja. Para saber como ela parece.", "en": "When I'm grown I want to see the shop from up there. To know what it looks like."},
+		],
+		"fx": {"rel": {"tino": 1}, "flags": ["tino_window"]},
+	},
+	{
+		"id": "tino_2", "kind": "resident", "who": "tino",
+		"when": {"rel": {"tino": 4}},
+		"title": {"pt": "A lata de moedas", "en": "The coin tin"},
+		"lines": [
+			{"who": "narrator", "pt": "Tino coloca uma lata de biscoitos amassada sobre o balcão e tira a tampa com as duas mãos.", "en": "Tino sets a dented biscuit tin on the counter and lifts the lid with both hands."},
+			{"who": "tino", "pt": "São minhas. Juntei desde o ano passado. O que você faria com elas?", "en": "They're mine. I saved them since last year. What would you do with them?"},
+			{"who": "narrator", "pt": "Você pensa. Ele espera, sem pressa, porque não quer uma resposta certa, só uma resposta de verdade.", "en": "You think. He waits, unhurried, because he wants no right answer, only a real one."},
+			{"who": "tino", "pt": "Eu ainda não sei. Mas é bom saber que a lata está aqui.", "en": "I still don't know. But it's good to know the tin is here."},
+		],
+		"fx": {"rel": {"tino": 1}, "flags": ["tino_tin"]},
+	},
+	{
+		"id": "tino_3", "kind": "resident", "who": "tino",
+		"when": {"rel": {"tino": 5}, "work": "school"},
+		"title": {"pt": "O caderno", "en": "The notebook"},
+		"lines": [
+			{"who": "narrator", "pt": "Depois do sino da escola, Tino passa pela loja com o caderno de capa dura debaixo do braço.", "en": "After the school bell, Tino stops by the store with a hard-covered notebook under his arm."},
+			{"who": "tino", "pt": "A professora disse para ler em voz alta. Posso ler o seu? O do farol?", "en": "The teacher said to read aloud. May I read yours? The lighthouse one?"},
+			{"who": "narrator", "pt": "Ele soletra as suas contas como se fossem uma história: o óleo, o pão, a noite da febre. Pula só o que não entende.", "en": "He spells out your sums as if they were a story: the oil, the bread, the night of the fever. He skips only what he doesn't understand."},
+			{"who": "tino", "pt": "Está tudo escrito. Então foi de verdade.", "en": "It's all written down. So it really happened."},
+		],
+		"fx": {"rel": {"tino": 1}, "flags": ["tino_notebook"]},
+	},
+	{
+		"id": "berenice_books", "kind": "visitor", "who": "narrator",
+		"when": {"day": 8},
+		"title": {"pt": "A contadora da cidade", "en": "The town accountant"},
+		"lines": [
+			{"who": "narrator", "pt": "Dona Berenice chega com uma pasta preta e um guarda-chuva fechado, mesmo sem nuvem.", "en": "Dona Berenice arrives with a black folder and a closed umbrella, though there isn't a cloud."},
+			{"who": "narrator", "pt": "Ela pede para ver o caderno do farol, vira as páginas com a ponta do dedo e para numa linha que você nem lembrava de ter escrito.", "en": "She asks to see the lighthouse notebook, turns the pages with a fingertip and stops at a line you had forgotten writing."},
+			{"who": "narrator", "pt": "“Contas bem-feitas contam uma história”, diz. “Estas contam a de alguém que ainda tem medo de gastar.”", "en": "“Well-kept books tell a story,” she says. “These tell the story of someone still afraid to spend.”"},
+			{"who": "narrator", "pt": "Ela fecha a pasta, deseja boa semana e deixa o guarda-chuva encostado na porta. Volta em dois minutos para buscá-lo.", "en": "She closes the folder, wishes you a good week and leaves the umbrella against the door. She comes back for it two minutes later."},
+		],
+		"fx": {"flags": ["berenice_books"]},
+	},
+	{
+		"id": "lena_letters_2", "kind": "visitor", "who": "narrator",
+		"when": {"day": 10},
+		"title": {"pt": "As respostas", "en": "The replies"},
+		"lines": [
+			{"who": "narrator", "pt": "Lena encosta o barco e sobe com a sacola mais leve do que da outra vez. Recolhe as respostas que ficaram no balcão, uma a uma.", "en": "Lena docks and climbs up with a lighter bag than last time. She collects the replies left on the counter, one by one."},
+			{"who": "narrator", "pt": "“Metade da vila escreve para quem já se foi”, comenta. “Eu entrego mesmo assim. Alguém sempre lê.”", "en": "“Half the village writes to people who are gone,” she says. “I deliver them anyway. Someone always reads.”"},
+			{"who": "narrator", "pt": "Ela olha para o envelope do antigo faroleiro, ainda fechado na gaveta, e não pergunta nada.", "en": "She glances at the old keeper's envelope, still closed in the drawer, and asks nothing."},
+		],
+		"fx": {"flags": ["lena_letters_2"]},
+	},
+	{
+		"id": "broker_returns", "kind": "visitor", "who": "narrator",
+		"when": {"day": 11},
+		"title": {"pt": "A segunda oferta", "en": "The second offer"},
+		"lines": [
+			{"who": "narrator", "pt": "O Corretor da Maré aparece de novo, de chapéu na mão, sorrindo como quem lembra de uma piada antiga.", "en": "The Tide Broker turns up again, hat in hand, smiling like someone remembering an old joke."},
+			{"who": "narrator", "pt": "“Desta vez é pequeno”, diz. “Um papel, uma assinatura. Você empresta as moedas hoje e na semana que vem elas voltam maiores. Sem risco nenhum.”", "en": "“This time it's small,” he says. “A paper, a signature. You lend the coins today and next week they come back bigger. No risk at all.”"},
+			{"who": "narrator", "pt": "Você ouve até o fim. Ele guarda o papel na pasta sem insistir, como quem já sabe a resposta, e se despede cantarolando.", "en": "You listen to the end. He puts the paper back in his folder without pressing, like someone who already knows the answer, and leaves humming."},
+		],
+		"fx": {"flags": ["broker_returns"]},
+	},
+	{
+		"id": "ruth_wreck", "kind": "visitor", "who": "narrator",
+		"when": {"day": 13},
+		"title": {"pt": "A sobrevivente", "en": "The survivor"},
+		"lines": [
+			{"who": "narrator", "pt": "Uma mulher de casaco emprestado pede um copo de água e espera no degrau da porta. Chama-se Ruth e esteve no navio da praia.", "en": "A woman in a borrowed coat asks for a glass of water and waits on the doorstep. Her name is Ruth and she was on the ship on the beach."},
+			{"who": "narrator", "pt": "Ela não pergunta pela carga. Pergunta se alguém achou uma caixa de madeira pequena, com o fundo de latão.", "en": "She doesn't ask about the cargo. She asks whether anyone found a small wooden box with a brass bottom."},
+			{"who": "narrator", "pt": "Você não achou. Ela assente devagar. “Tudo bem. Eu só queria saber se o mar tinha devolvido.”", "en": "You didn't. She nods slowly. “That's all right. I only wanted to know whether the sea had given it back.”"},
+			{"who": "narrator", "pt": "Antes de ir, ela deixa uma moeda no balcão, pelo copo de água.", "en": "Before leaving she puts a coin on the counter for the glass of water."},
+		],
+		"fx": {"flags": ["ruth_wreck"]},
+	},
+	{
+		"id": "lena_letters_3", "kind": "visitor", "who": "narrator",
+		"when": {"day": 16},
+		"title": {"pt": "A última sacola", "en": "The last bag"},
+		"lines": [
+			{"who": "narrator", "pt": "Lena chega ao fim da tarde, com a capa amarela molhada e a sacola quase vazia. Hoje só traz uma carta.", "en": "Lena arrives at dusk, her yellow coat wet and her bag nearly empty. Today she carries a single letter."},
+			{"who": "narrator", "pt": "“É para a loja”, diz. “Quem escreveu pediu que eu esperasse você abrir antes de ir embora.”", "en": "“It's for the store,” she says. “Whoever wrote it asked me to wait until you opened it before I left.”"},
+			{"who": "narrator", "pt": "Você abre. São duas linhas, na letra firme do antigo faroleiro: “Se a luz da loja está acesa, está tudo certo. Obrigado.”", "en": "You open it. Two lines in the old keeper's firm hand: “If the store's light is on, all is well. Thank you.”"},
+			{"who": "narrator", "pt": "Lena sorri, ajeita a sacola nas costas e vai embora sem esperar resposta.", "en": "Lena smiles, shifts the bag on her back and leaves without waiting for a reply."},
+		],
+		"fx": {"flags": ["lena_letters_3"]},
+	},
+	{
+		"id": "stranger_returns", "kind": "visitor", "who": "narrator",
+		"when": {"day": 17},
+		"title": {"pt": "Para quem se perde", "en": "For those who get lost"},
+		"lines": [
+			{"who": "narrator", "pt": "O estranho de capa chega sem chuva desta vez. Está seco, e parece mais novo.", "en": "The caped stranger comes without rain this time. He is dry, and looks younger."},
+			{"who": "narrator", "pt": "“Eu coloco lamparinas nas pedras do baixio”, explica. “Uma por noite, para quem vem no escuro e não conhece o farol.”", "en": "“I put small lamps on the rocks of the shoal,” he explains. “One a night, for whoever comes in the dark and doesn't know the lighthouse.”"},
+			{"who": "narrator", "pt": "“O óleo era para isso.” Ele aponta para o morro. “A luz de lá avisa onde está a costa. As minhas avisam onde estão as pedras.”", "en": "“The oil was for that.” He points to the hill. “The light up there says where the coast is. Mine say where the rocks are.”"},
+			{"who": "narrator", "pt": "Ele deixa uma moeda antiga, pesada e fria, e sai antes que você devolva.", "en": "He leaves an old coin, heavy and cold, and goes before you can give it back."},
+		],
+		"fx": {"flags": ["stranger_returns"]},
+	},
+	{
+		"id": "vidal_tourists", "kind": "visitor", "who": "narrator",
+		"when": {"day": 19},
+		"title": {"pt": "Os Vidal", "en": "The Vidals"},
+		"lines": [
+			{"who": "narrator", "pt": "Um casal de chapéus iguais desce do barco da manhã, com uma câmera e uma sacola de mapas dobrados.", "en": "A couple in matching hats steps off the morning boat, with a camera and a bag of folded maps."},
+			{"who": "narrator", "pt": "“Soubemos da festa da luz!”, diz a mulher. “E de uma loja que fica aberta quando o mar fecha o céu.”", "en": "“We heard about the light festival!” the woman says. “And about a store that stays open when the sea closes the sky.”"},
+			{"who": "narrator", "pt": "Perguntam o preço de tudo, riem de tudo e levam quase nada: uma caixa de fósforos, um biscoito e a certeza de que voltarão.", "en": "They ask the price of everything, laugh at everything and take almost nothing: a box of matches, a biscuit and the certainty that they'll be back."},
+		],
+		"fx": {"flags": ["vidal_tourists"]},
+	},
+	{
+		"id": "close_ch2", "kind": "close", "who": "narrator",
+		"when": {"day": 14},
+		"title": {"pt": "O inverno chega", "en": "Winter comes"},
+		"lines": [
+			{"who": "narrator", "pt": "Catorze dias. O vento muda de lado numa tarde e traz um frio que ainda não tinha nome.", "en": "Fourteen days. One afternoon the wind changes sides and brings a cold that had no name yet."},
+			{"who": "narrator", "pt": "Na vila, janelas se fecham mais cedo. Mas as luzes ficam acesas por mais tempo: a lanterna da praça, o farol, a lamparina da sua janela.", "en": "In the village, windows close earlier. But the lights stay on longer: the lantern in the square, the lighthouse, the lamp in your window."},
+			{"who": "narrator", "pt": "Você conta as moedas e os pães, como sempre. Hoje, a conta cabe em menos páginas do que a lista de quem passou por aqui.", "en": "You count the coins and the loaves, as always. Today the count fits on fewer pages than the list of people who came by."},
+		],
+		"fx": {"flags": ["close_ch2"]},
+	},
+	{
+		"id": "festival_light", "kind": "close", "who": "narrator",
+		"when": {"day": 20},
+		"title": {"pt": "A festa da luz", "en": "The light festival"},
+		"lines": [
+			{"who": "narrator", "pt": "Ao anoitecer, a vila sai de casa com lanternas de papel nas mãos. Ninguém combinou; todo mundo sabia.", "en": "At dusk the village comes out with paper lanterns in their hands. Nobody arranged it; everyone knew."},
+			{"who": "narrator", "pt": "Marta traz pão quente, Nael traz peixe, Tino traz as luzinhas, Dona Iris traz o pano dos nomes. O Capitão Rui traz o óleo.", "en": "Marta brings warm bread, Nael brings fish, Tino brings the string lights, Dona Iris brings the cloth of names. Captain Rui brings the oil."},
+			{"who": "narrator", "pt": "As lanternas sobem uma a uma. Lá no alto, o farol responde com duas piscadas curtas.", "en": "The lanterns rise one by one. Up on the hill the lighthouse answers with two short blinks."},
+		],
+		"fx": {"flags": ["festival_light"]},
+	},
+	{
+		"id": "close_ch3", "kind": "close", "who": "narrator",
+		"when": {"day": 21},
+		"title": {"pt": "O que fica", "en": "What remains"},
+		"lines": [
+			{"who": "narrator", "pt": "Vinte e um dias. Você fecha o caderno e olha a loja devagar, como quem se despede de um lugar a que ainda vai voltar.", "en": "Twenty-one days. You close the notebook and look at the shop slowly, like someone saying goodbye to a place they will return to."},
+			{"who": "narrator", "pt": "Na prateleira, no balcão, na janela: cada coisa tem uma história que não é sua, mas que agora passa por você.", "en": "On the shelf, on the counter, in the window: each thing has a story that isn't yours, but now passes through you."},
+			{"who": "narrator", "pt": "O mar devolve, mas só a quem guardou. Você guardou.", "en": "The sea gives back, but only to those who saved. You saved."},
+		],
+		"fx": {"flags": ["close_ch3"]},
 	},
 ]
 ## Order in which eligible scenes are offered: a visitor on its day, then a finished work, then a closing, then a resident.

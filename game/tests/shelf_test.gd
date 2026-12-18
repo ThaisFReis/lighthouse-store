@@ -126,7 +126,7 @@ func _initialize() -> void:
 	game.open_shop()
 	var a: Array = game.s["customers"].duplicate(true)
 	for c in a:
-		if content.VILLAGERS[c["v"]]["wants"].has("blanket"):
+		if content.person(c["v"])["wants"].has("blanket") and not c.get("follow", false):
 			check(c["good"] == "blanket", "a villager who wants blankets asks for the one on the shelf")
 	game.s["phase"] = "morning"
 	game.open_shop()
