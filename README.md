@@ -163,9 +163,9 @@ game rule.
 
 ## What the checks are
 
-`scripts/check.sh` runs formatting, lint, build, 35 contract tests and 25 Godot test scripts with
-7,102 headless checks at the time of writing (4,840 of them in the smoke test, which plays 40
-random seasons). Most are range invariants of the local backend (cash never negative, the
+`scripts/check.sh` runs formatting, lint, build, 40 contract tests and 35 Godot test scripts with
+about 20,000 headless checks at the time of writing (4,840 of them in the smoke test, which plays 40
+random seasons, and about 11,500 in the basket test, which samples 160 seasons of customer queues). Most are range invariants of the local backend (cash never negative, the
 commitment verifies, save/load round trips, savings never return less than the principal apart
 from the documented exit fees). They are not independent oracles and do not prove the game is
 balanced or fun. Balance was checked with scripted strategies, not with human players.
