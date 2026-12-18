@@ -1,0 +1,138 @@
+{
+ "shelf_unit": {
+  "x": 589,
+  "y": 250,
+  "w": 745,
+  "h": 455
+ },
+ "counter": {
+  "x": 468,
+  "y": 704,
+  "w": 982,
+  "h": 233
+ },
+ "door": {
+  "x": 50,
+  "y": 316,
+  "w": 188,
+  "h": 609
+ },
+ "window": {
+  "x": 1688,
+  "y": 292,
+  "w": 183,
+  "h": 398
+ },
+ "lantern_ceiling": {
+  "x": 1412,
+  "y": 108,
+  "w": 101,
+  "h": 313
+ },
+ "rope_hook": {
+  "x": 458,
+  "y": 395,
+  "w": 78,
+  "h": 227
+ },
+ "barrel_big": {
+  "x": 1565,
+  "y": 727,
+  "w": 108,
+  "h": 138
+ },
+ "barrel_small": {
+  "x": 1494,
+  "y": 771,
+  "w": 67,
+  "h": 93
+ },
+ "sacks_pair": {
+  "x": 344,
+  "y": 749,
+  "w": 118,
+  "h": 123
+ },
+ "sack_open": {
+  "x": 1636,
+  "y": 757,
+  "w": 104,
+  "h": 130
+ },
+ "pack_lanterns": {
+  "x": 484,
+  "y": 108,
+  "w": 924,
+  "h": 127
+ },
+ "pack_mural": {
+  "x": 1430,
+  "y": 384,
+  "w": 188,
+  "h": 164
+ },
+ "pack_banner": {
+  "x": 320,
+  "y": 257,
+  "w": 134,
+  "h": 235
+ },
+ "pack_plaque": {
+  "x": 297,
+  "y": 496,
+  "w": 121,
+  "h": 116
+ },
+ "pack_ledge": {
+  "x": 1386,
+  "y": 570,
+  "w": 253,
+  "h": 134
+ },
+ "ceiling": {
+  "x": null,
+  "y": null,
+  "w": 991,
+  "h": 284
+ },
+ "floor": {
+  "x": null,
+  "y": null,
+  "w": 968,
+  "h": 203
+ },
+ "wall_back": {
+  "x": null,
+  "y": null,
+  "w": 1030,
+  "h": 484
+ },
+ "wall_left": {
+  "x": null,
+  "y": null,
+  "w": 295,
+  "h": 607
+ },
+ "wall_right": {
+  "x": null,
+  "y": null,
+  "w": 295,
+  "h": 608
+ },
+ "_order": [
+  "shell.webp",
+  "door",
+  "window",
+  "shelf_unit",
+  "rope_hook",
+  "barrel_big(left x=264,y=727)",
+  "sacks_pair",
+  "barrel_big",
+  "barrel_small",
+  "sack_open",
+  "counter",
+  "decor:pack_*",
+  "lantern_ceiling"
+ ],
+ "_note": "Scene space 1920x1080. Positions measured by hand from the approved room render; surfaces (ceiling, floor, wall_*) are not placed yet."
+}
