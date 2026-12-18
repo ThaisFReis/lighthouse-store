@@ -64,6 +64,17 @@ func _initialize() -> void:
 		if ws.size() == 1:
 			check(ws[0]["lines"].size() >= 3 and ws[0]["lines"].size() <= 6, w + ": 3 to 6 lines")
 
+	# passing visitors come on a fixed day and have no relationship gate; the first chapter ends with a close scene on day 7
+	var visits := {"lena_letters": 3, "caio_painter": 9, "helena_doctor": 12}
+	for id in visits:
+		var vs: Array = content.SCENES.filter(func(x): return x["id"] == id)
+		check(vs.size() == 1, "visitor scene " + id)
+		if vs.size() == 1:
+			check(vs[0]["kind"] == "visitor" and int(vs[0]["when"].get("day", 0)) == visits[id], id + ": visitor on day " + str(visits[id]))
+			check(not vs[0]["when"].has("rel"), id + ": no relationship gate")
+	var closes: Array = content.SCENES.filter(func(x): return x["kind"] == "close" and int(x["when"].get("day", 0)) == 7)
+	check(closes.size() == 1, "one close scene for chapter 1")
+
 	# the gates
 	game.start_season(21)
 	game.scenes = [
