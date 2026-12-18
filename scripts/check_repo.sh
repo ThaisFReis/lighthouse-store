@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Repository guards: INV-07 (testnet only) and INV-08 (no secrets in git).
+# Repository guards: INV-07 (testnet only), INV-08 (no secrets in git) and INV-11 (claims words in player-facing text).
 # Run from the repository root: scripts/check_repo.sh
 set -u
 fail=0
@@ -13,6 +13,11 @@ fi
 out=$(git grep -nIE '\bS[A-Z2-7]{55}\b' -- . "${skip[@]}" | cut -c1-160)
 if [ -n "$out" ]; then
   echo "$out"; echo "FAIL INV-08: a Stellar secret key pattern is tracked"; fail=1
+fi
+
+out=$(git grep -nIiE 'educational|educativo|trustless|audited|auditad[oa]|production-ready|teaches' -- game/scripts game/autoload web/config.json | cut -c1-160)
+if [ -n "$out" ]; then
+  echo "$out"; echo "FAIL INV-11: a claims-policy word is in player-facing text (SPEC section 2)"; fail=1
 fi
 
 for p in 'ops/.stellar/' 'ops/season.json' 'ops/season.v1.json'; do

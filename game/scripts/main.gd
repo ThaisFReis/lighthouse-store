@@ -1222,8 +1222,8 @@ func _screen_title() -> void:
 		p.custom_minimum_size.x = sign_w
 		col.add_child(p)
 	var note := _outlined(Label.new(), 15)
-	note.text = Loc.p("Simulador educativo de lojinha: as moedas e os preços são de brincadeira e não são conselho financeiro.",
-		"An educational shop simulator: coins and prices are make-believe and not financial advice.")
+	note.text = Loc.p("Simulador de lojinha: as moedas e os preços são de brincadeira e não são conselho financeiro.",
+		"A shop simulator: coins and prices are make-believe and not financial advice.")
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.custom_minimum_size.x = sign_w
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
