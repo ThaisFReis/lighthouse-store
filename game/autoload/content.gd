@@ -41,6 +41,43 @@ const SUPPLY := {
 	"lanterns": {"mode": "festival", "day": 15},
 }
 
+## Anonymous customers (DEC-037): they have no relationship level and no portrait yet. They buy the goods that the
+## residents alone would never ask for (biscuits, hooks, notebooks). Travellers join in chapter 2 (T-041).
+const WALKERS := {
+	"neighbours": {
+		"name": {"pt": "Uma vizinha", "en": "A neighbour"}, "short": {"pt": "Uma vizinha", "en": "A neighbour"}, "needy": false, "color": Color("a58d74"),
+		"wants": ["bread", "candle", "oil", "blanket", "salt", "matches", "biscuit", "rope", "yarn", "tea", "flour", "paint", "lamp", "lanterns"],
+		"lines": [
+			{"pt": "Passei só para ver se tinha {item}.", "en": "I only came by to see if you had {item}."},
+			{"pt": "Bom dia! Preciso de {item}, se não for pedir demais.", "en": "Good morning! I need {item}, if it isn't too much to ask."},
+			{"pt": "Sempre compro aqui. Hoje, {item}.", "en": "I always buy here. Today, {item}."},
+		],
+	},
+	"fishermen": {
+		"name": {"pt": "Um pescador", "en": "A fisherman"}, "short": {"pt": "Um pescador", "en": "A fisherman"}, "needy": false, "color": Color("5d7f8c"),
+		"wants": ["bread", "oil", "salt", "matches", "biscuit", "rope", "hooks", "lamp", "lanterns"],
+		"lines": [
+			{"pt": "A maré virou cedo. Me vê {item}?", "en": "The tide turned early. Can I have {item}?"},
+			{"pt": "Vou sair antes do sol. Preciso de {item}.", "en": "I'm heading out before sunrise. I need {item}."},
+			{"pt": "Ontem a rede voltou vazia. Hoje levo {item} e tento de novo.", "en": "Yesterday the net came back empty. Today I take {item} and try again."},
+		],
+	},
+	"children": {
+		"name": {"pt": "Uma criança", "en": "A child"}, "short": {"pt": "Uma criança", "en": "A child"}, "needy": false, "color": Color("d9b36a"),
+		"wants": ["bread", "biscuit", "hooks", "notebook", "lanterns"],
+		"lines": [
+			{"pt": "Minha mãe mandou buscar {item}!", "en": "My mum sent me to get {item}!"},
+			{"pt": "Tenho umas moedas. Dá para {item}?", "en": "I have a few coins. Is it enough for {item}?"},
+			{"pt": "Posso olhar a vitrine antes? Quero {item}.", "en": "Can I look at the window first? I want {item}."},
+		],
+	},
+}
+
+## A resident or an anonymous customer by id.
+func person(id: String) -> Dictionary:
+	return VILLAGERS[id] if VILLAGERS.has(id) else WALKERS[id]
+
+
 ## Who asks for each good. A good with fewer than three groups would sit on a limited shelf for one buyer (DEC-037).
 ## The five residents have their own entries in VILLAGERS; the other groups are anonymous.
 const CUSTOMER_GROUPS := ["marta", "olavo", "iris", "tino", "nael", "neighbours", "fishermen", "children", "travellers"]
