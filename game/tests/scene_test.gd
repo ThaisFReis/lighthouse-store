@@ -40,6 +40,23 @@ func _initialize() -> void:
 		for k in sc:
 			check(not k in ["quiz", "answer", "correct", "lesson"], "no quiz or lesson in " + str(sc["id"]))
 
+	# every memory a scene leaves has a text, so the epilogue can recall it (Unpacking: what you keep tells who you are)
+	for sc in content.SCENES:
+		for f in sc.get("fx", {}).get("flags", []):
+			check(content.MEMORY.has(f) and content.MEMORY[f].has("pt") and content.MEMORY[f].has("en"), "memory text for " + str(f))
+
+	# resident arcs (DEC-035): three scenes each for Marta, Captain Rui (id olavo) and Nael, opened by relationship 3, 4 and 5;
+	# the third also needs the resident's work (bakery, lantern, quay)
+	var arcs := {"marta": "bakery", "olavo": "lantern", "nael": "quay"}
+	for who in arcs:
+		var mine: Array = content.SCENES.filter(func(x): return x["who"] == who and x["kind"] == "resident")
+		check(mine.size() == 3, "three scenes in the arc of " + who)
+		var rels: Array = mine.map(func(x): return int(x["when"]["rel"][who]))
+		check(rels == [3, 4, 5], "%s: relationship 3, 4, 5 (got %s)" % [who, str(rels)])
+		if mine.size() == 3:
+			check(mine[2]["when"].get("work", "") == arcs[who], "%s: the last scene needs the %s" % [who, arcs[who]])
+			check(not mine[0]["when"].has("work") and not mine[1]["when"].has("work"), who + ": the first two need no work")
+
 	# the gates
 	game.start_season(21)
 	game.scenes = [
