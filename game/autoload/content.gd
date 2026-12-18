@@ -261,6 +261,12 @@ const MEMORY := {
 	"caio_painter": {"pt": "Um pintor deixou um farol secando na parede da loja.", "en": "A painter left a lighthouse drying on the wall of the store."},
 	"helena_doctor": {"pt": "Você sabe o caminho até a casa da Dra. Helena.", "en": "You know the way to Dr. Helena's house."},
 	"first_light": {"pt": "Na primeira semana, a sua janela acendeu.", "en": "In the first week your window lit up."},
+	"iris_embroidery": {"pt": "Você viu a Dona Iris bordar nomes num pano azul.", "en": "You watched Dona Iris stitch names onto a blue cloth."},
+	"iris_names": {"pt": "Você ajudou a Dona Iris a lembrar os nomes dos barcos.", "en": "You helped Dona Iris remember the names of the boats."},
+	"iris_cloth": {"pt": "O nome da sua loja foi bordado no pano da janela.", "en": "Your store's name was stitched onto the window cloth."},
+	"tino_window": {"pt": "O Tino quer ver a loja lá de cima do farol.", "en": "Tino wants to see the shop from the top of the lighthouse."},
+	"tino_tin": {"pt": "O Tino lhe mostrou a lata de moedas dele.", "en": "Tino showed you his coin tin."},
+	"tino_notebook": {"pt": "O Tino leu o seu caderno do farol em voz alta.", "en": "Tino read your lighthouse notebook aloud."},
 	"opened_doors": {"pt": "Na última noite, a loja abriu as portas para todos.", "en": "On the last night, the shop opened its doors to everyone."},
 	"kept_prices": {"pt": "Na última noite, você manteve os preços de sempre.", "en": "On the last night, you kept your usual prices."},
 	"closed_up": {"pt": "Na última noite, você fechou e esperou a manhã.", "en": "On the last night, you closed up and waited for morning."},
@@ -563,6 +569,16 @@ const DECOR := [
 	{"id": "lights", "base": 30, "name": {"pt": "Luzinhas", "en": "String lights"}, "note": {"pt": "dividendo da vaquinha +0,5 ponto ao dia", "en": "the pot dividend is +0.5 point a day"}},
 ]
 ## Where each piece hangs in the shop scene (1920x1080 design space); the same numbers as assets/decor/layout.json.
+## What each piece remembers (DEC-035: objects tell). Shown in the decoration store and, once owned, in the epilogue.
+const DECOR_STORY := {
+	"painting": {"pt": "O quadro do Caio mostra o farol que fica na cabeça de quem volta de noite.", "en": "Caio's painting shows the lighthouse that stays in the head of whoever comes back at night."},
+	"clock": {"pt": "O relógio parou na hora em que o cais caiu. Era do antigo dono da loja.", "en": "The clock stopped at the hour the quay fell. It belonged to the shop's old owner."},
+	"fern": {"pt": "A samambaia é uma muda da Dona Iris, tirada da janela dela.", "en": "The fern is a cutting from Dona Iris, taken from her window."},
+	"bottle": {"pt": "O navio na garrafa é do Nael: ele jura que é uma miniatura do primeiro barco da família.", "en": "The ship in a bottle is Nael's: he swears it is a miniature of the family's first boat."},
+	"rug": {"pt": "O tapete foi trançado com sacos de farinha da padaria da Marta.", "en": "The rug was braided from flour sacks from Marta's bakery."},
+	"lights": {"pt": "As luzinhas são as que o Tino pendura na vitrine toda noite.", "en": "The string lights are the ones Tino hangs in the window every night."},
+}
+
 const DECOR_RECTS := {
 	"painting": Rect2(312.9, 392.9, 205.0, 172.1),
 	"clock": Rect2(1429.3, 433.6, 152.1, 152.1),
@@ -794,6 +810,78 @@ const SCENES := [
 			{"who": "narrator", "pt": "A vila vira o rosto para a janela, como quem encontra uma porta aberta.", "en": "The village turns its face toward the window, like someone finding an open door."},
 		],
 		"fx": {"flags": ["first_light"]},
+	},
+	{
+		"id": "iris_1", "kind": "resident", "who": "iris",
+		"when": {"rel": {"iris": 3}},
+		"title": {"pt": "O bordado de janela", "en": "The window embroidery"},
+		"lines": [
+			{"who": "narrator", "pt": "Dona Iris se senta no banquinho perto da janela e tira da bolsa um pano azul, preso a um bastidor de madeira.", "en": "Dona Iris sits on the stool by the window and takes a blue cloth from her bag, held in a wooden hoop."},
+			{"who": "narrator", "pt": "Cada ponto branco é pequeno e firme. Entre um e outro, ela para, como se contasse alguma coisa.", "en": "Each white stitch is small and firm. Between one and the next she pauses, as if counting something."},
+			{"who": "iris", "pt": "Não é enfeite. Eu só não consigo deixar de bordar.", "en": "It isn't decoration. I just can't stop embroidering."},
+			{"who": "narrator", "pt": "Ela leva uma vela e deixa o pano sobre o balcão por um instante. Você vê letras, tão miúdas que parecem fios soltos.", "en": "She takes a candle and leaves the cloth on the counter for a moment. You see letters, so tiny they look like loose threads."},
+		],
+		"fx": {"rel": {"iris": 1}, "flags": ["iris_embroidery"]},
+	},
+	{
+		"id": "iris_2", "kind": "resident", "who": "iris",
+		"when": {"rel": {"iris": 4}},
+		"title": {"pt": "Nome por nome", "en": "Name by name"},
+		"lines": [
+			{"who": "iris", "pt": "Você que vê o movimento da doca: lembra o nome dos barcos que passaram?", "en": "You who watch the dock: do you remember the names of the boats that came by?"},
+			{"who": "narrator", "pt": "Você tenta. O Aurora, a Gaivota, o Dois Irmãos. Ela anota cada nome numa tira de papel, devagar, sem corrigir a ortografia que você inventa.", "en": "You try. The Aurora, the Gull, the Two Brothers. She writes each name on a strip of paper, slowly, without correcting the spelling you invent."},
+			{"who": "iris", "pt": "Os que voltam eu bordo em branco. Os que não voltaram, em azul, para a cor não se perder no pano.", "en": "The ones that return I stitch in white. The ones that didn't, in blue, so the colour doesn't get lost in the cloth."},
+			{"who": "narrator", "pt": "Ela agradece como quem recebe um favor muito maior do que a lista.", "en": "She thanks you like someone receiving a favour much bigger than the list."},
+		],
+		"fx": {"rel": {"iris": 1}, "flags": ["iris_names"]},
+	},
+	{
+		"id": "iris_3", "kind": "resident", "who": "iris",
+		"when": {"rel": {"iris": 5}},
+		"title": {"pt": "A toalha", "en": "The cloth"},
+		"lines": [
+			{"who": "narrator", "pt": "Numa manhã sem vento, Dona Iris estende o pano na janela da loja, preso por dois pregos.", "en": "One windless morning Dona Iris hangs the cloth in the shop window, held by two nails."},
+			{"who": "narrator", "pt": "Há nomes brancos, nomes azuis, e no canto de baixo, em letras maiores, uma linha nova: Armazém do Farol.", "en": "There are white names, blue names, and in the bottom corner, in larger letters, a new line: The Lighthouse Store."},
+			{"who": "iris", "pt": "Os nomes precisavam de um endereço. Agora têm.", "en": "The names needed an address. Now they have one."},
+			{"who": "narrator", "pt": "A luz da manhã atravessa o pano. Por um instante, os nomes azuis ficam quase brancos.", "en": "The morning light passes through the cloth. For a moment the blue names look almost white."},
+		],
+		"fx": {"rel": {"iris": 1}, "flags": ["iris_cloth"]},
+	},
+	{
+		"id": "tino_1", "kind": "resident", "who": "tino",
+		"when": {"rel": {"tino": 3}},
+		"title": {"pt": "O farol visto daqui", "en": "The lighthouse seen from here"},
+		"lines": [
+			{"who": "narrator", "pt": "Tino entra sem pedir nada e para na frente da janela, com as mãos no peitoril.", "en": "Tino comes in asking for nothing and stops at the window, hands on the sill."},
+			{"who": "tino", "pt": "Daqui ele é do tamanho do meu dedo. Mas eu nunca subi.", "en": "From here it's the size of my finger. But I've never climbed it."},
+			{"who": "narrator", "pt": "Ele fecha um olho e cobre o farol com o polegar, como quem mede o céu.", "en": "He shuts one eye and covers the lighthouse with his thumb, as if measuring the sky."},
+			{"who": "tino", "pt": "Quando eu for grande, quero ver de cima a loja. Para saber como ela parece.", "en": "When I'm grown I want to see the shop from up there. To know what it looks like."},
+		],
+		"fx": {"rel": {"tino": 1}, "flags": ["tino_window"]},
+	},
+	{
+		"id": "tino_2", "kind": "resident", "who": "tino",
+		"when": {"rel": {"tino": 4}},
+		"title": {"pt": "A lata de moedas", "en": "The coin tin"},
+		"lines": [
+			{"who": "narrator", "pt": "Tino coloca uma lata de biscoitos amassada sobre o balcão e tira a tampa com as duas mãos.", "en": "Tino sets a dented biscuit tin on the counter and lifts the lid with both hands."},
+			{"who": "tino", "pt": "São minhas. Juntei desde o ano passado. O que você faria com elas?", "en": "They're mine. I saved them since last year. What would you do with them?"},
+			{"who": "narrator", "pt": "Você pensa. Ele espera, sem pressa, porque não quer uma resposta certa, só uma resposta de verdade.", "en": "You think. He waits, unhurried, because he wants no right answer, only a real one."},
+			{"who": "tino", "pt": "Eu ainda não sei. Mas é bom saber que a lata está aqui.", "en": "I still don't know. But it's good to know the tin is here."},
+		],
+		"fx": {"rel": {"tino": 1}, "flags": ["tino_tin"]},
+	},
+	{
+		"id": "tino_3", "kind": "resident", "who": "tino",
+		"when": {"rel": {"tino": 5}, "work": "school"},
+		"title": {"pt": "O caderno", "en": "The notebook"},
+		"lines": [
+			{"who": "narrator", "pt": "Depois do sino da escola, Tino passa pela loja com o caderno de capa dura debaixo do braço.", "en": "After the school bell, Tino stops by the store with a hard-covered notebook under his arm."},
+			{"who": "tino", "pt": "A professora disse para ler em voz alta. Posso ler o seu? O do farol?", "en": "The teacher said to read aloud. May I read yours? The lighthouse one?"},
+			{"who": "narrator", "pt": "Ele soletra as suas contas como se fossem uma história: o óleo, o pão, a noite da febre. Pula só o que não entende.", "en": "He spells out your sums as if they were a story: the oil, the bread, the night of the fever. He skips only what he doesn't understand."},
+			{"who": "tino", "pt": "Está tudo escrito. Então foi de verdade.", "en": "It's all written down. So it really happened."},
+		],
+		"fx": {"rel": {"tino": 1}, "flags": ["tino_notebook"]},
 	},
 ]
 ## Order in which eligible scenes are offered: a visitor on its day, then a finished work, then a closing, then a resident.

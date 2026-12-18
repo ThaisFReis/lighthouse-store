@@ -57,6 +57,27 @@ func _initialize() -> void:
 			check(mine[2]["when"].get("work", "") == arcs[who], "%s: the last scene needs the %s" % [who, arcs[who]])
 			check(not mine[0]["when"].has("work") and not mine[1]["when"].has("work"), who + ": the first two need no work")
 
+	# the arcs of Dona Iris and Tino (point 2 of DEC-038): three scenes at relationship 3, 4 and 5; Tino's last one needs the school
+	for who in ["iris", "tino"]:
+		var mine2: Array = content.SCENES.filter(func(x): return x["who"] == who and x["kind"] == "resident")
+		check(mine2.size() == 3, "three scenes in the arc of " + who)
+		var rels2: Array = mine2.map(func(x): return int(x["when"]["rel"][who]))
+		check(rels2 == [3, 4, 5], "%s: relationship 3, 4, 5 (got %s)" % [who, str(rels2)])
+	var tino3: Array = content.SCENES.filter(func(x): return x["id"] == "tino_3")
+	check(tino3.size() == 1 and tino3[0]["when"].get("work", "") == "school", "Tino's last scene needs the school")
+
+	# objects tell (DEC-035): every decoration piece has a memory, shown in the epilogue once the piece is owned
+	for d in content.DECOR:
+		var st: Dictionary = content.DECOR_STORY.get(d["id"], {})
+		check(st.has("pt") and st.has("en"), "story for the piece " + str(d["id"]))
+	game.reset(5)
+	game.s["decor"] = {}
+	var before: int = game.memories().size()
+	game.s["decor"]["painting"] = true
+	check(game.decor_owned("painting"), "the painting counts as owned")
+	check(game.memories().size() == before + 1, "an owned piece adds one memory")
+	game.s["decor"] = {}
+
 	# the four works open one scene each (DEC-035); the village picture changes with them
 	for w in ["quay", "bakery", "school", "lantern"]:
 		var ws: Array = content.SCENES.filter(func(x): return x["kind"] == "work" and x["when"].get("work", "") == w)
