@@ -148,6 +148,10 @@ const MEMORY := {
 	"nael_tide": {"pt": "O Nael disse que a maré não espera ninguém.", "en": "Nael said the tide waits for no one."},
 	"nael_mullet": {"pt": "Você pesou a tainha enorme do Nael.", "en": "You weighed Nael's enormous mullet."},
 	"nael_first_fish": {"pt": "O primeiro peixe do dia chega à sua porta.", "en": "The first fish of the day reaches your door."},
+	"quay_built_memory": {"pt": "Você viu o primeiro barco encostar no cais novo.", "en": "You saw the first boat dock at the new quay."},
+	"bakery_built_memory": {"pt": "Você sentiu o primeiro cheiro de pão da padaria nova.", "en": "You smelled the first bread of the new bakery."},
+	"school_built_memory": {"pt": "Você ouviu o sino da escola tocar pela primeira vez.", "en": "You heard the school bell ring for the first time."},
+	"lantern_built_memory": {"pt": "Você ajudou a acender a lanterna da vila.", "en": "You helped light the village lantern."},
 	"opened_doors": {"pt": "Na última noite, a loja abriu as portas para todos.", "en": "On the last night, the shop opened its doors to everyone."},
 	"kept_prices": {"pt": "Na última noite, você manteve os preços de sempre.", "en": "On the last night, you kept your usual prices."},
 	"closed_up": {"pt": "Na última noite, você fechou e esperou a manhã.", "en": "On the last night, you closed up and waited for morning."},
@@ -589,6 +593,50 @@ const SCENES := [
 			{"who": "narrator", "pt": "Na manhã seguinte o peixe está lá, ainda frio, com uma folha de bananeira por cima.", "en": "The next morning the fish is there, still cold, with a banana leaf on top."},
 		],
 		"fx": {"rel": {"nael": 1}, "flags": ["nael_first_fish"]},
+	},
+	{
+		"id": "work_quay", "kind": "work", "who": "narrator",
+		"when": {"work": "quay"},
+		"title": {"pt": "O cais", "en": "The quay"},
+		"lines": [
+			{"who": "narrator", "pt": "De manhã cedo, as tábuas novas do cais ainda estão claras. Um barco encosta sem ninguém pular.", "en": "Early in the morning the new planks of the quay are still pale. A boat docks and nobody has to jump."},
+			{"who": "nael", "pt": "Caixas de sal e de corda para a vila inteira. Pela primeira vez, ninguém molhou o pé.", "en": "Crates of salt and rope for the whole village. For the first time, nobody got a wet foot."},
+			{"who": "narrator", "pt": "As crianças correm pelo cais só para sentir que ele não balança.", "en": "The children run along the quay just to feel that it doesn't sway."},
+		],
+		"fx": {"flags": ["quay_built_memory"]},
+	},
+	{
+		"id": "work_bakery", "kind": "work", "who": "narrator",
+		"when": {"work": "bakery"},
+		"title": {"pt": "Cheiro de pão", "en": "The smell of bread"},
+		"lines": [
+			{"who": "narrator", "pt": "Antes de o sol subir, a rua inteira cheira a casca quente. Uma janela se abre, depois outra.", "en": "Before the sun is up the whole street smells of warm crust. One window opens, then another."},
+			{"who": "narrator", "pt": "Na fila da porta da padaria, ninguém fala de preço. Falam do tempo, do filho, do barco.", "en": "In the line at the bakery door nobody talks about prices. They talk about the weather, a son, a boat."},
+			{"who": "marta", "pt": "Guardei o primeiro pão para quem acreditou na obra. Não precisa pagar.", "en": "I kept the first loaf for whoever believed in the work. No need to pay."},
+		],
+		"fx": {"flags": ["bakery_built_memory"]},
+	},
+	{
+		"id": "work_school", "kind": "work", "who": "narrator",
+		"when": {"work": "school"},
+		"title": {"pt": "O sino da escola", "en": "The school bell"},
+		"lines": [
+			{"who": "narrator", "pt": "Um sino pequeno, de latão, toca pela primeira vez às oito da manhã. A vila inteira levanta a cabeça.", "en": "A small brass bell rings for the first time at eight in the morning. The whole village looks up."},
+			{"who": "tino", "pt": "Eu ouvi! É o meu bairro que toca!", "en": "I heard it! That's my neighbourhood ringing!"},
+			{"who": "narrator", "pt": "Cadernos novos, lápis curtos e uma fila de crianças que finge não estar com pressa.", "en": "New notebooks, short pencils and a line of children pretending not to be in a hurry."},
+		],
+		"fx": {"flags": ["school_built_memory"]},
+	},
+	{
+		"id": "work_lantern", "kind": "work", "who": "narrator",
+		"when": {"work": "lantern"},
+		"title": {"pt": "A lanterna acende", "en": "The lantern lights up"},
+		"lines": [
+			{"who": "narrator", "pt": "No fim da tarde, a lanterna da praça é acesa por todos juntos: um segura a escada, outro a chama, outro o fôlego.", "en": "At dusk the lantern in the square is lit by everyone together: one holds the ladder, one the flame, one their breath."},
+			{"who": "narrator", "pt": "A luz faz uma poça dourada no chão. Por um instante, ninguém se lembra de que a noite pode ser comprida.", "en": "The light makes a golden pool on the ground. For a moment nobody remembers that the night can be long."},
+			{"who": "narrator", "pt": "Lá no alto, o farol responde com uma piscada.", "en": "Up on the hill, the lighthouse answers with a blink."},
+		],
+		"fx": {"flags": ["lantern_built_memory"]},
 	},
 ]
 ## Order in which eligible scenes are offered: a visitor on its day, then a finished work, then a closing, then a resident.

@@ -57,6 +57,13 @@ func _initialize() -> void:
 			check(mine[2]["when"].get("work", "") == arcs[who], "%s: the last scene needs the %s" % [who, arcs[who]])
 			check(not mine[0]["when"].has("work") and not mine[1]["when"].has("work"), who + ": the first two need no work")
 
+	# the four works open one scene each (DEC-035); the village picture changes with them
+	for w in ["quay", "bakery", "school", "lantern"]:
+		var ws: Array = content.SCENES.filter(func(x): return x["kind"] == "work" and x["when"].get("work", "") == w)
+		check(ws.size() == 1, "one work scene for the " + w)
+		if ws.size() == 1:
+			check(ws[0]["lines"].size() >= 3 and ws[0]["lines"].size() <= 6, w + ": 3 to 6 lines")
+
 	# the gates
 	game.start_season(21)
 	game.scenes = [
