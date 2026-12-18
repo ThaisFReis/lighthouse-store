@@ -1753,4 +1753,7 @@ func memories() -> Array:
 	for f in s["flag_order"]:
 		if Content.MEMORY.has(f):
 			out.append(Loc.s(Content.MEMORY[f]))
+	for d in Content.DECOR:   # objects tell (DEC-035)
+		if decor_owned(d["id"]) and Content.DECOR_STORY.has(d["id"]):
+			out.append(Loc.s(Content.DECOR_STORY[d["id"]]))
 	return out

@@ -2574,7 +2574,11 @@ func _decor_panel() -> Control:
 		h.add_child(pic)
 		var col := _vbox(2)
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		col.add_child(_label(Loc.s(d["name"]), 17, INK, false))
+		var dname := _label(Loc.s(d["name"]), 17, INK, false)
+		dname.mouse_filter = Control.MOUSE_FILTER_PASS
+		if Content.DECOR_STORY.has(id):
+			dname.tooltip_text = Loc.s(Content.DECOR_STORY[id])   # the piece's memory (DEC-035)
+		col.add_child(dname)
 		col.add_child(_label(Loc.s(d["note"]), 14, MUTED))
 		h.add_child(col)
 		var price: int = Game.decor_price(id)
