@@ -59,6 +59,7 @@ func _initialize() -> void:
 	check(main.counter_bg.visible, "counter scene is the background")
 	check(not main.scene_view.visible, "the old sea strip is hidden")
 	check(main.content.offset_top == 0, "the content fills the window")
+	check(main.bg_fill.visible and main.bg_fill.texture == main.counter_bg.texture and main.bg_fill.stretch_mode == TextureRect.STRETCH_KEEP_ASPECT_COVERED, "a darkened copy of the room fills the bars of a wide or tall window")
 	# step 1: the customer arrives and talks; no price controls and no clutter yet
 	check(main.serve_step == 0, "the visit starts with the greeting")
 	check(main.find_child("CustomerDialogue", true, false) != null, "dialogue box with the first line")

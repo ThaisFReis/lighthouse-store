@@ -78,6 +78,7 @@ var offer_unit := 0
 var offer_key := ""
 var _tick := 0.0
 var _last_vr := Vector2.ZERO
+var bg_fill: TextureRect          # fills the bars beside a 16:9 room picture in wider or taller windows
 var _tex_cache := {}          # path -> Texture2D (or null): the same few pictures are asked for on every redraw
 
 
@@ -101,6 +102,16 @@ func _ready() -> void:
 	prologue_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	prologue_bg.visible = false
 	add_child(prologue_bg)
+	# behind every 16:9 room picture: the same picture, enlarged to cover the window and darkened, so a window wider
+	# (or taller) than 16:9 shows a soft continuation of the room instead of empty bars at the sides
+	bg_fill = TextureRect.new()
+	bg_fill.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg_fill.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg_fill.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg_fill.modulate = Color(0.38, 0.36, 0.4)
+	bg_fill.visible = false
+	add_child(bg_fill)
 	shop_bg = TextureRect.new()
 	shop_bg.texture = _shop_texture()
 	shop_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -957,6 +968,17 @@ func _build_stock_strip() -> void:
 	add_child(stock_strip)
 
 
+## The darkened, enlarged copy of whichever room picture is showing (see `bg_fill`).
+func _update_bg_fill() -> void:
+	var src: TextureRect = null
+	for b in [shop_bg, stock_bg, counter_bg, dock_bg, works_bg] + room_bgs.values():
+		if b != null and b.visible:
+			src = b
+	bg_fill.visible = src != null
+	if src != null:
+		bg_fill.texture = src.texture
+
+
 func _refresh_chrome() -> void:
 	var ph: String = Game.s["phase"]
 	_layout_chrome()
@@ -979,6 +1001,7 @@ func _refresh_chrome() -> void:
 		elif not _counter_mode():
 			bg = "day_scene"
 		counter_bg.texture = _tex("res://assets/scenes/%s.webp" % bg)
+	_update_bg_fill()
 	scene_view.visible = not ph in ["title", "prologue", "morning"] and not _stage_mode()
 	if ph in ["title", "prologue", "morning"] or _stage_mode():
 		content.offset_top = 0
