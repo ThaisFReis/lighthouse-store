@@ -234,6 +234,8 @@ func _process(delta: float) -> void:
 
 
 func _on_chain_updated() -> void:
+	if Game.s["phase"] == "title" and get_viewport().gui_get_focus_owner() is LineEdit:
+		return   # the player is typing an e-mail or a code: a refresh would drop it
 	if Game.s["phase"] in ["title", "waiting"]:
 		_render()
 	elif Chain.backend == "testnet" and Game.s["phase"] in ["summary", "epilogue"]:
@@ -1215,6 +1217,8 @@ func _screen_title() -> void:
 		if not Chain.web_ready:
 			src.add_child(_label(Loc.p("(só na versão web, com o contrato publicado)", "(web build only, with the contract published)"), 14, MUTED, false))
 		v.add_child(src)
+		if use_testnet_choice and Chain.auth_available():
+			v.add_child(_account_box(sign_w))
 		if use_testnet_choice:
 			var err := Chain.web_error()
 			var info := Loc.p("Contrato: ", "Contract: ") + str(Chain.web.get("contract", "?")) + "  ·  " + Loc.p("dia ", "day ") + str(Chain.world_day()) + "/30"
@@ -1230,6 +1234,62 @@ func _screen_title() -> void:
 	var note_back := _text_backing(note)
 	note_back.name = "TitleNote"
 	col.add_child(note_back)
+
+
+## The account block of the title screen's details (T-066): who plays on the contract, and how to sign in.
+func _account_box(w: int) -> Control:
+	var au: Dictionary = Chain.auth()
+	var box := _vbox(6)
+	box.name = "AccountBox"
+	box.add_child(_label(Loc.p("Conta (opcional):", "Account (optional):"), 16, INK))
+	if Chain.signed_in():
+		var who := Loc.p("Conectado: ", "Signed in: ") + Chain.short_address(str(au.get("address", "")))
+		if str(au.get("email", "")) != "":
+			who += "  ·  " + str(au.get("email", ""))
+		var l := _label(who, 14, INK)
+		l.name = "AccountWho"
+		box.add_child(l)
+		box.add_child(_label(Loc.p("Suas ações no contrato são assinadas pela sua carteira Pollar, na testnet.", "Your actions on the contract are signed by your Pollar wallet, on testnet."), 13, MUTED))
+		var out := _button(Loc.p("Sair", "Sign out"), Chain.sign_out)
+		out.name = "SignOut"
+		box.add_child(out)
+	else:
+		box.add_child(_label(Loc.p("Modo convidado: uma chave descartável neste navegador.", "Guest mode: a throw-away key in this browser."), 14, INK))
+		var step := str(au.get("step", "idle"))
+		var row := _flow(8)
+		var g := _button(Loc.p("Entrar com Google", "Sign in with Google"), Chain.sign_in.bind("google"))
+		g.name = "SignInGoogle"
+		row.add_child(g)
+		box.add_child(row)
+		if step == "entering_code" or step == "verifying_code":
+			var code := LineEdit.new()
+			code.name = "CodeField"
+			code.placeholder_text = Loc.p("código do e-mail", "code from the e-mail")
+			code.custom_minimum_size.x = 160
+			var go := _button(Loc.p("Verificar", "Verify"), func(): Chain.verify_code(code.text))
+			go.name = "VerifyCode"
+			var r2 := _flow(8)
+			r2.add_child(code)
+			r2.add_child(go)
+			box.add_child(r2)
+		else:
+			var mail := LineEdit.new()
+			mail.name = "EmailField"
+			mail.placeholder_text = Loc.p("seu e-mail", "your e-mail")
+			mail.custom_minimum_size.x = 220
+			var send := _button(Loc.p("Enviar código", "Send code"), func(): Chain.sign_in("email", mail.text))
+			send.name = "SendCode"
+			var r3 := _flow(8)
+			r3.add_child(mail)
+			r3.add_child(send)
+			box.add_child(r3)
+		if step in ["creating_session", "opening_oauth", "authenticating", "sending_email"]:
+			box.add_child(_label(Loc.p("Aguardando o login…", "Waiting for the login…"), 13, MUTED))
+		box.add_child(_label(Loc.p("O login é feito pelo Pollar (Google ou e-mail); o jogo não guarda seu e-mail. Nada disso é necessário para jogar.", "The login is done by Pollar (Google or e-mail); the game does not keep your e-mail. None of this is needed to play."), 13, MUTED))
+	if str(au.get("error", "")) != "":
+		box.add_child(_label(str(au.get("error", "")), 13, WARN_RED))
+	box.custom_minimum_size.x = w - 24
+	return box
 
 
 ## A dark, soft plate behind text that sits on a busy picture, so it stays readable.

@@ -55,6 +55,7 @@ pay-to-skip.
 | Contract (Rust, soroban-sdk 30) | `contracts/world` |
 | Game (Godot) | `game` |
 | Browser bridge to the contract | `web/chain.js` |
+| Optional sign-in (Google or e-mail, Pollar wallet on testnet) | `web/chain.js`, `web/pollar.min.js`, `web/login-done.html` |
 | Season operator (commit / reveal / day rate / new season) | `ops/keeper.mjs` |
 | Web export | `web` |
 | Page publishing | `scripts/publish_pages.sh` |
@@ -167,6 +168,16 @@ game rule.
   Thruput, a parallel-execution preview on Futurenet. It is not used by the game. See "Thruput
   experiment" below.
 
+## Optional sign-in
+
+Playing needs no account: on the contract the game uses a throw-away key kept in the browser (a "guest"). A player may
+instead sign in from the title screen (Details, Stellar testnet) with Google or an e-mail code. Pollar then creates an
+embedded **testnet** wallet; on testnet Pollar manages that wallet's keys, and the game never sees a secret key. The
+login goes through Pollar, so Pollar (not this game) receives the e-mail or Google identity; the game keeps neither. The
+local save stays in the browser; the address only identifies the player's records on the contract. Every signature is
+asked for by a game button, and any other signature request is rejected. Without the Pollar bundle or the key in
+`web/config.json`, only guest play exists. The Pollar app of this project allows only the Pages address and `localhost:8765`.
+
 ## What the checks are
 
 `scripts/check.sh` runs formatting, lint, build, 40 contract tests and 40 Godot test scripts with
@@ -208,5 +219,6 @@ repository.
 
 ## License
 
-MIT, see `LICENSE`. Third-party files (the Stellar SDK bundle, Godot web templates) keep their own
-licenses.
+MIT, see `LICENSE`. Third-party files (the Stellar SDK bundle, the Pollar SDK bundle, Godot web templates)
+keep their own licenses. `web/pollar.min.js` is `@pollar/core` 0.12.0 (Apache-2.0, its licence and notice are in
+`web/pollar.LICENSE.txt`), rebuilt by `scripts/build_pollar.sh`.
