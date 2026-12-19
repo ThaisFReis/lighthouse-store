@@ -598,6 +598,33 @@ const DECOR_RECTS := {
 	"rug": Rect2(729.3, 945.7, 465.0, 114.3),
 	"lights": Rect2(588.6, 139.3, 707.9, 142.9),
 }
+## Every piece that can hang in the shop (the six to buy and the season-1 pack) and where (1920x1080 design space).
+func piece_ids() -> Array:
+	var out := []
+	for d in DECOR:
+		out.append(d["id"])
+	for p in PACK_S1:
+		out.append(p["id"])
+	return out
+
+
+func piece_rect(id: String) -> Rect2:
+	if DECOR_RECTS.has(id):
+		return DECOR_RECTS[id]
+	for p in PACK_S1:
+		if p["id"] == id:
+			return p["rect"]
+	return Rect2()
+
+
+## Two different pieces overlap when their spots share more than a sliver (a few pixels of margin do not count).
+func pieces_overlap(a: String, b: String) -> bool:
+	if a == b:
+		return false
+	var x := piece_rect(a).intersection(piece_rect(b))
+	return x.size.x > 4.0 and x.size.y > 4.0
+
+
 ## One small change per piece, on numbers the game already has. Each piece is bought once, so these cannot stack.
 const DECOR_BONUS := {
 	"painting": {"trust": 1},
@@ -611,19 +638,19 @@ const DECOR_BONUS := {
 ## No price, no bonus, not known to the contract; kept in the profile file. The rects are provisional until the art
 ## stream sends the pictures (assets/decor/<id>.png); without a picture a small tag is drawn.
 const PACK_S1 := [
-	{"id": "pack_lanterns", "rect": Rect2(646.0, 50.0, 647.0, 88.0), "tag": "L",
+	{"id": "pack_lanterns", "rect": Rect2(484.0, 108.0, 924.0, 127.0), "tag": "L",
 		"name": {"pt": "Lanternas da inauguração", "en": "Inauguration lanterns"},
 		"story": {"pt": "Penduradas tortas pelo Tino, acesas pela Marta.", "en": "Hung crooked by Tino, lit by Marta."}},
-	{"id": "pack_mural", "rect": Rect2(1514.0, 170.0, 132.0, 115.0), "tag": "M",
+	{"id": "pack_mural", "rect": Rect2(1430.0, 384.0, 188.0, 164.0), "tag": "M",
 		"name": {"pt": "Mural do entardecer", "en": "Dusk mural"},
 		"story": {"pt": "Pintado pelo Caio na colina: a vila e o farol na hora em que tudo acende.", "en": "Painted by Caio on the hill: the village and the lighthouse at the hour everything lights up."}},
-	{"id": "pack_banner", "rect": Rect2(275.0, 200.0, 107.0, 188.0), "tag": "P",
+	{"id": "pack_banner", "rect": Rect2(320.0, 257.0, 134.0, 235.0), "tag": "P",
 		"name": {"pt": "Pano dos barcos", "en": "Boat banner"},
 		"story": {"pt": "Bordado pela Dona Iris, um ponto para cada barco que voltou.", "en": "Embroidered by Dona Iris, one stitch for every boat that came back."}},
-	{"id": "pack_plaque", "rect": Rect2(383.0, 200.0, 121.0, 116.0), "tag": "T1",
+	{"id": "pack_plaque", "rect": Rect2(297.0, 496.0, 121.0, 116.0), "tag": "T1",
 		"name": {"pt": "Placa do farol", "en": "Lighthouse plaque"},
 		"story": {"pt": "Capitão Rui mandou entalhar: a loja nasceu com a luz do farol.", "en": "Captain Rui had it carved: the shop was born with the lighthouse light."}},
-	{"id": "pack_ledge", "rect": Rect2(1430.0, 586.0, 190.0, 100.0), "tag": "H",
+	{"id": "pack_ledge", "rect": Rect2(1386.0, 570.0, 253.0, 134.0), "tag": "H",
 		"name": {"pt": "Prateleira de honra", "en": "Honour ledge"},
 		"story": {"pt": "O pão da Marta, a boia do Nael e a lamparina da loja, lado a lado.", "en": "Marta's bread, Nael's buoy and the shop lamp, side by side."}},
 ]

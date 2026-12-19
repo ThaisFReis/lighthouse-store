@@ -23,6 +23,7 @@ const PROFILE_PATH := "user://profile.cfg"
 var profile_path := PROFILE_PATH
 var prologue_seen := false
 var pack_s1 := false   # the season-1 decoration pack (DEC-042); lives in the profile, not in the season save
+var decor_off: Array = []   # pieces the player has put away because another one shares their spot (T-057); profile only
 var tutorial_seen := false   # the how-to-play tutorial opens by itself once; the menu reopens it
 
 
@@ -36,11 +37,16 @@ func load_profile() -> void:
 	prologue_seen = false
 	tutorial_seen = false
 	pack_s1 = false
+	decor_off = []
 	var cf := ConfigFile.new()
 	if cf.load(profile_path) == OK:
 		prologue_seen = bool(cf.get_value("profile", "prologue_seen", false))
 		tutorial_seen = bool(cf.get_value("profile", "tutorial_seen", false))
 		pack_s1 = bool(cf.get_value("profile", "pack_s1", false))
+		var off: Variant = cf.get_value("profile", "decor_off", [])
+		if off is Array:
+			for id in off:
+				decor_off.append(String(id))
 
 
 func save_profile() -> void:
@@ -48,6 +54,7 @@ func save_profile() -> void:
 	cf.set_value("profile", "prologue_seen", prologue_seen)
 	cf.set_value("profile", "tutorial_seen", tutorial_seen)
 	cf.set_value("profile", "pack_s1", pack_s1)
+	cf.set_value("profile", "decor_off", decor_off)
 	cf.save(profile_path)
 
 
@@ -1441,6 +1448,8 @@ func play_scene(id: String) -> bool:
 		_set_flag(f)
 	if sc.get("grant", "") == "pack_s1":
 		pack_s1 = true
+		for p in Content.PACK_S1:
+			place_piece(p["id"])
 		save_profile()
 	_commit()
 	return true
@@ -1449,6 +1458,57 @@ func play_scene(id: String) -> bool:
 ## True once the player has the season-1 decoration pack (DEC-042).
 func has_pack() -> bool:
 	return pack_s1
+
+
+## True when the player has the piece: bought, or part of the season-1 pack.
+func piece_owned(id: String) -> bool:
+	for p in Content.PACK_S1:
+		if p["id"] == id:
+			return pack_s1
+	return decor_owned(id)
+
+
+## Owned pieces that hang on the same spot as `id` (so only one of them can be shown).
+func piece_conflicts(id: String) -> Array:
+	var out := []
+	for o in Content.piece_ids():
+		if piece_owned(o) and Content.pieces_overlap(id, o):
+			out.append(o)
+	return out
+
+
+func piece_shown(id: String) -> bool:
+	_settle_pieces()
+	return piece_owned(id) and not decor_off.has(id)
+
+
+## Pieces owned without being placed (an older save, a pack granted before this existed) still never share a spot:
+## the first piece in the list keeps it. Choices the player made are already consistent, so this leaves them alone.
+func _settle_pieces() -> void:
+	var kept := []
+	for id in Content.piece_ids():
+		if not piece_owned(id) or decor_off.has(id):
+			continue
+		var clash := false
+		for k in kept:
+			if Content.pieces_overlap(id, k):
+				clash = true
+		if clash:
+			decor_off.append(id)
+		else:
+			kept.append(id)
+
+
+## Shows `id` and puts away every owned piece on the same spot. Only the picture changes: ownership and bonuses stay.
+func place_piece(id: String) -> bool:
+	if not piece_owned(id):
+		return false
+	decor_off.erase(id)
+	for o in piece_conflicts(id):
+		if not decor_off.has(o):
+			decor_off.append(o)
+	save_profile()
+	return true
 
 
 func work_built(id: String) -> bool:
@@ -1559,6 +1619,7 @@ func buy_decor(id: String) -> bool:
 		return false
 	s["cash"] -= price
 	s["decor"][id] = true
+	place_piece(id)   # the newest piece is the one shown; the panel switches back
 	var rest := int(floor(price * Content.DECOR_SHARE))
 	for w in Content.WORK_ORDER:
 		if rest <= 0:

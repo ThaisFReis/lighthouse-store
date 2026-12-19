@@ -2533,7 +2533,7 @@ func _supplier_panel(dock := false) -> Control:
 ## The owned decorations, drawn in the shop at the spots they were painted for. In shelf focus they follow the zoom.
 func _build_decor(stage: Control, focus: bool) -> void:
 	for d in Content.DECOR:
-		if not Game.decor_owned(d["id"]):
+		if not Game.piece_shown(d["id"]):
 			continue
 		var tr := TextureRect.new()
 		tr.name = "Decor_" + d["id"]
@@ -2545,6 +2545,8 @@ func _build_decor(stage: Control, focus: bool) -> void:
 		stage.add_child(tr)
 	if Game.has_pack():
 		for p in Content.PACK_S1:
+			if not Game.piece_shown(p["id"]):
+				continue
 			var pc := _pack_piece(p, 120)
 			pc.name = "Decor_" + p["id"]
 			_place(pc, _fx(p["rect"], focus))
@@ -2630,6 +2632,7 @@ func _decor_panel() -> Control:
 		buy.name = "DecorBuy_" + id
 		buy.disabled = owned or price < 0 or price > Game.s["cash"]
 		h.add_child(buy)
+		_add_switch(h, id)
 		v.add_child(row)
 	if Game.has_pack():
 		var head := _label(Loc.p("Edição da temporada 1: raras, dadas só na noite da inauguração (não estão à venda)",
@@ -2653,8 +2656,40 @@ func _decor_panel() -> Control:
 			col.add_child(nm)
 			col.add_child(_label(Loc.s(p["story"]), 13, MUTED))
 			h.add_child(col)
+			_add_switch(h, p["id"])
 			v.add_child(row)
 	return v
+
+
+## Where an owned piece shares its spot with another owned piece, a button chooses which of the two is shown.
+func _add_switch(h: HBoxContainer, id: String) -> void:
+	if not Game.piece_owned(id):
+		return
+	var others: Array = Game.piece_conflicts(id)
+	others.erase(id)
+	if others.is_empty():
+		return
+	var shown: bool = Game.piece_shown(id)
+	var b := _button(Loc.p("Em exibição", "On show") if shown else Loc.p("Exibir", "Show"), _show_piece.bind(id), not shown, 110)
+	b.name = "DecorShow_" + id
+	b.disabled = shown
+	var names := []
+	for o in others:
+		names.append(Loc.s(_piece_name(o)))
+	b.tooltip_text = Loc.p("No mesmo lugar que: %s", "Same spot as: %s") % ", ".join(names)
+	h.add_child(b)
+
+
+func _piece_name(id: String) -> Dictionary:
+	for p in Content.PACK_S1:
+		if p["id"] == id:
+			return p["name"]
+	return Game.decor_def(id).get("name", {"pt": id, "en": id})
+
+
+func _show_piece(id: String) -> void:
+	Game.place_piece(id)
+	_render()
 
 
 func _buy_decor(id: String) -> void:
