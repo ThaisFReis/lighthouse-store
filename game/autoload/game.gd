@@ -1688,6 +1688,37 @@ func pot_exit_fee() -> float:
 	return Content.POT_EXIT_FEE + _decor_bonus("pot_exit_fee")
 
 
+# ---------- previews (T-061, DEC-047): the figures a money screen shows before the choice ----------
+# Each one is built from the same rates and rules the game applies afterwards (literacy_test.gd checks that).
+
+## What `amount` in the free vault is worth after `days` days of interest.
+func preview_vault(amount: int, days: int) -> Dictionary:
+	var v := float(amount) * pow(1.0 + vault_rate(), days)
+	return {"value": v, "gain": v - amount, "days": days}
+
+
+## What `amount` locked in the term vault pays on the day it matures (the game pays whole coins).
+func preview_term(amount: int) -> Dictionary:
+	var v := float(amount) * pow(1.0 + term_rate(), Content.TERM_DAYS)
+	var out := int(floor(v + 0.000001))
+	return {"payout": out, "gain": out - amount, "days": Content.TERM_DAYS}
+
+
+## Leaving term vault `i` early: the principal comes back whole, the yield so far goes to the works.
+func preview_term_early(i: int) -> Dictionary:
+	if i < 0 or i >= s["terms"].size():
+		return {"back": 0, "forfeited": 0}
+	var tm: Dictionary = s["terms"][i]
+	return {"back": int(tm["principal"]), "forfeited": maxi(0, int(floor(tm["value"] - tm["principal"] + 0.000001)))}
+
+
+## Putting `amount` in the pot for `work`: the bonus if the work is built by the last day, and what leaving early returns.
+func preview_pot(work: String, amount: int) -> Dictionary:
+	var fee := int(ceil(amount * pot_exit_fee() - 0.000001))
+	var bonus := int(round(amount * pot_dividend() * (Content.DAYS - day_in_week())))
+	return {"bonus": bonus, "fee": fee, "back": amount - fee, "work": work}
+
+
 # ---------- term vault (T-012) ----------
 
 func term_total() -> int:
