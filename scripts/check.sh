@@ -60,6 +60,7 @@ step "G6ag weeks test"            "$GODOT" --headless --path game --script res:/
 step "G6ah weeks screen test"     "$GODOT" --headless --path game --script res://tests/weeks_ui_test.gd
 step "G6ai inauguration test"      "$GODOT" --headless --path game --script res://tests/inauguration_test.gd
 step "G6aj 21-day simulation"       "$GODOT" --headless --path game --script res://tests/sim21_test.gd
+step "G6ak Previews equal outcomes" "$GODOT" --headless --path game --script res://tests/literacy_test.gd
 step "G6z night test"       "$GODOT" --headless --path game --script res://tests/night_test.gd
 step "G6zb polish test"      "$GODOT" --headless --path game --script res://tests/polish_test.gd
 step "G6zc goods art"         "$GODOT" --headless --path game --script res://tests/goods_art_test.gd
