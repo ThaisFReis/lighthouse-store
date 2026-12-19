@@ -57,6 +57,10 @@ func _initialize() -> void:
 			check(choices[i]["label"] in _all_text(b) and choices[i]["hint"] in _all_text(b), "choice %d shows its label and hint" % i)
 			check(is_equal_approx(b.custom_minimum_size.y, 176.0), "choice %d has the common card height" % i)
 			check(b.disabled == not choices[i]["enabled"], "choice %d disabled state follows the game" % i)
+			if not choices[i]["enabled"]:
+				check(choices[i]["missing"] != "" and choices[i]["missing"] in _all_text(b), "locked choice %d says what is missing" % i)
+			else:
+				check(choices[i]["missing"] == "", "an open choice has no missing line")
 	check(main.find_child("NightResult", true, false) == null and main.find_child("ToSummary", true, false) == null, "no result before choosing")
 	for l in ["pt", "en"]:
 		loc.set_lang(l)

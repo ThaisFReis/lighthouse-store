@@ -996,8 +996,20 @@ func night_choices() -> Array:
 		var fx: Dictionary = c["fx"]
 		if fx.has("give_scarce") or fx.has("sell_scarce") or fx.has("sell_scarce_double"):
 			hint += " " + Loc.p("Você tem %d.", "You have %d.") % s["stock"][scarce_good()]
-		out.append({"id": c["id"], "label": Loc.s(c["label"], args), "hint": hint, "enabled": enabled})
+		out.append({"id": c["id"], "label": Loc.s(c["label"], args), "hint": hint, "enabled": enabled, "missing": "" if enabled else _missing_text(c)})
 	return out
+
+
+## What a locked night choice still lacks, with the player's own count ("Missing: 3 flasks of oil (you have 1)").
+func _missing_text(c: Dictionary) -> String:
+	var parts: Array = []
+	var need: Dictionary = c["need"] if c.has("need") else c.get("need_any", {})
+	for g in need:
+		parts.append(Loc.p("%s (você tem %d)", "%s (you have %d)") % [Content.good_qty(g, int(need[g])), int(s["stock"].get(g, 0))])
+	if parts.is_empty():
+		return ""
+	var joiner := Loc.p(" ou ", " or ") if c.has("need_any") else Loc.p(" e ", " and ")
+	return Loc.p("Falta: ", "Missing: ") + joiner.join(parts)
 
 
 func _condition_holds(cond: Dictionary) -> bool:
