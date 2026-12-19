@@ -1962,7 +1962,7 @@ func _screen_notebook(scene: Control) -> void:
 		var k := idx % 2
 		idx += 1
 		var chunk := "[color=%s]%s[/color]" % [head, (Loc.p("Dia %d: ", "Day %d: ") % int(n["day"]) + Loc.s(entry["title"])).replace("[", "(")]
-		for line in entry["lines"][Loc.lang]:
+		for line in Game.notebook_lines(n):
 			chunk += "\n" + str(line).replace("[", "(")
 		pages[k] += ("\n\n" if pages[k] != "" else "") + chunk
 	if entries.is_empty():
@@ -2730,7 +2730,7 @@ func _ledger_panel() -> Control:
 		var nv := _vbox(3)
 		nb.add_child(nv)
 		nv.add_child(_label(Loc.p("Dia %d: ", "Day %d: ") % int(n["day"]) + Loc.s(entry["title"]), 15, ACCENT_DARK))
-		for line in entry["lines"][Loc.lang]:
+		for line in Game.notebook_lines(n):
 			nv.add_child(_label(line, 14, INK))
 		v.add_child(nb)
 	if not any:
