@@ -69,7 +69,7 @@ func reset(season_seed: int = 0) -> void:
 		"log": [], "cash_at_dawn": Content.START_CASH, "trust_at_dawn": Content.START_TRUST,
 		"bought": {}, "customers": [], "cust_idx": 0, "market": [],
 		"night_choice": "", "night_extra": [], "gift_trust_given": false,
-		"save_version": SAVE_VERSION, "marks": {}, "concepts": {}, "notebook": [], "liquidated_loss": 0, "vault": 0.0, "vault_in": 0.0, "vault_hist": [], "broker_stake": 0, "ask": {}, "fund": {}, "built": {}, "seen_scenes": [], "scene_day": 0, "terms": [], "pots": [], "used": {}, "sold": {}, "day_sales": {}, "day_tips": 0, "decor": {},
+		"save_version": SAVE_VERSION, "marks": {}, "concepts": {}, "notebook": [], "liquidated_loss": 0, "ledger": {"gave_up": 0, "donated": 0, "broker": "", "stake": 0, "broker_lost": 0}, "vault": 0.0, "vault_in": 0.0, "vault_hist": [], "broker_stake": 0, "ask": {}, "fund": {}, "built": {}, "seen_scenes": [], "scene_day": 0, "terms": [], "pots": [], "used": {}, "sold": {}, "day_sales": {}, "day_tips": 0, "decor": {},
 		"season_id": randi() if season_seed == 0 else hash(["season", season_seed]), "done_days": 0,
 	}
 
@@ -123,6 +123,7 @@ func load_game() -> bool:
 	s["day_tips"] = int(s.get("day_tips", 0))
 	s["chain_season"] = int(s.get("chain_season", 0))
 	s["liquidated_loss"] = int(s.get("liquidated_loss", 0))
+	_ledger()
 	s["broker_stake"] = int(s.get("broker_stake", 0))
 	if typeof(s.get("ask")) != TYPE_DICTIONARY:
 		s["ask"] = {}
@@ -1183,12 +1184,71 @@ func _notebook_def(id: String) -> Dictionary:
 	return {}
 
 
-func _notebook_add(id: String) -> void:
+## `facts` are the figures of the event that wrote the entry (T-062); an entry text names them as {key}.
+func _notebook_add(id: String, facts: Dictionary = {}) -> void:
 	for n in s["notebook"]:
 		if n["id"] == id and n["day"] == s["day"]:
 			return
-	s["notebook"].append({"id": id, "day": s["day"]})
+	var entry := {"id": id, "day": s["day"]}
+	if not facts.is_empty():
+		entry["facts"] = facts
+	s["notebook"].append(entry)
 	_see_concept(_notebook_def(id)["concept"], "seen")
+
+
+## The running tally of the choices the epilogue lists (T-063). Created on demand so that an older save has one.
+func _ledger() -> Dictionary:
+	if typeof(s.get("ledger")) != TYPE_DICTIONARY:
+		s["ledger"] = {}
+	var l: Dictionary = s["ledger"]
+	for k in ["gave_up", "donated", "stake", "broker_lost"]:
+		l[k] = int(l.get(k, 0))
+	l["broker"] = str(l.get("broker", ""))
+	return l
+
+
+## What the player did, as plain facts for the epilogue. Every figure is read from the save, never computed from a lesson.
+func choices_summary() -> Array:
+	var l := _ledger()
+	var out: Array = []
+	var saved := vault_whole() + term_total() + pot_total()
+	out.append({"pt": "Guardado no fim: %d moedas (cofre %d, a prazo %d, vaquinha %d)." % [saved, vault_whole(), term_total(), pot_total()],
+		"en": "Saved at the end: %d coins (vault %d, term %d, pot %d)." % [saved, vault_whole(), term_total(), pot_total()]})
+	out.append({"pt": "Doado às obras: %d moedas." % l["donated"], "en": "Given to the works: %d coins." % l["donated"]})
+	if l["gave_up"] > 0:
+		out.append({"pt": "Rendimentos e taxas cedidos às obras por sair antes: %d moedas." % l["gave_up"],
+			"en": "Yield and fees given to the works for leaving early: %d coins." % l["gave_up"]})
+	else:
+		out.append({"pt": "Você não saiu antes de nenhum cofre nem da vaquinha: nada foi cedido.", "en": "You left no vault or pot early: nothing was given up."})
+	match l["broker"]:
+		"gave":
+			if l["broker_lost"] > 0:
+				out.append({"pt": "Você deu %d moedas ao Corretor da Maré e não as viu de volta." % l["stake"], "en": "You gave %d coins to the Tide Broker and never saw them again." % l["stake"]})
+			else:
+				out.append({"pt": "Você deu %d moedas ao Corretor da Maré." % l["stake"], "en": "You gave %d coins to the Tide Broker." % l["stake"]})
+		"declined":
+			out.append({"pt": "Você recusou o Corretor da Maré.", "en": "You turned the Tide Broker away."})
+	if int(s["liquidated_loss"]) > 0:
+		out.append({"pt": "Estoque vendido pela metade do preço para cobrir imprevistos: %d moedas a menos." % int(s["liquidated_loss"]),
+			"en": "Stock sold at half price to cover surprises: %d coins less." % int(s["liquidated_loss"])})
+	else:
+		out.append({"pt": "Você cobriu todos os imprevistos com caixa, sem vender estoque às pressas.", "en": "You covered every surprise with cash, without selling stock in a hurry."})
+	return out
+
+
+## The lines of a notebook entry in the current language, with its facts written in. An entry from an older save has no
+## facts, and its figures read "?".
+func notebook_lines(n: Dictionary) -> Array:
+	var facts: Dictionary = n.get("facts", {})
+	var out: Array = []
+	for line in _notebook_def(n["id"])["lines"][Loc.lang]:
+		var t := str(line)
+		for k in facts:
+			t = t.replace("{%s}" % k, str(facts[k]))
+		var re := RegEx.new()
+		re.compile("\\{[a-z_]+\\}")
+		out.append(re.sub(t, "?", true))
+	return out
 
 
 func notebook_today() -> Array:
@@ -1211,6 +1271,8 @@ func broker_decide(stake: int) -> bool:
 	s["cash"] -= stake
 	s["broker_stake"] = stake
 	s["marks"]["scam"] = stake > 0
+	_ledger()["broker"] = "gave" if stake > 0 else "declined"
+	_ledger()["stake"] = stake
 	_see_concept("scam", "lived")
 	if stake > 0:
 		add_log("Você deu %d moedas ao Corretor da Maré." % stake, "You gave %d coins to the Tide Broker." % stake)
@@ -1225,6 +1287,7 @@ func broker_decide(stake: int) -> bool:
 func _resolve_broker() -> void:
 	if s["day"] == Content.BROKER["loss_day"] and s["broker_stake"] > 0:
 		add_log("O Corretor sumiu com as suas %d moedas." % s["broker_stake"], "The Broker vanished with your %d coins." % s["broker_stake"])
+		_ledger()["broker_lost"] = int(s["broker_stake"])
 		s["broker_stake"] = 0
 		_notebook_add("scam_loss")
 
@@ -1562,6 +1625,7 @@ func donate(id: String, amount: int) -> bool:
 		return false
 	var put := _add_to_work(id, amount)
 	s["cash"] -= put
+	_ledger()["donated"] += put
 	_commit()
 	return put > 0
 
@@ -1669,6 +1733,37 @@ func pot_exit_fee() -> float:
 	return Content.POT_EXIT_FEE + _decor_bonus("pot_exit_fee")
 
 
+# ---------- previews (T-061, DEC-047): the figures a money screen shows before the choice ----------
+# Each one is built from the same rates and rules the game applies afterwards (literacy_test.gd checks that).
+
+## What `amount` in the free vault is worth after `days` days of interest.
+func preview_vault(amount: int, days: int) -> Dictionary:
+	var v := float(amount) * pow(1.0 + vault_rate(), days)
+	return {"value": v, "gain": v - amount, "days": days}
+
+
+## What `amount` locked in the term vault pays on the day it matures (the game pays whole coins).
+func preview_term(amount: int) -> Dictionary:
+	var v := float(amount) * pow(1.0 + term_rate(), Content.TERM_DAYS)
+	var out := int(floor(v + 0.000001))
+	return {"payout": out, "gain": out - amount, "days": Content.TERM_DAYS}
+
+
+## Leaving term vault `i` early: the principal comes back whole, the yield so far goes to the works.
+func preview_term_early(i: int) -> Dictionary:
+	if i < 0 or i >= s["terms"].size():
+		return {"back": 0, "forfeited": 0}
+	var tm: Dictionary = s["terms"][i]
+	return {"back": int(tm["principal"]), "forfeited": maxi(0, int(floor(tm["value"] - tm["principal"] + 0.000001)))}
+
+
+## Putting `amount` in the pot for `work`: the bonus if the work is built by the last day, and what leaving early returns.
+func preview_pot(work: String, amount: int) -> Dictionary:
+	var fee := int(ceil(amount * pot_exit_fee() - 0.000001))
+	var bonus := int(round(amount * pot_dividend() * (Content.DAYS - day_in_week())))
+	return {"bonus": bonus, "fee": fee, "back": amount - fee, "work": work}
+
+
 # ---------- term vault (T-012) ----------
 
 func term_total() -> int:
@@ -1698,10 +1793,11 @@ func term_withdraw(i: int) -> bool:
 	s["terms"].remove_at(i)
 	s["cash"] += tm["principal"]
 	var forfeited := int(floor(tm["value"] - tm["principal"] + 0.000001))
+	_ledger()["gave_up"] += maxi(0, forfeited)
 	if forfeited > 0:
 		_villagers_give(forfeited)
 	_see_concept("liquidity", "lived")
-	_notebook_add("liquidity_early")
+	_notebook_add("liquidity_early", {"back": int(tm["principal"]), "gave": forfeited})
 	add_log("Saque antecipado: o rendimento (%d) foi para as obras da vila." % forfeited, "Early withdrawal: the yield (%d) went to the village works." % forfeited)
 	_commit()
 	return true
@@ -1727,7 +1823,7 @@ func _terms_accrue(season_end: bool) -> void:
 			add_log("O cofre a prazo foi pago: +%d moedas." % out, "The term vault was paid out: +%d coins." % out)
 			if tm["age"] >= Content.TERM_DAYS:
 				_see_concept("liquidity", "lived")
-				_notebook_add("liquidity_matured")
+				_notebook_add("liquidity_matured", {"payout": out, "principal": int(tm["principal"]), "gain": out - int(tm["principal"])})
 		else:
 			keep.append(tm)
 	s["terms"] = keep
@@ -1784,7 +1880,8 @@ func pot_exit(i: int) -> bool:
 	if not work_built(po["work"]):
 		s["fund"][po["work"]] = maxi(0, work_progress(po["work"]) - po["amount"])
 	_villagers_give(fee)
-	_notebook_add("coop_early")
+	_ledger()["gave_up"] += fee
+	_notebook_add("coop_early", {"fee": fee, "amount": int(po["amount"]), "pct": int(round(pot_exit_fee() * 100.0))})
 	add_log("Você saiu da vaquinha: %d moedas foram para as obras." % fee, "You left the pot: %d coins went to the works." % fee)
 	_commit()
 	return true
@@ -1794,10 +1891,15 @@ func pot_exit(i: int) -> bool:
 func _pots_payout() -> void:
 	var met := false
 	var missed := false
+	var met_amount := 0
+	var met_bonus := 0
 	for po in s["pots"]:
 		var out: int = po["amount"]
 		if work_built(po["work"]):
-			out += int(round(po["amount"] * pot_dividend() * (Content.DAYS - po["day"])))
+			var bonus := int(round(po["amount"] * pot_dividend() * (Content.DAYS - po["day"])))
+			out += bonus
+			met_amount += int(po["amount"])
+			met_bonus += bonus
 			met = true
 		else:
 			missed = true
@@ -1805,7 +1907,7 @@ func _pots_payout() -> void:
 		add_log("A vaquinha foi paga: +%d moedas." % out, "The pot was paid out: +%d coins." % out)
 	if met:
 		_see_concept("cooperation", "lived")
-		_notebook_add("coop_met")
+		_notebook_add("coop_met", {"payout": met_amount + met_bonus, "amount": met_amount, "bonus": met_bonus})
 	elif missed:
 		_see_concept("cooperation", "lived")
 		_notebook_add("coop_missed")

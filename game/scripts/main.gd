@@ -1792,7 +1792,7 @@ func _works_dock_panel() -> Control:
 			var po: Dictionary = Game.s["pots"][i]
 			var r := _hbox(12)
 			r.add_child(_label(Loc.p("%d moedas em %s, desde o dia %d", "%d coins in %s, since day %d") % [po["amount"], Loc.s(Content.WORKS[po["work"]]["name"]), po["day"]], 16, ink, false))
-			var lv := _wood_button(Loc.p("Sair (−20%)", "Leave (−20%)"), _pot_out.bind(i), 170, 16)
+			var lv := _wood_button(Loc.p("Sair (−%s%%)", "Leave (−%s%%)") % _fmt(Game.pot_exit_fee() * 100.0), _pot_out.bind(i), 170, 16)
 			lv.name = "PotLeave%d" % i
 			r.add_child(lv)
 			v.add_child(r)
@@ -1808,7 +1808,7 @@ func _works_help_panel() -> Control:
 	var lines := [
 		Loc.p("Cada obra precisa de moedas para ficar pronta. A barra mostra quanto já tem.", "Each work needs coins to be finished. The bar shows how many it has."),
 		Loc.p("Doar: as moedas vão para a obra e não voltam.", "Give: the coins go to the work and do not come back."),
-		Loc.p("Vaquinha: as moedas ficam trancadas até o dia %d e contam para a obra. Obra pronta: elas voltam com +2%% por dia trancado (um bônus do jogo, não um investimento real). Obra não pronta: voltam só as suas. Sair antes custa 20%%.", "Pot: the coins stay locked until day %d and count toward the work. Work done: they come back with +2%% per locked day (a game bonus, not a real investment). Work not done: only yours come back. Leaving early costs 20%%.") % (Game.chapter() * Content.DAYS),
+		Loc.p("Vaquinha: as moedas ficam trancadas até o dia %d e contam para a obra. Obra pronta: elas voltam com +%s%% por dia trancado (um bônus do jogo, não um investimento real). Obra não pronta: voltam só as suas. Sair antes custa %s%%.", "Pot: the coins stay locked until day %d and count toward the work. Work done: they come back with +%s%% per locked day (a game bonus, not a real investment). Work not done: only yours come back. Leaving early costs %s%%.") % [Game.chapter() * Content.DAYS, _fmt(Game.pot_dividend() * 100.0), _fmt(Game.pot_exit_fee() * 100.0)],
 		Loc.p("Cada pessoa pode trancar até metade do custo de uma obra. O resto depende dos moradores.", "Each person may lock up to half of a work's cost. The rest depends on the villagers."),
 		Loc.p("Os moradores simulados somam %d moedas por dia às obras.", "Simulated villagers add %d coins a day to the works.") % Content.VILLAGER_DAILY,
 	]
@@ -1846,7 +1846,7 @@ func _vault_dock_panel() -> Control:
 	var bal := _label(Loc.p("Guardado: %s moedas", "Saved: %s coins") % _fmt(Game.s["vault"]), 22, Color("ffd9a0"), false)
 	bal.name = "VaultBalance"
 	head.add_child(bal)
-	head.add_child(_label(Loc.p("Rende 2%% ao dia, sem multa.", "Earns 2%% a day, no penalty.").replace("%%", "%"), 16, Color("d3c19b"), false))
+	head.add_child(_label(_vault_fact(), 16, Color("d3c19b"), false))
 	v.add_child(head)
 	var row := _hbox(12)
 	for a in [10, 25]:
@@ -1875,7 +1875,7 @@ func _term_dock_panel() -> Control:
 	var ttl := _label(Loc.p("Cofre a prazo", "Term vault"), 22, Color("ffd9a0"), false)
 	ttl.name = "TermTitle"
 	head.add_child(ttl)
-	head.add_child(_label(Loc.p("%d dias, rende %s%% ao dia.", "%d days, earns %s%% a day.") % [Content.TERM_DAYS, _fmt(Content.TERM_RATE * 100.0)], 16, Color("d3c19b"), false))
+	head.add_child(_label(_term_fact(), 16, Color("d3c19b"), false))
 	v.add_child(head)
 	var row := _hbox(12)
 	for a in [10, 25]:
@@ -1891,7 +1891,7 @@ func _term_dock_panel() -> Control:
 	for i in Game.s["terms"].size():
 		var tm: Dictionary = Game.s["terms"][i]
 		var r := _hbox(12)
-		r.add_child(_label(Loc.p("%d moedas · dia %d de %d · vale %s", "%d coins · day %d of %d · worth %s") % [tm["principal"], tm["age"] + 1, Content.TERM_DAYS, _fmt(tm["value"])], 17, ink, false))
+		r.add_child(_label(Loc.p("%d moedas · dia %d de %d · vale %s", "%d coins · day %d of %d · worth %s") % [tm["principal"], tm["age"] + 1, Content.TERM_DAYS, _fmt(tm["value"])] + _term_early_fact(i), 17, ink, false))
 		var lv := _wood_button(Loc.p("Sair antes", "Leave early"), _keeper_act.bind("early", Game.term_withdraw.bind(i)), 170, 18)
 		lv.name = "TermLeave%d" % i
 		r.add_child(lv)
@@ -1899,6 +1899,28 @@ func _term_dock_panel() -> Control:
 	sc.add_child(list)
 	v.add_child(sc)
 	return v
+
+
+## T-061: the figures a money screen shows before the choice, from the same functions the game applies.
+func _vault_fact() -> String:
+	var pv: Dictionary = Game.preview_vault(25, Content.TERM_DAYS)
+	return Loc.p("Rende %s%% ao dia, sem multa. 25 moedas viram %s em %d dias.", "Earns %s%% a day, no penalty. 25 coins become %s in %d days.") % [_fmt(Game.vault_rate() * 100.0), _fmt(pv["value"]), Content.TERM_DAYS]
+
+
+func _term_fact() -> String:
+	var pt: Dictionary = Game.preview_term(25)
+	return Loc.p("%d dias, rende %s%% ao dia. 25 moedas pagam %d no fim (+%d).", "%d days, earns %s%% a day. 25 coins pay %d at the end (+%d).") % [Content.TERM_DAYS, _fmt(Game.term_rate() * 100.0), pt["payout"], pt["gain"]]
+
+
+## What leaving term vault `i` early gives back and gives up, as a short tail for its row.
+func _term_early_fact(i: int) -> String:
+	var pe: Dictionary = Game.preview_term_early(i)
+	return Loc.p(" · sair antes: volta %d, rendimento %d", " · leave early: %d back, %d yield given up") % [pe["back"], pe["forfeited"]]
+
+
+func _pot_fact() -> String:
+	var pp: Dictionary = Game.preview_pot("quay", 10)
+	return Loc.p("Com 10 moedas: se a obra sair, +%d de bônus; sair antes devolve %d.", "With 10 coins: if the work is built, +%d bonus; leaving early returns %d.") % [pp["bonus"], pp["back"]]
 
 
 func _keeper_help_panel() -> Control:
@@ -2000,7 +2022,7 @@ func _screen_notebook(scene: Control) -> void:
 		var k := idx % 2
 		idx += 1
 		var chunk := "[color=%s]%s[/color]" % [head, (Loc.p("Dia %d: ", "Day %d: ") % int(n["day"]) + Loc.s(entry["title"])).replace("[", "(")]
-		for line in entry["lines"][Loc.lang]:
+		for line in Game.notebook_lines(n):
 			chunk += "\n" + str(line).replace("[", "(")
 		pages[k] += ("\n\n" if pages[k] != "" else "") + chunk
 	if entries.is_empty():
@@ -2768,7 +2790,7 @@ func _ledger_panel() -> Control:
 		var nv := _vbox(3)
 		nb.add_child(nv)
 		nv.add_child(_label(Loc.p("Dia %d: ", "Day %d: ") % int(n["day"]) + Loc.s(entry["title"]), 15, ACCENT_DARK))
-		for line in entry["lines"][Loc.lang]:
+		for line in Game.notebook_lines(n):
 			nv.add_child(_label(line, 14, INK))
 		v.add_child(nb)
 	if not any:
@@ -3625,13 +3647,14 @@ func _works_panel(dock := false) -> Control:
 		v.add_child(row)
 	if dock:
 		v.add_child(_label(Loc.p("Moradores simulados somam %d moedas por dia.", "Simulated villagers add %d coins a day.") % Content.VILLAGER_DAILY, 13, dim))
-	v.add_child(_label(Loc.p("Vaquinha do farol: as moedas ficam trancadas até o dia %d e contam para a obra. Cada pessoa pode trancar até metade do custo da obra; o resto depende dos moradores. Meta batida: você recebe de volta mais 2%% por dia trancado (um bônus do jogo, não um investimento real). Meta perdida: só o seu dinheiro. Sair antes custa 20%%.",
-		"Lighthouse pot: coins stay locked until day %d and count toward the work. Each person may lock up to half of a work's cost; the rest depends on the villagers. Goal met: you get them back plus 2%% per locked day (a game bonus, not a real investment). Goal missed: only your money. Leaving early costs 20%%.") % (Game.chapter() * Content.DAYS), 13, dim))
+	v.add_child(_label(Loc.p("Vaquinha do farol: as moedas ficam trancadas até o dia %d e contam para a obra. Cada pessoa pode trancar até metade do custo da obra; o resto depende dos moradores. Meta batida: você recebe de volta mais %s%% por dia trancado (um bônus do jogo, não um investimento real). Meta perdida: só o seu dinheiro. Sair antes custa %s%%.",
+		"Lighthouse pot: coins stay locked until day %d and count toward the work. Each person may lock up to half of a work's cost; the rest depends on the villagers. Goal met: you get them back plus %s%% per locked day (a game bonus, not a real investment). Goal missed: only your money. Leaving early costs %s%%.") % [Game.chapter() * Content.DAYS, _fmt(Game.pot_dividend() * 100.0), _fmt(Game.pot_exit_fee() * 100.0)], 13, dim))
+	v.add_child(_label(_pot_fact(), 13, dim))
 	for i in Game.s["pots"].size():
 		var po: Dictionary = Game.s["pots"][i]
 		var r := _flow(8)
 		r.add_child(_label(Loc.p("Vaquinha: %d moedas em %s (desde o dia %d)", "Pot: %d coins in %s (since day %d)") % [po["amount"], Loc.s(Content.WORKS[po["work"]]["name"]), po["day"]], 14, ink, false))
-		r.add_child(_button(Loc.p("Sair (−20%)", "Leave (−20%)"), _pot_out.bind(i), false, 0))
+		r.add_child(_button(Loc.p("Sair (−%s%%)", "Leave (−%s%%)") % _fmt(Game.pot_exit_fee() * 100.0), _pot_out.bind(i), false, 0))
 		v.add_child(r)
 	return p
 
@@ -3653,8 +3676,7 @@ func _term_panel(dock := false) -> Control:
 	var ink := Color("f4e4c4") if dock else INK
 	var v := _vbox(4)
 	p.add_child(v)
-	var head := _label(Loc.p("Cofre a prazo (%d dias, %s%% ao dia; sair antes devolve o principal e manda o rendimento para as obras)",
-		"Term vault (%d days, %s%% a day; leaving early returns the principal and sends the yield to the works)") % [Content.TERM_DAYS, _fmt(Content.TERM_RATE * 100.0)], 15, ink)
+	var head := _label(Loc.p("Cofre a prazo. ", "Term vault. ") + _term_fact(), 15, ink)
 	var row := _flow(8)
 	for a in [10, 25]:
 		var b := _button(Loc.p("Trancar %d", "Lock %d") % a, _keeper_act.bind("lock", Game.term_deposit.bind(a)) if dock else _term_put.bind(a), false, 0)
@@ -3666,7 +3688,7 @@ func _term_panel(dock := false) -> Control:
 	for i in Game.s["terms"].size():
 		var tm: Dictionary = Game.s["terms"][i]
 		var r := _flow(8)
-		r.add_child(_label(Loc.p("%d moedas, dia %d de %d, valendo %s", "%d coins, day %d of %d, worth %s") % [tm["principal"], tm["age"] + 1, Content.TERM_DAYS, _fmt(tm["value"])], 14, ink, false))
+		r.add_child(_label(Loc.p("%d moedas, dia %d de %d, valendo %s", "%d coins, day %d of %d, worth %s") % [tm["principal"], tm["age"] + 1, Content.TERM_DAYS, _fmt(tm["value"])] + _term_early_fact(i), 14, ink, false))
 		r.add_child(_button(Loc.p("Sair antes", "Leave early"), _keeper_act.bind("early", Game.term_withdraw.bind(i)) if dock else _term_out.bind(i), false, 0))
 		list.add_child(r)
 	if dock:
@@ -3699,7 +3721,7 @@ func _vault_panel(with_chart: bool, dock := false) -> Control:
 	if not dock:
 		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL if compact else Control.SIZE_SHRINK_END
 	var bal: float = Game.s["vault"]
-	row.add_child(_label(Loc.p("Cofre da vila (2%% ao dia, sem multa): %s moedas", "Village vault (2%% per day, no penalty): %s coins") % _fmt(bal), 16, Color("f4e4c4") if dock else INK, false))
+	row.add_child(_label(Loc.p("Cofre da vila: %s moedas. ", "Village vault: %s coins. ") % _fmt(bal) + _vault_fact(), 16, Color("f4e4c4") if dock else INK, false))
 	if dock:
 		row.add_child(_spacer())
 	for a in [10, 25]:
@@ -3769,6 +3791,12 @@ func _screen_epilogue() -> void:
 		names.append(Loc.s(Content.WORKS[id]["name"]))
 	left.add_child(_label(Loc.p("Obras da vila reconstruídas: %s", "Village works rebuilt: %s") % (", ".join(names) if not names.is_empty() else Loc.p("nenhuma", "none")), 15, INK))
 	left.add_child(_label(_marks_text(), 15, INK))
+	var cv := _vbox(2)
+	cv.name = "ChoicesSummary"
+	cv.add_child(_label(Loc.p("O que você escolheu", "What you chose"), 16, ACCENT_DARK))
+	for line in Game.choices_summary():
+		cv.add_child(_label("• " + Loc.s(line), 14, INK))
+	left.add_child(cv)
 	if Chain.backend == "testnet" and Game.chapter() == 1:   # the marks are recorded once, for the week played on chain
 		left.add_child(_share_box())
 	var scroll := ScrollContainer.new()
