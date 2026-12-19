@@ -8,6 +8,11 @@ config/description="A cozy shop with a dark side. Prototype for Stellar Hacks: F
 run/main_scene="res://main.tscn"
 run/low_processor_mode=true
 config/features=PackedStringArray("4.7", "GL Compatibility")
+config/icon="res://assets/ui/icon.png"
+boot_splash/bg_color=Color(0.039, 0.063, 0.118, 1)
+boot_splash/image="res://assets/ui/boot_splash.png"
+boot_splash/use_filter=false
+boot_splash/minimum_display_time=2000
 
 [autoload]
 
