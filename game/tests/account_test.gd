@@ -1,5 +1,5 @@
 extends SceneTree
-## T-066 (DEC-046): optional sign-in. Guest play stays the default; the account block shows only when the page offers it.
+## T-066 / T-074: sign-in is required to play when the page offers it (Pollar); without a way to sign in the guest key plays.
 ## Run: godot --headless --path game --script res://tests/account_test.gd
 var failures := 0
 var checks := 0
@@ -24,45 +24,56 @@ func _initialize() -> void:
 	chain.web = {"auth": {"available": true, "mode": "pollar", "address": "G1"}}
 	check(chain.auth_available() and chain.signed_in(), "signed in when the page says so")
 	chain.web = {"auth": {"available": true, "mode": "guest"}}
-	check(chain.auth_available() and not chain.signed_in(), "guest by default")
+	check(chain.auth_available() and not chain.signed_in(), "a guest is not signed in")
 	# calls with no web bridge do nothing and do not fail
 	chain.sign_in("google")
 	chain.verify_code("123456")
 	chain.sign_out()
+
+	# the gate: when the title must wait for a sign-in
+	chain.web_ready = false
+	chain.web = {"auth": {"available": true, "checked": true, "mode": "guest"}}
+	check(chain.login_gate() == "", "no page bridge (desktop build): no gate, the guest key plays")
+	chain.web_ready = true
+	chain.web = {"auth": {"available": false, "checked": false, "mode": "guest"}}
+	check(chain.login_gate() == "checking", "the page is still looking for a saved session")
+	chain.web = {"auth": {"available": false, "checked": true, "mode": "guest"}}
+	check(chain.login_gate() == "", "Pollar could not start here: no gate, the guest key plays")
+	chain.web = {"auth": {"available": true, "checked": true, "mode": "guest"}}
+	check(chain.login_gate() == "login", "Pollar is there and nobody is signed in: sign in first")
+	chain.web = {"auth": {"available": true, "checked": true, "mode": "pollar", "address": "G1"}}
+	check(chain.login_gate() == "", "signed in: no gate")
 
 	var main = load("res://main.tscn").instantiate()
 	root.add_child(main)
 	await process_frame
 	game.reset(11)
 	game.s["phase"] = "title"
-	main.show_details = true
-	main.use_testnet_choice = true
+	main.show_details = false
+	chain.web_ready = true
 	for lang in ["pt", "en"]:
 		loc.set_lang(lang)
-		# the page offers no sign-in: no account block
-		chain.web = {"contract": "C1"}
+		var play_words := ["Jogar", "Continuar"] if lang == "pt" else ["Play", "Continue"]
+		# still checking: neither the login nor Play
+		chain.web = {"auth": {"available": false, "checked": false, "mode": "guest", "step": "idle"}}
 		main._render()
 		await process_frame
-		check(main.find_child("AccountBox", true, false) == null, "no account block without the bundle (%s)" % lang)
-		# guest, idle
-		chain.web = {"contract": "C1", "auth": {"available": true, "mode": "guest", "step": "idle", "address": "", "email": "", "error": ""}}
+		check(main.find_child("LoginPanel", true, false) == null and not _has_button(main, play_words), "checking: nothing to press yet (%s)" % lang)
+		# not signed in: the login comes first, Play is not offered
+		chain.web = {"auth": {"available": true, "checked": true, "mode": "guest", "step": "idle", "address": "", "email": "", "error": ""}}
 		main._render()
 		await process_frame
-		check(main.find_child("AccountBox", true, false) != null, "account block for a guest (%s)" % lang)
+		check(main.find_child("LoginPanel", true, false) != null, "the title opens on the sign-in (%s)" % lang)
 		check(main.find_child("SignInGoogle", true, false) != null and main.find_child("EmailField", true, false) != null and main.find_child("SendCode", true, false) != null, "Google and e-mail entries (%s)" % lang)
+		check(not _has_button(main, play_words), "no Play or Continue before signing in (%s)" % lang)
 		check(main.find_child("CodeField", true, false) == null, "no code field before the code was sent (%s)" % lang)
+		main._new_season()
+		check(game.s["phase"] == "title", "starting is refused while signed out (%s)" % lang)
 		# waiting for the code
 		chain.web["auth"]["step"] = "entering_code"
 		main._render()
 		await process_frame
 		check(main.find_child("CodeField", true, false) != null and main.find_child("VerifyCode", true, false) != null, "code field after sending (%s)" % lang)
-		# signed in
-		chain.web["auth"] = {"available": true, "mode": "pollar", "step": "authenticated", "address": "GCGEJ5QPXOMMAMGYPVXEPTCUH73ANJLQI5AAE5OPKDXAYBSHPGQW4R4D", "email": "", "error": ""}
-		main._render()
-		await process_frame
-		var who = main.find_child("AccountWho", true, false)
-		check(who != null and who.text.find("GCGEJ5…W4R4D") >= 0, "the signed-in line shows the short address (%s)" % lang)
-		check(main.find_child("SignOut", true, false) != null and main.find_child("SignInGoogle", true, false) == null, "sign out replaces sign in (%s)" % lang)
 		# an error is shown
 		chain.web["auth"]["error"] = "ORIGIN_NOT_ALLOWED"
 		main._render()
@@ -72,5 +83,31 @@ func _initialize() -> void:
 			if l.text.find("ORIGIN_NOT_ALLOWED") >= 0:
 				found = true
 		check(found, "an auth error is visible (%s)" % lang)
+		# signed in: Play is back and the login panel is gone
+		chain.web["auth"] = {"available": true, "checked": true, "mode": "pollar", "step": "authenticated", "address": "GCGEJ5QPXOMMAMGYPVXEPTCUH73ANJLQI5AAE5OPKDXAYBSHPGQW4R4D", "email": "", "error": ""}
+		main._render()
+		await process_frame
+		check(main.find_child("LoginPanel", true, false) == null and _has_button(main, [play_words[0]]), "signed in: Play is offered (%s)" % lang)
+		main.show_details = true
+		main._render()
+		await process_frame
+		var who = main.find_child("AccountWho", true, false)
+		check(who != null and who.text.find("GCGEJ5…W4R4D") >= 0, "Details shows the short address (%s)" % lang)
+		check(main.find_child("SignOut", true, false) != null and main.find_child("SignInGoogle", true, false) == null, "Details offers sign out (%s)" % lang)
+		main.show_details = false
+		# no way to sign in here (Pollar did not start): the guest key plays
+		chain.web = {"auth": {"available": false, "checked": true, "mode": "guest", "step": "idle"}}
+		main._render()
+		await process_frame
+		check(main.find_child("LoginPanel", true, false) == null and _has_button(main, [play_words[0]]), "without Pollar the guest can play (%s)" % lang)
 	print("account_test: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures > 0 else 0)
+
+
+func _has_button(n: Node, words: Array) -> bool:
+	if n is Button and n.text in words:
+		return true
+	for c in n.get_children():
+		if _has_button(c, words):
+			return true
+	return false

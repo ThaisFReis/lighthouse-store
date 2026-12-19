@@ -35,8 +35,17 @@ func _ready() -> void:
 		web_ready = bool(JavaScriptBridge.eval("typeof window.StellarWorld !== 'undefined'", true))
 
 
+var _title_poll := 0.0
+
+
 func _process(delta: float) -> void:
 	if backend != "testnet":
+		# on the title screen the page's sign-in state still has to be read (the game opens on it)
+		if web_ready and str(Game.s.get("phase", "")) == "title":
+			_title_poll -= delta
+			if _title_poll <= 0.0:
+				_title_poll = 1.0
+				refresh_web()
 		return
 	_poll -= delta
 	if _poll <= 0.0 or (seconds_to_next_day() == 0 and world_day() < WINDOW_DAYS and _poll < POLL_SECONDS - 1.0):
@@ -351,6 +360,20 @@ func auth() -> Dictionary:
 
 func auth_available() -> bool:
 	return bool(auth().get("available", false))
+
+
+## Whether the title screen must wait for a sign-in before the player can start or continue.
+## "checking": the page is still looking for a saved session. "login": Pollar is there and nobody is signed in.
+## "": no gate (signed in, or no login is possible here: a desktop build, or Pollar could not start), so the guest key plays.
+func login_gate() -> String:
+	if not web_ready:
+		return ""
+	var a := auth()
+	if not bool(a.get("checked", false)):
+		return "checking"
+	if not bool(a.get("available", false)):
+		return ""
+	return "" if signed_in() else "login"
 
 
 func signed_in() -> bool:

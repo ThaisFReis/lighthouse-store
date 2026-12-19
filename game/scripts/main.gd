@@ -1242,12 +1242,24 @@ func _screen_title() -> void:
 	var sub_back := _text_backing(sub)
 	sub_back.name = "TitleTagline"
 	col.add_child(sub_back)
+	var gate := Chain.login_gate()
 	var go := _vbox(2)
 	go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	go.add_child(_wood_button(Loc.p("Jogar", "Play"), _new_season, 250, 24))
-	if Game.has_save() and not use_testnet_choice:
-		go.add_child(_wood_button(Loc.p("Continuar", "Continue"), Game.resume, 250, 24))
+	if gate == "":
+		go.add_child(_wood_button(Loc.p("Jogar", "Play"), _new_season, 250, 24))
+		if Game.has_save() and not use_testnet_choice:
+			go.add_child(_wood_button(Loc.p("Continuar", "Continue"), Game.resume, 250, 24))
 	go.add_child(_wood_button(Loc.p("Detalhes", "Details"), _toggle_details, 250, 24))
+	if gate == "checking":
+		col.add_child(_text_backing(_label(Loc.p("Verificando sua sessão…", "Checking your session…"), 18, CREAM)))
+	elif gate == "login":
+		# the game opens on the sign-in: nothing starts until the player is signed in
+		var lp := _panel()
+		lp.name = "LoginPanel"
+		lp.add_theme_stylebox_override("panel", _box(Color(PAPER, 0.94), EDGE, 12, 2, 10))
+		lp.add_child(_account_box(sign_w, true))
+		lp.custom_minimum_size.x = sign_w
+		col.add_child(lp)
 	col.add_child(go)
 	if show_details:
 		var p := _panel()
@@ -1263,7 +1275,7 @@ func _screen_title() -> void:
 		if not Chain.web_ready:
 			src.add_child(_label(Loc.p("(só na versão web, com o contrato publicado)", "(web build only, with the contract published)"), 14, MUTED, false))
 		v.add_child(src)
-		if use_testnet_choice and Chain.auth_available():
+		if Chain.signed_in():
 			v.add_child(_account_box(sign_w))
 		if use_testnet_choice:
 			var err := Chain.web_error()
@@ -1283,11 +1295,11 @@ func _screen_title() -> void:
 
 
 ## The account block of the title screen's details (T-066): who plays on the contract, and how to sign in.
-func _account_box(w: int) -> Control:
+func _account_box(w: int, required := false) -> Control:
 	var au: Dictionary = Chain.auth()
 	var box := _vbox(6)
 	box.name = "AccountBox"
-	box.add_child(_label(Loc.p("Conta (opcional):", "Account (optional):"), 16, INK))
+	box.add_child(_label(Loc.p("Entre para jogar:", "Sign in to play:") if required else Loc.p("Conta:", "Account:"), 18 if required else 16, INK))
 	if Chain.signed_in():
 		var who := Loc.p("Conectado: ", "Signed in: ") + Chain.short_address(str(au.get("address", "")))
 		if str(au.get("email", "")) != "":
@@ -1300,7 +1312,6 @@ func _account_box(w: int) -> Control:
 		out.name = "SignOut"
 		box.add_child(out)
 	else:
-		box.add_child(_label(Loc.p("Modo convidado: uma chave descartável neste navegador.", "Guest mode: a throw-away key in this browser."), 14, INK))
 		var step := str(au.get("step", "idle"))
 		var row := _flow(8)
 		var g := _button(Loc.p("Entrar com Google", "Sign in with Google"), Chain.sign_in.bind("google"))
@@ -1331,7 +1342,7 @@ func _account_box(w: int) -> Control:
 			box.add_child(r3)
 		if step in ["creating_session", "opening_oauth", "authenticating", "sending_email"]:
 			box.add_child(_label(Loc.p("Aguardando o login…", "Waiting for the login…"), 13, MUTED))
-		box.add_child(_label(Loc.p("O login é feito pelo Pollar (Google ou e-mail); o jogo não guarda seu e-mail. Nada disso é necessário para jogar.", "The login is done by Pollar (Google or e-mail); the game does not keep your e-mail. None of this is needed to play."), 13, MUTED))
+		box.add_child(_label(Loc.p("O login é feito pelo Pollar (Google ou e-mail), que cria uma carteira de testnet para você. O jogo não guarda seu e-mail.", "The login is done by Pollar (Google or e-mail), which creates a testnet wallet for you. The game does not keep your e-mail."), 13, MUTED))
 	if str(au.get("error", "")) != "":
 		box.add_child(_label(str(au.get("error", "")), 13, WARN_RED))
 	box.custom_minimum_size.x = w - 24
@@ -1373,6 +1384,8 @@ func _cap(text: String) -> String:
 
 
 func _new_season() -> void:
+	if Chain.login_gate() != "":
+		return   # signing in comes first
 	if use_testnet_choice and Chain.backend == "testnet":
 		Game.start_testnet_season()
 	else:

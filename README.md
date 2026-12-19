@@ -55,7 +55,7 @@ pay-to-skip.
 | Contract (Rust, soroban-sdk 30) | `contracts/world` |
 | Game (Godot) | `game` |
 | Browser bridge to the contract | `web/chain.js` |
-| Optional sign-in (Google or e-mail, Pollar wallet on testnet) | `web/chain.js`, `web/pollar.min.js`, `web/login-done.html` |
+| Sign-in required on the web page (Google or e-mail, Pollar wallet on testnet) | `web/chain.js`, `web/pollar.min.js`, `web/login-done.html` |
 | Season operator (commit / reveal / day rate / new season) | `ops/keeper.mjs` |
 | Web export | `web` |
 | Page publishing | `scripts/publish_pages.sh` |
@@ -168,15 +168,18 @@ game rule.
   Thruput, a parallel-execution preview on Futurenet. It is not used by the game. See "Thruput
   experiment" below.
 
-## Optional sign-in
+## Sign-in
 
-Playing needs no account: on the contract the game uses a throw-away key kept in the browser (a "guest"). A player may
-instead sign in from the title screen (Details, Stellar testnet) with Google or an e-mail code. Pollar then creates an
-embedded **testnet** wallet; on testnet Pollar manages that wallet's keys, and the game never sees a secret key. The
-login goes through Pollar, so Pollar (not this game) receives the e-mail or Google identity; the game keeps neither. The
-local save stays in the browser; the address only identifies the player's records on the contract. Every signature is
-asked for by a game button, and any other signature request is rejected. Without the Pollar bundle or the key in
-`web/config.json`, only guest play exists. The Pollar app of this project allows only the Pages address and `localhost:8765`.
+In the web build the game opens on a sign-in and nothing starts until the player is signed in, with Google or an e-mail
+code. Pollar then creates an embedded **testnet** wallet; on testnet Pollar manages that wallet's keys, and the game
+never sees a secret key. The login goes through Pollar, so Pollar (not this game) receives the e-mail or Google identity;
+the game keeps neither. The local save stays in the browser; the address only identifies the player's records on the
+contract. Every signature is asked for by a game button, and any other signature request is rejected.
+
+Where signing in is not possible, the game plays with a throw-away key kept in the browser (a "guest"): a desktop build,
+a page served from an address the Pollar app does not allow (it allows only the Pages address and `localhost:8765`),
+or a build without the Pollar bundle or the key in `web/config.json`. This lets anyone who clones the repository run
+the game; it is a fallback, not a mode a player can choose on the published page.
 
 ## What the checks are
 

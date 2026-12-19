@@ -11,7 +11,7 @@
   const SDK = window.StellarSdk;
   const MAX_CHOICES = 4;
   const state = { day: 0, season: 0, days: 7, next_in: 0, omens: [], commits: [], played: {}, counts: {}, marks_done: false, summary: {}, rates: {}, rate_ref: '', decor: 0, contract: '', player: '', error: '', start: 0, dayLen: 0,
-    auth: { available: false, mode: 'guest', step: 'idle', address: '', email: '', error: '' } };
+    auth: { available: false, checked: false, mode: 'guest', step: 'idle', address: '', email: '', error: '' } };
   let cfg = null, server = null, contract = null, keypair = null, ready = false, sending = false, refreshing = false;
   let pollar = null, walletAddr = '', intent = false, switching = false;
 
@@ -215,12 +215,13 @@
       localStorage.setItem('lighthouse_guest', keypair.secret());
       state.contract = cfg.contract;
       state.player = keypair.publicKey();
-      await startPollar();
+      try { await startPollar(); } finally { setAuth({ checked: true }); }
       await fund();
       ready = true;
       await refresh();
     } catch (e) {
       state.error = String(e.message || e).slice(0, 160);
+      setAuth({ checked: true });
     }
     setInterval(refresh, 8000);
   }
