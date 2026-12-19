@@ -19,8 +19,6 @@ pub const MAX_OPEN_PER_POSTER: u32 = 3;
 pub const MAX_BOOK: u32 = 64;
 /// About one day at five seconds a ledger.
 pub const LIFETIME_LEDGERS: u32 = 17_280;
-const TTL_BUMP: u32 = 518_400;
-const TTL_THRESHOLD: u32 = TTL_BUMP - 100_000;
 
 /// The poster sells the goods (the taker pays `qty * unit_price`).
 pub const SELLS: u32 = 0;
@@ -96,10 +94,6 @@ pub struct Cancelled {
     pub id: u64,
 }
 
-fn bump_instance(env: &Env) {
-    env.storage().instance().extend_ttl(TTL_THRESHOLD, TTL_BUMP);
-}
-
 fn load(env: &Env, id: u64) -> Result<Offer, Error> {
     env.storage()
         .persistent()
@@ -108,11 +102,7 @@ fn load(env: &Env, id: u64) -> Result<Offer, Error> {
 }
 
 fn store(env: &Env, o: &Offer) {
-    let key = Key::Offer(o.id);
-    env.storage().persistent().set(&key, o);
-    env.storage()
-        .persistent()
-        .extend_ttl(&key, TTL_THRESHOLD, TTL_BUMP);
+    env.storage().persistent().set(&Key::Offer(o.id), o);
 }
 
 fn book_ids(env: &Env) -> Vec<u64> {
@@ -197,7 +187,6 @@ impl Market {
         store(&env, &o);
         keep.push_back(id);
         env.storage().instance().set(&Key::Book, &keep);
-        bump_instance(&env);
         Posted {
             poster,
             id,
@@ -227,7 +216,6 @@ impl Market {
         o.taker = Some(taker.clone());
         store(&env, &o);
         remove_from_book(&env, id);
-        bump_instance(&env);
         Taken {
             taker,
             id,
@@ -250,7 +238,6 @@ impl Market {
         o.status = CANCELLED;
         store(&env, &o);
         remove_from_book(&env, id);
-        bump_instance(&env);
         Cancelled { poster, id }.publish(&env);
         Ok(())
     }
