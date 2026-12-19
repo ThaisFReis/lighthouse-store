@@ -59,6 +59,7 @@ func _initialize() -> void:
 	check(main.counter_bg.visible, "counter scene is the background")
 	check(not main.scene_view.visible, "the old sea strip is hidden")
 	check(main.content.offset_top == 0, "the content fills the window")
+	check(main.bg_fill.visible and main.bg_fill.texture == main.counter_bg.texture and main.bg_fill.stretch_mode == TextureRect.STRETCH_KEEP_ASPECT_COVERED, "a darkened copy of the room fills the bars of a wide or tall window")
 	# step 1: the customer arrives and talks; no price controls and no clutter yet
 	check(main.serve_step == 0, "the visit starts with the greeting")
 	check(main.find_child("CustomerDialogue", true, false) != null, "dialogue box with the first line")
@@ -115,6 +116,16 @@ func _initialize() -> void:
 		check(main.find_child("LetGo", true, false) is Button, "Let go button (" + l + ")")
 		check(main.find_child("CustomerSpeech", true, false) != null and main.find_child("OrderBalloon", true, false) != null, "speech and order balloons (" + l + ")")
 	loc.set_lang("pt")
+	# stock in the back but nothing on the shelf: the ticket says why Offer is greyed out
+	var cg: Dictionary = game.current_customer()
+	if not cg.is_empty():
+		game.s["stock"][cg["good"]] = int(cg["qty"]) + 2
+		for sl in game.s["shelf"]:
+			sl["good"] = ""
+			sl["qty"] = 0
+		main._render()
+		await process_frame
+		check(main.find_child("ShelfShort", true, false) != null and main.find_child("Propose", true, false).disabled, "an empty shelf is explained on the ticket")
 	# a warmer friendship shows another expression
 	var c2: Dictionary = game.current_customer()
 	game.s["rel"][c2["v"]] = 5

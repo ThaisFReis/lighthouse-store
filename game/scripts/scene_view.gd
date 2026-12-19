@@ -11,6 +11,8 @@ var clouds: Array = []
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# the strip animates every frame, so it must not run while it is hidden (most screens)
+	visibility_changed.connect(func(): set_process(is_visible_in_tree()))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	for i in 45:

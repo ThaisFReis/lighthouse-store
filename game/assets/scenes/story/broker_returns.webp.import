@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/broker_returns.webp-050be2cb26a7f27e8ce3a72d2
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.85
+compress/lossy_quality=0.8
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

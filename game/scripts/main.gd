@@ -77,6 +77,9 @@ var vw := 1280.0
 var offer_unit := 0
 var offer_key := ""
 var _tick := 0.0
+var _last_vr := Vector2.ZERO
+var bg_fill: TextureRect          # fills the bars beside a 16:9 room picture in wider or taller windows
+var _tex_cache := {}          # path -> Texture2D (or null): the same few pictures are asked for on every redraw
 
 
 func _ready() -> void:
@@ -99,6 +102,16 @@ func _ready() -> void:
 	prologue_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	prologue_bg.visible = false
 	add_child(prologue_bg)
+	# behind every 16:9 room picture: the same picture, enlarged to cover the window and darkened, so a window wider
+	# (or taller) than 16:9 shows a soft continuation of the room instead of empty bars at the sides
+	bg_fill = TextureRect.new()
+	bg_fill.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg_fill.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg_fill.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg_fill.modulate = Color(0.38, 0.36, 0.4)
+	bg_fill.visible = false
+	add_child(bg_fill)
 	shop_bg = TextureRect.new()
 	shop_bg.texture = _shop_texture()
 	shop_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -222,7 +235,11 @@ func _layout_chrome() -> void:
 
 
 func _process(delta: float) -> void:
-	_fit_scene_box()
+	# refit only when the window changes size (it used to run every frame)
+	var vr := get_viewport_rect().size
+	if vr != _last_vr:
+		_last_vr = vr
+		_fit_scene_box()
 	_tick += delta
 	if _tick < 0.5:
 		return
@@ -951,6 +968,17 @@ func _build_stock_strip() -> void:
 	add_child(stock_strip)
 
 
+## The darkened, enlarged copy of whichever room picture is showing (see `bg_fill`).
+func _update_bg_fill() -> void:
+	var src: TextureRect = null
+	for b in [shop_bg, stock_bg, counter_bg, dock_bg, works_bg] + room_bgs.values():
+		if b != null and b.visible:
+			src = b
+	bg_fill.visible = src != null
+	if src != null:
+		bg_fill.texture = src.texture
+
+
 func _refresh_chrome() -> void:
 	var ph: String = Game.s["phase"]
 	_layout_chrome()
@@ -973,6 +1001,7 @@ func _refresh_chrome() -> void:
 		elif not _counter_mode():
 			bg = "day_scene"
 		counter_bg.texture = _tex("res://assets/scenes/%s.webp" % bg)
+	_update_bg_fill()
 	scene_view.visible = not ph in ["title", "prologue", "morning"] and not _stage_mode()
 	if ph in ["title", "prologue", "morning"] or _stage_mode():
 		content.offset_top = 0
@@ -1554,7 +1583,13 @@ func _place(ctrl: Control, r: Rect2) -> void:
 
 
 func _tex(path: String) -> Texture2D:
-	return load(path) if ResourceLoader.exists(path) else null
+	if _tex_cache.has(path):
+		return _tex_cache[path]
+	var t: Texture2D = load(path) if ResourceLoader.exists(path) else null
+	# the big painted scenes are not kept: they are several MB each and only one is on screen at a time
+	if not path.begins_with("res://assets/scenes/"):
+		_tex_cache[path] = t
+	return t
 
 
 ## The shop room: composed from the layers in assets/shop/ (T-056); the old painted picture stays as the fallback.
@@ -2992,7 +3027,14 @@ func _customer_scene() -> void:
 	req.add_child(_label(Content.good_qty(c["good"], c["qty"]), 21, CREAM))
 	ov.add_child(req)
 	var have: int = Game.s["stock"][c["good"]]
-	ov.add_child(_label(Loc.p("Você tem %d", "You have %d") % have, 15, Color("ffb4a0") if not can else Color("e8c98d")))
+	var on_shelf: int = Game.shelf_count(c["good"])
+	if can or on_shelf >= have:
+		ov.add_child(_label(Loc.p("Você tem %d", "You have %d") % have, 15, Color("ffb4a0") if not can else Color("e8c98d")))
+	else:
+		# only what is on the shelf can be sold: say so, instead of a greyed button with no reason
+		var why := _label(Loc.p("Na estante: %d (estoque: %d). Só se vende o que está na estante; arrume-a de manhã.", "On the shelf: %d (stock: %d). Only the shelf is sold; arrange it in the morning.") % [on_shelf, have], 15, Color("ffb4a0"))
+		why.name = "ShelfShort"
+		ov.add_child(why)
 	# the ticket keeps everything needed to price this order in one place (no memory, no second screen)
 	var rule := ColorRect.new()
 	rule.color = Color(1, 1, 1, 0.22)
@@ -3078,7 +3120,7 @@ func _customer_scene() -> void:
 	b1.name = "Propose"
 	b1.disabled = not can
 	if not can:
-		b1.tooltip_text = Loc.p("Você não tem estoque suficiente.", "You don't have enough stock.")
+		b1.tooltip_text = Loc.p("Não há o suficiente na estante.", "There is not enough on the shelf.")
 	btns.add_child(b1)
 	var b2 := _button(Loc.p("Deixar ir", "Let go"), Game.serve.bind("decline"), false, 150)
 	b2.name = "LetGo"
