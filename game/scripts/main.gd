@@ -77,6 +77,8 @@ var vw := 1280.0
 var offer_unit := 0
 var offer_key := ""
 var _tick := 0.0
+var _last_vr := Vector2.ZERO
+var _tex_cache := {}          # path -> Texture2D (or null): the same few pictures are asked for on every redraw
 
 
 func _ready() -> void:
@@ -222,7 +224,11 @@ func _layout_chrome() -> void:
 
 
 func _process(delta: float) -> void:
-	_fit_scene_box()
+	# refit only when the window changes size (it used to run every frame)
+	var vr := get_viewport_rect().size
+	if vr != _last_vr:
+		_last_vr = vr
+		_fit_scene_box()
 	_tick += delta
 	if _tick < 0.5:
 		return
@@ -1554,7 +1560,13 @@ func _place(ctrl: Control, r: Rect2) -> void:
 
 
 func _tex(path: String) -> Texture2D:
-	return load(path) if ResourceLoader.exists(path) else null
+	if _tex_cache.has(path):
+		return _tex_cache[path]
+	var t: Texture2D = load(path) if ResourceLoader.exists(path) else null
+	# the big painted scenes are not kept: they are several MB each and only one is on screen at a time
+	if not path.begins_with("res://assets/scenes/"):
+		_tex_cache[path] = t
+	return t
 
 
 ## The shop room: composed from the layers in assets/shop/ (T-056); the old painted picture stays as the fallback.
@@ -2992,7 +3004,14 @@ func _customer_scene() -> void:
 	req.add_child(_label(Content.good_qty(c["good"], c["qty"]), 21, CREAM))
 	ov.add_child(req)
 	var have: int = Game.s["stock"][c["good"]]
-	ov.add_child(_label(Loc.p("Você tem %d", "You have %d") % have, 15, Color("ffb4a0") if not can else Color("e8c98d")))
+	var on_shelf: int = Game.shelf_count(c["good"])
+	if can or on_shelf >= have:
+		ov.add_child(_label(Loc.p("Você tem %d", "You have %d") % have, 15, Color("ffb4a0") if not can else Color("e8c98d")))
+	else:
+		# only what is on the shelf can be sold: say so, instead of a greyed button with no reason
+		var why := _label(Loc.p("Na estante: %d (estoque: %d). Só se vende o que está na estante; arrume-a de manhã.", "On the shelf: %d (stock: %d). Only the shelf is sold; arrange it in the morning.") % [on_shelf, have], 15, Color("ffb4a0"))
+		why.name = "ShelfShort"
+		ov.add_child(why)
 	# the ticket keeps everything needed to price this order in one place (no memory, no second screen)
 	var rule := ColorRect.new()
 	rule.color = Color(1, 1, 1, 0.22)
@@ -3078,7 +3097,7 @@ func _customer_scene() -> void:
 	b1.name = "Propose"
 	b1.disabled = not can
 	if not can:
-		b1.tooltip_text = Loc.p("Você não tem estoque suficiente.", "You don't have enough stock.")
+		b1.tooltip_text = Loc.p("Não há o suficiente na estante.", "There is not enough on the shelf.")
 	btns.add_child(b1)
 	var b2 := _button(Loc.p("Deixar ir", "Let go"), Game.serve.bind("decline"), false, 150)
 	b2.name = "LetGo"

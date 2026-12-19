@@ -115,6 +115,16 @@ func _initialize() -> void:
 		check(main.find_child("LetGo", true, false) is Button, "Let go button (" + l + ")")
 		check(main.find_child("CustomerSpeech", true, false) != null and main.find_child("OrderBalloon", true, false) != null, "speech and order balloons (" + l + ")")
 	loc.set_lang("pt")
+	# stock in the back but nothing on the shelf: the ticket says why Offer is greyed out
+	var cg: Dictionary = game.current_customer()
+	if not cg.is_empty():
+		game.s["stock"][cg["good"]] = int(cg["qty"]) + 2
+		for sl in game.s["shelf"]:
+			sl["good"] = ""
+			sl["qty"] = 0
+		main._render()
+		await process_frame
+		check(main.find_child("ShelfShort", true, false) != null and main.find_child("Propose", true, false).disabled, "an empty shelf is explained on the ticket")
 	# a warmer friendship shows another expression
 	var c2: Dictionary = game.current_customer()
 	game.s["rel"][c2["v"]] = 5

@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/tino_1.webp-458e38b1a4a6ed93c0950001ede99493.
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.85
+compress/lossy_quality=0.8
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
