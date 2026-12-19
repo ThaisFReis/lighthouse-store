@@ -284,8 +284,22 @@ func skip_prologue() -> void:
 		end_prologue()
 
 
+## The phase a saved game was in when the sign-in gate sent it back to the title (not saved).
+var gated_phase := ""
+
+
+## A saved game opens in the phase it was left in. When a sign-in is required, park it on the title instead.
+func park_for_login() -> void:
+	if s.get("phase", "title") != "title":
+		gated_phase = str(s["phase"])
+		s["phase"] = "title"
+
+
 func resume() -> void:
-	if s.get("phase", "title") == "title":
+	if gated_phase != "":
+		s["phase"] = gated_phase
+		gated_phase = ""
+	elif s.get("phase", "title") == "title":
 		s["phase"] = "morning"
 	_commit()
 

@@ -78,6 +78,7 @@ var offer_unit := 0
 var offer_key := ""
 var _tick := 0.0
 var _last_vr := Vector2.ZERO
+var login_email_open := false     # the e-mail field of the sign-in is open
 var bg_fill: TextureRect          # fills the bars beside a 16:9 room picture in wider or taller windows
 var _tex_cache := {}          # path -> Texture2D (or null): the same few pictures are asked for on every redraw
 
@@ -1063,6 +1064,8 @@ func _refresh_chrome() -> void:
 # ---------- screen routing ----------
 
 func _render() -> void:
+	if Chain.login_gate() != "":
+		Game.park_for_login()   # a saved game must not open past the sign-in
 	if Game.s["phase"] == "morning" and _last_phase != "morning":
 		morning_room = "stock"
 		shelf_focus = false
@@ -1249,19 +1252,18 @@ func _screen_title() -> void:
 		go.add_child(_wood_button(Loc.p("Jogar", "Play"), _new_season, 250, 24))
 		if Game.has_save() and not use_testnet_choice:
 			go.add_child(_wood_button(Loc.p("Continuar", "Continue"), Game.resume, 250, 24))
-	go.add_child(_wood_button(Loc.p("Detalhes", "Details"), _toggle_details, 250, 24))
+		go.add_child(_wood_button(Loc.p("Detalhes", "Details"), _toggle_details, 250, 24))
 	if gate == "checking":
 		col.add_child(_text_backing(_label(Loc.p("Verificando sua sessão…", "Checking your session…"), 18, CREAM)))
 	elif gate == "login":
-		# the game opens on the sign-in: nothing starts until the player is signed in
-		var lp := _panel()
+		# the game opens on the sign-in: nothing starts until the player is signed in. Only the way in is shown.
+		var lp := _vbox(2)
 		lp.name = "LoginPanel"
-		lp.add_theme_stylebox_override("panel", _box(Color(PAPER, 0.94), EDGE, 12, 2, 10))
-		lp.add_child(_account_box(sign_w, true))
-		lp.custom_minimum_size.x = sign_w
+		lp.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		_login_block(lp)
 		col.add_child(lp)
 	col.add_child(go)
-	if show_details:
+	if show_details and gate == "":
 		var p := _panel()
 		p.add_theme_stylebox_override("panel", _box(Color(PAPER, 0.94), EDGE, 12, 2, 10))
 		var v := _vbox(8)
@@ -1294,57 +1296,70 @@ func _screen_title() -> void:
 	col.add_child(note_back)
 
 
-## The account block of the title screen's details (T-066): who plays on the contract, and how to sign in.
-func _account_box(w: int, required := false) -> Control:
+## The sign-in on the title screen: two wooden buttons; the e-mail field and the code field open only when needed.
+func _login_block(box: VBoxContainer) -> void:
+	var au: Dictionary = Chain.auth()
+	var step := str(au.get("step", "idle"))
+	if step == "entering_code" or step == "verifying_code":
+		box.add_child(_text_backing(_label(Loc.p("Enviamos um código para o seu e-mail.", "We sent a code to your e-mail."), 16, CREAM)))
+		var code := LineEdit.new()
+		code.name = "CodeField"
+		code.placeholder_text = Loc.p("código", "code")
+		code.custom_minimum_size = Vector2(250, 44)
+		code.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		code.text_submitted.connect(func(t): Chain.verify_code(t))
+		box.add_child(code)
+		var go := _wood_button(Loc.p("Verificar", "Verify"), func(): Chain.verify_code(code.text), 250, 24)
+		go.name = "VerifyCode"
+		box.add_child(go)
+	elif login_email_open:
+		var mail := LineEdit.new()
+		mail.name = "EmailField"
+		mail.placeholder_text = Loc.p("seu e-mail", "your e-mail")
+		mail.custom_minimum_size = Vector2(250, 44)
+		mail.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		mail.text_submitted.connect(func(t): Chain.sign_in("email", t))
+		box.add_child(mail)
+		var send := _wood_button(Loc.p("Enviar código", "Send code"), func(): Chain.sign_in("email", mail.text), 250, 24)
+		send.name = "SendCode"
+		box.add_child(send)
+		var back := _wood_button(Loc.p("Voltar", "Back"), _set_login_email.bind(false), 250, 24)
+		back.name = "LoginBack"
+		box.add_child(back)
+	else:
+		var g := _wood_button(Loc.p("Entrar com Google", "Sign in with Google"), Chain.sign_in.bind("google"), 250, 24)
+		g.name = "SignInGoogle"
+		box.add_child(g)
+		var e := _wood_button(Loc.p("Entrar com e-mail", "Sign in with e-mail"), _set_login_email.bind(true), 250, 24)
+		e.name = "SignInEmail"
+		box.add_child(e)
+	if step in ["creating_session", "opening_oauth", "authenticating", "sending_email"]:
+		box.add_child(_text_backing(_label(Loc.p("Aguardando o login…", "Waiting for the login…"), 15, CREAM)))
+	if str(au.get("error", "")) != "":
+		box.add_child(_text_backing(_label(str(au.get("error", "")), 14, Color("ffb4a0"))))
+
+
+func _set_login_email(on: bool) -> void:
+	login_email_open = on
+	_render()
+
+
+## The account block in the title screen's details: who is signed in, and how to sign out.
+func _account_box(w: int) -> Control:
 	var au: Dictionary = Chain.auth()
 	var box := _vbox(6)
 	box.name = "AccountBox"
-	box.add_child(_label(Loc.p("Entre para jogar:", "Sign in to play:") if required else Loc.p("Conta:", "Account:"), 18 if required else 16, INK))
-	if Chain.signed_in():
-		var who := Loc.p("Conectado: ", "Signed in: ") + Chain.short_address(str(au.get("address", "")))
-		if str(au.get("email", "")) != "":
-			who += "  ·  " + str(au.get("email", ""))
-		var l := _label(who, 14, INK)
-		l.name = "AccountWho"
-		box.add_child(l)
-		box.add_child(_label(Loc.p("Suas ações no contrato são assinadas pela sua carteira Pollar, na testnet.", "Your actions on the contract are signed by your Pollar wallet, on testnet."), 13, MUTED))
-		var out := _button(Loc.p("Sair", "Sign out"), Chain.sign_out)
-		out.name = "SignOut"
-		box.add_child(out)
-	else:
-		var step := str(au.get("step", "idle"))
-		var row := _flow(8)
-		var g := _button(Loc.p("Entrar com Google", "Sign in with Google"), Chain.sign_in.bind("google"))
-		g.name = "SignInGoogle"
-		row.add_child(g)
-		box.add_child(row)
-		if step == "entering_code" or step == "verifying_code":
-			var code := LineEdit.new()
-			code.name = "CodeField"
-			code.placeholder_text = Loc.p("código do e-mail", "code from the e-mail")
-			code.custom_minimum_size.x = 160
-			var go := _button(Loc.p("Verificar", "Verify"), func(): Chain.verify_code(code.text))
-			go.name = "VerifyCode"
-			var r2 := _flow(8)
-			r2.add_child(code)
-			r2.add_child(go)
-			box.add_child(r2)
-		else:
-			var mail := LineEdit.new()
-			mail.name = "EmailField"
-			mail.placeholder_text = Loc.p("seu e-mail", "your e-mail")
-			mail.custom_minimum_size.x = 220
-			var send := _button(Loc.p("Enviar código", "Send code"), func(): Chain.sign_in("email", mail.text))
-			send.name = "SendCode"
-			var r3 := _flow(8)
-			r3.add_child(mail)
-			r3.add_child(send)
-			box.add_child(r3)
-		if step in ["creating_session", "opening_oauth", "authenticating", "sending_email"]:
-			box.add_child(_label(Loc.p("Aguardando o login…", "Waiting for the login…"), 13, MUTED))
-		box.add_child(_label(Loc.p("O login é feito pelo Pollar (Google ou e-mail), que cria uma carteira de testnet para você. O jogo não guarda seu e-mail.", "The login is done by Pollar (Google or e-mail), which creates a testnet wallet for you. The game does not keep your e-mail."), 13, MUTED))
-	if str(au.get("error", "")) != "":
-		box.add_child(_label(str(au.get("error", "")), 13, WARN_RED))
+	box.add_child(_label(Loc.p("Conta:", "Account:"), 16, INK))
+	var who := Loc.p("Conectado: ", "Signed in: ") + Chain.short_address(str(au.get("address", "")))
+	if str(au.get("email", "")) != "":
+		who += "  ·  " + str(au.get("email", ""))
+	var l := _label(who, 14, INK)
+	l.name = "AccountWho"
+	box.add_child(l)
+	box.add_child(_label(Loc.p("Suas ações no contrato são assinadas pela sua carteira Pollar, na testnet. O login é feito pelo Pollar (Google ou e-mail); o jogo não guarda seu e-mail.", "Your actions on the contract are signed by your Pollar wallet, on testnet. The login is done by Pollar (Google or e-mail); the game does not keep your e-mail."), 13, MUTED))
+	var out := _button(Loc.p("Sair", "Sign out"), Chain.sign_out)
+	out.name = "SignOut"
+	box.add_child(out)
 	box.custom_minimum_size.x = w - 24
 	return box
 
