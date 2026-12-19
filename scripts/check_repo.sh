@@ -3,7 +3,7 @@
 # Run from the repository root: scripts/check_repo.sh
 set -u
 fail=0
-skip=(':!CLAUDE.md' ':!README.md' ':!scripts/check_repo.sh' ':!web/stellar-sdk.min.js' ':!ops/package-lock.json')
+skip=(':!CLAUDE.md' ':!README.md' ':!scripts/check_repo.sh' ':!web/stellar-sdk.min.js' ':!web/pollar.min.js' ':!ops/package-lock.json')
 
 out=$(git grep -nIE 'soroban-mainnet|Public Global Stellar Network|horizon\.stellar\.org|mainnet\.sorobanrpc' -- . "${skip[@]}" | cut -c1-160)
 if [ -n "$out" ]; then
