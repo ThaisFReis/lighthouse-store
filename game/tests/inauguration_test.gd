@@ -38,7 +38,19 @@ func _initialize() -> void:
 		speakers[l["who"]] = true
 	for v in ["marta", "olavo", "iris", "tino", "nael"]:
 		check(speakers.has(v), "%s is in the scene" % v)
-	check(content.PACK_S1.size() == 4, "four pieces")
+	check(content.PACK_S1.size() == 5, "five pieces (DEC-043)")
+	var ids := []
+	for p in content.PACK_S1:
+		ids.append(p["id"])
+	check(ids == ["pack_lanterns", "pack_mural", "pack_banner", "pack_plaque", "pack_ledge"], "the five pieces of DEC-043: " + str(ids))
+	for i in content.PACK_S1.size():
+		var a: Rect2 = content.PACK_S1[i]["rect"]
+		check(Rect2(0, 0, 1920, 1080).encloses(a), "inside the scene: " + str(content.PACK_S1[i]["id"]))
+		var art: Texture2D = load("res://assets/decor/%s.png" % content.PACK_S1[i]["id"])
+		check(art != null and absf(art.get_width() - a.size.x) < 1.0 and absf(art.get_height() - a.size.y) < 1.0, "drawn at the art's own size: " + str(content.PACK_S1[i]["id"]))
+		check(ResourceLoader.exists("res://assets/decor/%s.png" % content.PACK_S1[i]["id"]), "has art: " + str(content.PACK_S1[i]["id"]))
+		for j in range(i + 1, content.PACK_S1.size()):
+			check(not a.intersects(content.PACK_S1[j]["rect"]), "pack pieces do not overlap: %s %s" % [content.PACK_S1[i]["id"], content.PACK_S1[j]["id"]])
 	for p in content.PACK_S1:
 		check(p.has("id") and p.has("rect") and p["name"].has("pt") and p["name"].has("en") and p["story"].has("pt") and p["story"].has("en"), "piece is well formed: " + str(p.get("id")))
 		check(not p.has("base") and not p.has("bonus") and not content.DECOR_BONUS.has(p["id"]), "no price and no bonus: " + str(p.get("id")))
