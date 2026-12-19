@@ -69,7 +69,7 @@ func reset(season_seed: int = 0) -> void:
 		"log": [], "cash_at_dawn": Content.START_CASH, "trust_at_dawn": Content.START_TRUST,
 		"bought": {}, "customers": [], "cust_idx": 0, "market": [],
 		"night_choice": "", "night_extra": [], "gift_trust_given": false,
-		"save_version": SAVE_VERSION, "marks": {}, "concepts": {}, "notebook": [], "liquidated_loss": 0, "vault": 0.0, "vault_in": 0.0, "vault_hist": [], "broker_stake": 0, "ask": {}, "fund": {}, "built": {}, "seen_scenes": [], "scene_day": 0, "terms": [], "pots": [], "used": {}, "sold": {}, "day_sales": {}, "day_tips": 0, "decor": {},
+		"save_version": SAVE_VERSION, "marks": {}, "concepts": {}, "notebook": [], "liquidated_loss": 0, "ledger": {"gave_up": 0, "donated": 0, "broker": "", "stake": 0, "broker_lost": 0}, "vault": 0.0, "vault_in": 0.0, "vault_hist": [], "broker_stake": 0, "ask": {}, "fund": {}, "built": {}, "seen_scenes": [], "scene_day": 0, "terms": [], "pots": [], "used": {}, "sold": {}, "day_sales": {}, "day_tips": 0, "decor": {},
 		"season_id": randi() if season_seed == 0 else hash(["season", season_seed]), "done_days": 0,
 	}
 
@@ -123,6 +123,7 @@ func load_game() -> bool:
 	s["day_tips"] = int(s.get("day_tips", 0))
 	s["chain_season"] = int(s.get("chain_season", 0))
 	s["liquidated_loss"] = int(s.get("liquidated_loss", 0))
+	_ledger()
 	s["broker_stake"] = int(s.get("broker_stake", 0))
 	if typeof(s.get("ask")) != TYPE_DICTIONARY:
 		s["ask"] = {}
@@ -1195,6 +1196,46 @@ func _notebook_add(id: String, facts: Dictionary = {}) -> void:
 	_see_concept(_notebook_def(id)["concept"], "seen")
 
 
+## The running tally of the choices the epilogue lists (T-063). Created on demand so that an older save has one.
+func _ledger() -> Dictionary:
+	if typeof(s.get("ledger")) != TYPE_DICTIONARY:
+		s["ledger"] = {}
+	var l: Dictionary = s["ledger"]
+	for k in ["gave_up", "donated", "stake", "broker_lost"]:
+		l[k] = int(l.get(k, 0))
+	l["broker"] = str(l.get("broker", ""))
+	return l
+
+
+## What the player did, as plain facts for the epilogue. Every figure is read from the save, never computed from a lesson.
+func choices_summary() -> Array:
+	var l := _ledger()
+	var out: Array = []
+	var saved := vault_whole() + term_total() + pot_total()
+	out.append({"pt": "Guardado no fim: %d moedas (cofre %d, a prazo %d, vaquinha %d)." % [saved, vault_whole(), term_total(), pot_total()],
+		"en": "Saved at the end: %d coins (vault %d, term %d, pot %d)." % [saved, vault_whole(), term_total(), pot_total()]})
+	out.append({"pt": "Doado às obras: %d moedas." % l["donated"], "en": "Given to the works: %d coins." % l["donated"]})
+	if l["gave_up"] > 0:
+		out.append({"pt": "Rendimentos e taxas cedidos às obras por sair antes: %d moedas." % l["gave_up"],
+			"en": "Yield and fees given to the works for leaving early: %d coins." % l["gave_up"]})
+	else:
+		out.append({"pt": "Você não saiu antes de nenhum cofre nem da vaquinha: nada foi cedido.", "en": "You left no vault or pot early: nothing was given up."})
+	match l["broker"]:
+		"gave":
+			if l["broker_lost"] > 0:
+				out.append({"pt": "Você deu %d moedas ao Corretor da Maré e não as viu de volta." % l["stake"], "en": "You gave %d coins to the Tide Broker and never saw them again." % l["stake"]})
+			else:
+				out.append({"pt": "Você deu %d moedas ao Corretor da Maré." % l["stake"], "en": "You gave %d coins to the Tide Broker." % l["stake"]})
+		"declined":
+			out.append({"pt": "Você recusou o Corretor da Maré.", "en": "You turned the Tide Broker away."})
+	if int(s["liquidated_loss"]) > 0:
+		out.append({"pt": "Estoque vendido pela metade do preço para cobrir imprevistos: %d moedas a menos." % int(s["liquidated_loss"]),
+			"en": "Stock sold at half price to cover surprises: %d coins less." % int(s["liquidated_loss"])})
+	else:
+		out.append({"pt": "Você cobriu todos os imprevistos com caixa, sem vender estoque às pressas.", "en": "You covered every surprise with cash, without selling stock in a hurry."})
+	return out
+
+
 ## The lines of a notebook entry in the current language, with its facts written in. An entry from an older save has no
 ## facts, and its figures read "?".
 func notebook_lines(n: Dictionary) -> Array:
@@ -1230,6 +1271,8 @@ func broker_decide(stake: int) -> bool:
 	s["cash"] -= stake
 	s["broker_stake"] = stake
 	s["marks"]["scam"] = stake > 0
+	_ledger()["broker"] = "gave" if stake > 0 else "declined"
+	_ledger()["stake"] = stake
 	_see_concept("scam", "lived")
 	if stake > 0:
 		add_log("Você deu %d moedas ao Corretor da Maré." % stake, "You gave %d coins to the Tide Broker." % stake)
@@ -1244,6 +1287,7 @@ func broker_decide(stake: int) -> bool:
 func _resolve_broker() -> void:
 	if s["day"] == Content.BROKER["loss_day"] and s["broker_stake"] > 0:
 		add_log("O Corretor sumiu com as suas %d moedas." % s["broker_stake"], "The Broker vanished with your %d coins." % s["broker_stake"])
+		_ledger()["broker_lost"] = int(s["broker_stake"])
 		s["broker_stake"] = 0
 		_notebook_add("scam_loss")
 
@@ -1581,6 +1625,7 @@ func donate(id: String, amount: int) -> bool:
 		return false
 	var put := _add_to_work(id, amount)
 	s["cash"] -= put
+	_ledger()["donated"] += put
 	_commit()
 	return put > 0
 
@@ -1748,6 +1793,7 @@ func term_withdraw(i: int) -> bool:
 	s["terms"].remove_at(i)
 	s["cash"] += tm["principal"]
 	var forfeited := int(floor(tm["value"] - tm["principal"] + 0.000001))
+	_ledger()["gave_up"] += maxi(0, forfeited)
 	if forfeited > 0:
 		_villagers_give(forfeited)
 	_see_concept("liquidity", "lived")
@@ -1834,6 +1880,7 @@ func pot_exit(i: int) -> bool:
 	if not work_built(po["work"]):
 		s["fund"][po["work"]] = maxi(0, work_progress(po["work"]) - po["amount"])
 	_villagers_give(fee)
+	_ledger()["gave_up"] += fee
 	_notebook_add("coop_early", {"fee": fee, "amount": int(po["amount"]), "pct": int(round(pot_exit_fee() * 100.0))})
 	add_log("Você saiu da vaquinha: %d moedas foram para as obras." % fee, "You left the pot: %d coins went to the works." % fee)
 	_commit()

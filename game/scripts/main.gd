@@ -3731,6 +3731,12 @@ func _screen_epilogue() -> void:
 		names.append(Loc.s(Content.WORKS[id]["name"]))
 	left.add_child(_label(Loc.p("Obras da vila reconstruídas: %s", "Village works rebuilt: %s") % (", ".join(names) if not names.is_empty() else Loc.p("nenhuma", "none")), 15, INK))
 	left.add_child(_label(_marks_text(), 15, INK))
+	var cv := _vbox(2)
+	cv.name = "ChoicesSummary"
+	cv.add_child(_label(Loc.p("O que você escolheu", "What you chose"), 16, ACCENT_DARK))
+	for line in Game.choices_summary():
+		cv.add_child(_label("• " + Loc.s(line), 14, INK))
+	left.add_child(cv)
 	if Chain.backend == "testnet" and Game.chapter() == 1:   # the marks are recorded once, for the week played on chain
 		left.add_child(_share_box())
 	var scroll := ScrollContainer.new()
