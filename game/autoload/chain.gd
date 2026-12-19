@@ -339,5 +339,43 @@ func refresh_web() -> void:
 		updated.emit()
 
 
+# ---------- optional sign-in (T-066) ----------
+# Guest play is the default. When the page carries the Pollar bundle and a key (web/config.json), the player may sign in
+# with Google or an e-mail code: the Pollar wallet then plays and signs, and the game never sees a secret key.
+
+## What the page says about the account: {available, mode ("guest" or "pollar"), step, address, email, error}.
+func auth() -> Dictionary:
+	var a = web.get("auth", {})
+	return a if typeof(a) == TYPE_DICTIONARY else {}
+
+
+func auth_available() -> bool:
+	return bool(auth().get("available", false))
+
+
+func signed_in() -> bool:
+	return str(auth().get("mode", "guest")) == "pollar"
+
+
+func sign_in(provider: String, email: String = "") -> void:
+	if web_ready:
+		JavaScriptBridge.eval("window.StellarWorld.signIn(%s, %s)" % [JSON.stringify(provider), JSON.stringify(email)], true)
+
+
+func verify_code(code: String) -> void:
+	if web_ready:
+		JavaScriptBridge.eval("window.StellarWorld.verifyCode(%s)" % JSON.stringify(code), true)
+
+
+func sign_out() -> void:
+	if web_ready:
+		JavaScriptBridge.eval("window.StellarWorld.signOut()", true)
+
+
+## "GCGEJ5…W4R4D": enough to recognise the account without filling the screen.
+func short_address(a: String) -> String:
+	return a if a.length() <= 13 else a.substr(0, 6) + "…" + a.substr(a.length() - 5)
+
+
 func web_error() -> String:
 	return str(web.get("error", ""))

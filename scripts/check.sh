@@ -60,6 +60,7 @@ step "G6ag weeks test"            "$GODOT" --headless --path game --script res:/
 step "G6ah weeks screen test"     "$GODOT" --headless --path game --script res://tests/weeks_ui_test.gd
 step "G6ai inauguration test"      "$GODOT" --headless --path game --script res://tests/inauguration_test.gd
 step "G6aj 21-day simulation"       "$GODOT" --headless --path game --script res://tests/sim21_test.gd
+step "G6an Account block"  "$GODOT" --headless --path game --script res://tests/account_test.gd
 step "G6z night test"       "$GODOT" --headless --path game --script res://tests/night_test.gd
 step "G6zb polish test"      "$GODOT" --headless --path game --script res://tests/polish_test.gd
 step "G6zc goods art"         "$GODOT" --headless --path game --script res://tests/goods_art_test.gd
@@ -67,7 +68,7 @@ step "G6zd story scenes"      "$GODOT" --headless --path game --script res://tes
 step "G6ze shop layers"      "$GODOT" --headless --path game --script res://tests/shop_layers_test.gd
 step "G6zf decor overlap"    "$GODOT" --headless --path game --script res://tests/decor_overlap_test.gd
 step "G7 web export"       bash -c "d=\$(mktemp -d) && $GODOT --headless --path game --export-release Web \$d/index.html >/dev/null 2>&1 && test -f \$d/index.wasm"
-step "G8 ops and bridge"   bash -c 'cd ops && npm ci --ignore-scripts >/dev/null 2>&1 && node --check keeper.mjs && node --check season.mjs && node --check test-bridge.mjs && node --check ../web/chain.js && node test-vector.mjs && node test-decor.mjs && node test-season.mjs'
+step "G8 ops and bridge"   bash -c 'cd ops && npm ci --ignore-scripts >/dev/null 2>&1 && node --check keeper.mjs && node --check season.mjs && node --check test-bridge.mjs && node --check ../web/chain.js && node --check test-account.mjs && node test-vector.mjs && node test-decor.mjs && node test-season.mjs && node test-account.mjs'
 step "G11 repo guards"     scripts/check_repo.sh
 
 printf '\n'
