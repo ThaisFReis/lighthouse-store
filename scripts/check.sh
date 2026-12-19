@@ -24,6 +24,10 @@ step "G1 cargo fmt"        bash -c 'cd contracts/world && cargo fmt --check'
 step "G2 cargo clippy"     bash -c 'cd contracts/world && cargo clippy --locked --all-targets -- -D warnings'
 step "G3 cargo test"       bash -c 'cd contracts/world && cargo test --locked'
 step "G4 contract build"   bash -c "cd contracts/world && $STELLAR_CLI contract build"
+step "G1m market fmt"      bash -c 'cd contracts/market && cargo fmt --check'
+step "G2m market clippy"   bash -c 'cd contracts/market && cargo clippy --locked --all-targets -- -D warnings'
+step "G3m market test"     bash -c 'cd contracts/market && cargo test --locked'
+step "G4m market build"    bash -c "cd contracts/market && $STELLAR_CLI contract build"
 step "G5 godot parse"      bash -c "out=\$($GODOT --headless --path game --quit 2>&1); ! echo \"\$out\" | grep -E 'ERROR|SCRIPT'"
 step "G6 smoke test"       "$GODOT" --headless --path game --script res://tests/smoke_test.gd
 step "G6b guards test"     "$GODOT" --headless --path game --script res://tests/guards_test.gd
