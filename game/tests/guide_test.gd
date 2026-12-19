@@ -47,10 +47,12 @@ func _initialize() -> void:
 	await process_frame
 	check(main.find_child("GuideButton", true, false) is Button, "a Notebook button sits at the counter")
 	check(main.find_child("Guide", true, false) == null, "the notebook starts closed")
+	check(main.find_child("GuideBadge", true, false) != null, "a new day's page shows a badge on the button")
 	# open with the button, close with Escape; Tab toggles
 	main.find_child("GuideButton", true, false).pressed.emit()
 	await process_frame
 	check(main.find_child("Guide", true, false) != null, "the button opens the notebook")
+	check(main.find_child("GuideBadge", true, false) == null, "opening the notebook clears the badge")
 	_key(main, KEY_ESCAPE)
 	await process_frame
 	check(main.find_child("Guide", true, false) == null, "Escape closes it")

@@ -45,6 +45,7 @@ var works_help := false
 var keeper_help := false           # the vault keeper screens: rules shown on request
 var guide_open := false            # the counter notebook (villagers, prices, news)
 var guide_tab := 0
+var guide_seen_day := 0           # the day whose notebook page the player last opened (drives the badge)
 var _cust_scene: Control = null
 var shelf_pick := ""          # the good chosen on the counter, waiting for a shelf slot
 var tips_seen := {}          # the how-to hints already earned this session: "focus", "drop", "slot"
@@ -310,6 +311,22 @@ func _verdict_color(good: String, unit: float) -> Color:
 		"bad": return WARN_RED
 		"ok": return Color("9a7b2a")
 	return GOOD_GREEN
+
+
+## A row of round pips, `filled` of `total` lit. Drawn, not typed: the fonts have no round-bullet glyphs.
+func _pips(filled: int, total: int, d: int, color: Color) -> HBoxContainer:
+	var row := _hbox(4)
+	row.name = "Pips"
+	row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for i in total:
+		var dot := Panel.new()
+		dot.custom_minimum_size = Vector2(d, d)
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var on := i < filled
+		dot.add_theme_stylebox_override("panel", _box(color if on else Color(0, 0, 0, 0), color, d / 2, 2, 0))
+		row.add_child(dot)
+	return row
 
 
 func _label(text: String, size: int = 18, color: Color = INK, wrap: bool = true) -> Label:
@@ -897,7 +914,7 @@ func _refresh_hud(ph: String, phase_name: String) -> void:
 	hud_coin_label.text = str(Game.s["cash"])
 	hud_coin_label.tooltip_text = Loc.p("Moedas", "Coins")
 	hud_coin.tooltip_text = Loc.p("Moedas", "Coins")
-	hud_trust.tooltip_text = Loc.p("Confiança da vila: %d de 10", "Village trust: %d of 10") % Game.s["trust"]
+	hud_trust.tooltip_text = Loc.p("Confiança da vila: %d de 10. Sobe quando você ajuda quem precisa; cai quando recusa ou cobra demais.", "Village trust: %d of 10. It rises when you help people in need and falls when you turn them away or overcharge.") % Game.s["trust"]
 	_clear(hud_hearts)
 	var n: int = clampi(int(Game.s["trust"]), 0, 10)
 	if true:   # one heart and the number: ten hearts made the bar busy
@@ -1201,7 +1218,7 @@ func _screen_title() -> void:
 	go.add_child(_wood_button(Loc.p("Jogar", "Play"), _new_season, 250, 24))
 	if Game.has_save() and not use_testnet_choice:
 		go.add_child(_wood_button(Loc.p("Continuar", "Continue"), Game.resume, 250, 24))
-	go.add_child(_wood_button(Loc.p("Detalhes", "Details") + (" ▴" if show_details else " ▾"), _toggle_details, 250, 24))
+	go.add_child(_wood_button(Loc.p("Detalhes", "Details"), _toggle_details, 250, 24))
 	col.add_child(go)
 	if show_details:
 		var p := _panel()
@@ -1600,6 +1617,7 @@ func _screen_morning() -> void:
 			scene.add_child(decor_btn)
 	# the omen of the day is in the day plaque's tooltip and at the supplier; how to play is the tutorial (menu), not text on the scene
 	var how := _outlined(Label.new(), 14)
+	how.name = "ShopHint"
 	if in_stock:
 		how.text = ""
 	else:
@@ -1609,11 +1627,31 @@ func _screen_morning() -> void:
 	how.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	how.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if morning_room == "shop" and (shelf_focus or Game.decor_owned("lights")):   # the string lights hang where the hint usually sits
-		_place(how, Rect2(420, 92, 1180, 40))
+	if morning_room == "shop" and not shelf_focus:
+		# outside the shelf view the guidance sits on a plank over the empty counter: readable, and clear of the lights
+		var hp := _plank()
+		hp.name = "ShopGuide"
+		_place(hp, Rect2(360, 770, 1200, 10))
+		hp.custom_minimum_size = Vector2(800, 0)
+		var hv := _vbox(2)
+		hv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hp.add_child(hv)
+		var goal := _label(_shop_goal(), 17, Color("ffd9a0"))
+		goal.name = "ShopGoal"
+		goal.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		goal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hv.add_child(goal)
+		var hl := _label(how.text, 15, CREAM)
+		hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		hl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hv.add_child(hl)
+		scene.add_child(hp)
 	else:
-		_place(how, Rect2(400, 204, 1120, 70))
-	scene.add_child(how)
+		if morning_room == "shop" and (shelf_focus or Game.decor_owned("lights")):   # the string lights hang where the hint usually sits
+			_place(how, Rect2(420, 92, 1180, 40))
+		else:
+			_place(how, Rect2(400, 204, 1120, 70))
+		scene.add_child(how)
 	if morning_panel != "":
 		_morning_modal(stage)
 
@@ -2099,6 +2137,18 @@ func _set_shelf_focus(on: bool) -> void:
 	shelf_pick = ""
 	shelf_sel = -1
 	_render()
+
+
+## The goal of the morning in one line, with the two numbers that decide it: what is on show and what is in the back.
+func _shop_goal() -> String:
+	var stock := 0
+	for g in Game.stock_goods():
+		stock += int(Game.s["stock"][g])
+	var on_show := Game.shelf_goods().size()
+	var state := Loc.p("Arrume a estante, depois abra a loja", "Arrange the shelf, then open the shop")
+	if on_show > 0:
+		state = Loc.p("Estante pronta: abra a loja quando quiser", "Shelf ready: open the shop when you like")
+	return Loc.p("%s  ·  À venda: %d tipos  ·  No estoque: %d", "%s  ·  On sale: %d kinds  ·  In stock: %d") % [state, on_show, stock]
 
 
 ## One short line about what to do now in the shop, by state (flavor and help only).
@@ -2924,7 +2974,7 @@ func _customer_scene() -> void:
 		var ln := _label("\"" + Game.customer_line(c) + "\"", 20, CREAM)
 		ln.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		dv.add_child(ln)
-		var more := _label(Loc.p("▶ clique ou Espaço", "▶ click or Space"), 14, Color("e8c98d"))
+		var more := _label(Loc.p("clique ou Espaço", "click or Space"), 14, Color("e8c98d"))
 		more.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		more.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		dv.add_child(more)
@@ -2943,6 +2993,15 @@ func _customer_scene() -> void:
 	ov.add_child(req)
 	var have: int = Game.s["stock"][c["good"]]
 	ov.add_child(_label(Loc.p("Você tem %d", "You have %d") % have, 15, Color("ffb4a0") if not can else Color("e8c98d")))
+	# the ticket keeps everything needed to price this order in one place (no memory, no second screen)
+	var rule := ColorRect.new()
+	rule.color = Color(1, 1, 1, 0.22)
+	rule.custom_minimum_size = Vector2(0, 1)
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ov.add_child(rule)
+	var tk := _label(Loc.p("Seu custo: %d  ·  Preço de mercado: %d", "Your cost: %d  ·  Market price: %d") % [Game.price_floor(c["good"]), Game.market_price(c["good"])], 14, Color("e8c98d"))
+	tk.name = "TicketRange"
+	ov.add_child(tk)
 	var say := _plank()
 	say.name = "CustomerSpeech"
 	say.position = Vector2(822, 300)
@@ -2955,9 +3014,7 @@ func _customer_scene() -> void:
 	if c["tries"] < Content.NEGOTIATION_TRIES:
 		var pat := _hbox(4)
 		pat.name = "Patience"
-		for i in Content.NEGOTIATION_TRIES:
-			var d := _label("●" if i < c["tries"] else "○", 16, Color("e8c98d"), false)
-			pat.add_child(d)
+		pat.add_child(_pips(int(c["tries"]), Content.NEGOTIATION_TRIES, 12, Color("e8c98d")))
 		sv.add_child(pat)
 	var fl := Game.price_floor(c["good"])
 	if key != offer_key:
@@ -2975,6 +3032,9 @@ func _customer_scene() -> void:
 	sl.alignment = BoxContainer.ALIGNMENT_CENTER
 	var offer_label := _label(_offer_text(c), 18, CREAM, false)
 	offer_label.custom_minimum_size.x = 170
+	var total_label := _label(_total_text(c), 16, Color("ffd9a0"))
+	total_label.name = "OfferTotal"
+	total_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var spin := SpinBox.new()
 	spin.name = "OfferInput"
 	spin.min_value = fl
@@ -2991,7 +3051,8 @@ func _customer_scene() -> void:
 	spin.add_theme_icon_override("updown", none)
 	spin.value_changed.connect(func(x):
 		offer_unit = int(x)
-		offer_label.text = _offer_text(c))
+		offer_label.text = _offer_text(c)
+		total_label.text = _total_text(c))
 	spin.get_line_edit().text_submitted.connect(func(txt):
 		spin.apply()
 		offer_unit = clampi(int(spin.value), fl, maxi(ask, fl))
@@ -3010,6 +3071,7 @@ func _customer_scene() -> void:
 	sl.add_child(spin)
 	sl.add_child(plus)
 	bv.add_child(sl)
+	bv.add_child(total_label)
 	var btns := _hbox(14)
 	btns.alignment = BoxContainer.ALIGNMENT_CENTER
 	var b1 := _button(Loc.p("Propor", "Offer"), _propose, true, 170)
@@ -3024,17 +3086,23 @@ func _customer_scene() -> void:
 	bv.add_child(btns)
 
 
-func _offer_text(c: Dictionary) -> String:
-	# the field shows the unit price, so the label does not repeat it; with several units it gives the total
-	if c["qty"] > 1:
-		return Loc.p("Proposta (total %d)", "Offer (total %d)") % (offer_unit * c["qty"])
-	return Loc.p("Proposta", "Offer")
+func _offer_text(_c: Dictionary) -> String:
+	# the field is always the price of one unit; the total sits on its own line below
+	return Loc.p("Preço cada", "Price each")
+
+
+func _total_text(c: Dictionary) -> String:
+	var total: int = offer_unit * int(c["qty"])
+	if int(c["qty"]) > 1:
+		return Loc.p("%d × %d = %d moedas no total", "%d × %d = %d coins in total") % [int(c["qty"]), offer_unit, total]
+	return Loc.p("Você recebe %d moedas", "You receive %d coins") % total
 
 
 ## The counter notebook: a button on the counter, and (when open) a paper panel with three tabs.
 ## It only shows what the game already knows (INV-01: nothing here is drawn at random).
 func _open_guide(tab: int = -1) -> void:
 	guide_open = true
+	guide_seen_day = int(Game.s["day"])   # opening the notebook reads today's page: the badge goes away
 	if tab >= 0:
 		guide_tab = clampi(tab, 0, 2)
 	_render()
@@ -3054,6 +3122,15 @@ func _guide_layer() -> void:
 	gb.focus_mode = Control.FOCUS_NONE
 	gb.position = Vector2(24, 650)
 	scene.add_child(gb)
+	if guide_seen_day != int(Game.s["day"]) and not guide_open:
+		# a new day has a new page (prices, news): a small gold dot says so, like the phone icon in a cozy sim
+		var dot := Panel.new()
+		dot.name = "GuideBadge"
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dot.add_theme_stylebox_override("panel", _box(Color("ffd25a"), Color("5a3410"), 9, 2, 0))
+		dot.position = Vector2(190, 640)
+		dot.size = Vector2(18, 18)
+		scene.add_child(dot)
 	if not guide_open:
 		return
 	var layer := Control.new()
@@ -3114,10 +3191,10 @@ func _guide_villagers() -> Control:
 		var col := _vbox(2)
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var rel: int = Game.s["rel"].get(vid, 2)
-		var dots := ""
-		for i in 5:
-			dots += "●" if i < rel else "○"
-		col.add_child(_label(Loc.s(vil["name"]) + "   " + dots, 20, INK))
+		var who_row := _hbox(10)
+		who_row.add_child(_label(Loc.s(vil["name"]), 20, INK, false))
+		who_row.add_child(_pips(rel, 5, 13, Color("a8641e")))
+		col.add_child(who_row)
 		var sold: Dictionary = Game.s["sold"].get(vid, {})
 		if sold.is_empty():
 			col.add_child(_label(Loc.p("Ainda não sei o que costuma pedir.", "I don't know yet what they usually ask for."), 15, MUTED))
@@ -3176,7 +3253,33 @@ func _advance_serve() -> void:
 
 
 func _propose() -> void:
-	Game.propose(offer_unit)
+	var before: int = int(Game.s["cash"])
+	var res: String = Game.propose(offer_unit)
+	if res == "accepted":
+		_sale_feedback(int(Game.s["cash"]) - before)
+
+
+## A sale answers with something you can see: the takings rise from the counter and the coin plaque pulses.
+## The label lives on the root, so it survives the re-render that brings the next customer.
+func _sale_feedback(gain: int) -> void:
+	var fl := _outlined(Label.new(), 34)
+	fl.name = "SaleFloat"
+	fl.text = "+%d" % gain
+	fl.add_theme_color_override("font_color", Color("ffd25a"))
+	fl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fl.position = Vector2(size.x * 0.5 - 30.0, size.y * 0.74)
+	fl.z_index = 50
+	add_child(fl)
+	var tw := fl.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(fl, "position:y", fl.position.y - 120.0, 0.9).set_ease(Tween.EASE_OUT)
+	tw.tween_property(fl, "modulate:a", 0.0, 0.9).set_delay(0.35)
+	tw.chain().tween_callback(fl.queue_free)
+	if hud_coin != null:
+		var pulse := hud_coin.create_tween()
+		hud_coin.pivot_offset = hud_coin.size / 2.0
+		pulse.tween_property(hud_coin, "scale", Vector2(1.18, 1.18), 0.12)
+		pulse.tween_property(hud_coin, "scale", Vector2.ONE, 0.18)
 
 
 func _market_card(v: VBoxContainer) -> void:
@@ -3351,13 +3454,18 @@ func _screen_night() -> void:
 			var ttl := _label(c["label"], 20, Color("ffd9a0") if c["enabled"] else Color("a39279"))
 			ttl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			col.add_child(ttl)
-			var hint := _label(c["hint"], 15, CREAM if c["enabled"] else Color("a39279"))
+			var hint := _label(c["hint"], 16, CREAM if c["enabled"] else Color("a39279"))
 			hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			col.add_child(hint)
+			if str(c.get("missing", "")) != "":
+				var miss := _label(c["missing"], 14, Color("ffb4a0"))
+				miss.name = "Missing"
+				miss.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				col.add_child(miss)
 			inner.add_child(col)
 			b.add_child(inner)
 			if not c["enabled"]:
-				b.tooltip_text = Loc.p("Você não tem o que precisa para isso.", "You don't have what this needs.")
+				b.tooltip_text = str(c.get("missing", "")) if str(c.get("missing", "")) != "" else Loc.p("Você não tem o que precisa para isso.", "You don't have what this needs.")
 			b.pressed.connect(Game.choose.bind(c["id"]))
 			scene.add_child(b)
 	else:

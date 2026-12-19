@@ -94,6 +94,11 @@ func _initialize() -> void:
 		main.find_child("OfferMinus", true, false).pressed.emit()
 		check(main.offer_unit == before_v, "minus lowers it again")
 	check(not ("Proposta: " in _all_text(main.find_child("CounterControls", true, false))), "the label does not repeat the number")
+	check(main.find_child("TicketRange", true, false) != null, "the order ticket shows cost and what the village pays")
+	var ot = main.find_child("OfferTotal", true, false)
+	var cq: Dictionary = game.current_customer()
+	check(ot is Label and str(main.offer_unit * int(cq["qty"])) in ot.text, "the total is on its own line")
+	check(not ("Preço cada: " in _all_text(main.find_child("CounterControls", true, false))), "the label does not repeat the number")
 	check(not ("Velas" in _all_text(main)) and main.find_child("Patience", true, false) == null, "patience stays hidden before the first counter-offer")
 	for l in ["pt", "en"]:
 		loc.set_lang(l)
@@ -150,5 +155,11 @@ func _initialize() -> void:
 	mtxt = _all_text(main)
 	check("Sell to you" in mtxt or "Selling to you" in mtxt, "english column title")
 	loc.set_lang("pt")
+	# a sale answers with a visible "+N" and it survives the re-render
+	main._sale_feedback(12)
+	main._render()
+	await process_frame
+	var sf = main.find_child("SaleFloat", true, false)
+	check(sf is Label and sf.text == "+12", "a sale floats its takings over the counter")
 	print("counter: checks %d, failures %d" % [checks, failures])
 	quit(1 if failures > 0 else 0)
