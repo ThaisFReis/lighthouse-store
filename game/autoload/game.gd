@@ -1423,6 +1423,11 @@ func _scene_open(sc: Dictionary) -> bool:
 	return true
 
 
+## Test helper: is this scene open today (the same rule scene_offer uses).
+func scene_open_for_test(sc: Dictionary) -> bool:
+	return _scene_open(sc)
+
+
 ## The scene offered today, or {}. Nothing is offered once a scene was played today; a scene is never forced.
 func scene_offer() -> Dictionary:
 	if int(s["scene_day"]) == int(s["day"]) and int(s["scene_day"]) > 0:
