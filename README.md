@@ -151,10 +151,11 @@ game rule.
   notebooks, paint, lamps, paper lanterns) are on sale on rotating days or after a village work. A customer
   takes a basket of one to three goods (most take one). Neighbours, fishermen and children, who have no
   relationship level, are scripted customers like the residents.
-- **Season-1 pack**: on the second day of season 1 of the contract, an inauguration night scene gives four
-  decorations (pennants, plaque, flower pot, welcome lamp). They are rare in the sense that only players of season 1
-  receive them. They have no price and no effect on any number. They are recorded in the local profile file only, not on
-  chain, so they prove nothing and a player can edit them. Until the pictures exist they are drawn as small gold tags.
+- **Season-1 pack**: on the second day of season 1 of the contract, an inauguration night scene gives five
+  decorations (lanterns, dusk mural, boat banner, lighthouse plaque, honour ledge). They are rare in the sense that only
+  players of season 1 receive them. They have no price and no effect on any number, and they never overlap the other
+  decorations. They are recorded in the local profile file only, not on chain, so they prove nothing and a player can
+  edit them.
 - **Story scenes**: the first talk scenes show the speaker's portrait where a scene picture will go
   (placeholder art, `assets/scenes/story/<scene id>.webp` once it exists). Scenes only change a
   relationship step and a memory; they never change the night's draw or a price.
@@ -168,8 +169,8 @@ game rule.
 
 ## What the checks are
 
-`scripts/check.sh` runs formatting, lint, build, 40 contract tests and 35 Godot test scripts with
-about 20,000 headless checks at the time of writing (4,840 of them in the smoke test, which plays 40
+`scripts/check.sh` runs formatting, lint, build, 40 contract tests and 40 Godot test scripts with
+about 20,700 headless checks at the time of writing (4,840 of them in the smoke test, which plays 40
 random seasons, and about 11,500 in the basket test, which samples 160 seasons of customer queues). Most are range invariants of the local backend (cash never negative, the
 commitment verifies, save/load round trips, savings never return less than the principal apart
 from the documented exit fees). They are not independent oracles and do not prove the game is
