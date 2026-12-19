@@ -42,6 +42,7 @@ for (let i = 0; i < 40 && !snap().omens.length; i++) await sleep(1500);
 let s = snap();
 const guest = s.player;
 check(s.auth.available === true && s.auth.mode === 'guest', 'the page offers sign-in and starts as a guest');
+check(s.auth.checked === true, 'the page says it has looked for a saved session, so the game can show the sign-in');
 check(log[0] === 'client key login-done.html', 'the client gets the key and the small redirect page (' + log[0] + ')');
 await win.StellarWorld.signIn('google');
 for (let i = 0; i < 40 && snap().player === guest; i++) await sleep(500);
