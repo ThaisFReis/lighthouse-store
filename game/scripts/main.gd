@@ -1126,6 +1126,10 @@ func _scene_overlay() -> void:
 	if sc.is_empty() or sc["id"] != scene_open:
 		scene_open = ""
 		return
+	var talker: String = str(sc["who"])
+	if Content.VILLAGERS.has(talker) and ResourceLoader.exists("res://assets/villagers/%s_body_1.png" % talker):
+		_scene_talk(sc, talker)   # a villager: the talk happens in the shop, with them standing at the counter
+		return
 	var dim := ColorRect.new()
 	dim.name = "SceneDim"
 	dim.color = Color(0.02, 0.03, 0.08, 0.72)
@@ -1167,6 +1171,86 @@ func _scene_overlay() -> void:
 	btns.add_child(cl)
 	col.add_child(btns)
 	_center(card, 860)
+
+
+## A talk with a villager, in the shop (T-077): they stand in the doorway as they do at the counter, the line is in a
+## dialogue box at the bottom, and a click or Space goes on. The first line shows the scene's own picture instead, as
+## the establishing shot; the later lines are in the shop. The quiet "leave it for later" stays one button away.
+func _scene_talk(sc: Dictionary, vid: String) -> void:
+	var layer := Control.new()
+	layer.name = "SceneTalk"
+	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	content.add_child(layer)
+	var pic := "res://assets/scenes/story/%s.webp" % sc["id"]
+	var opening: bool = scene_line == 0 and ResourceLoader.exists(pic)
+	var bg_tex: Texture2D = _tex(pic) if opening else _tex("res://assets/scenes/counter_scene.webp")
+	# the same picture, enlarged and darkened, fills the bars of a wide or tall window
+	var fill := TextureRect.new()
+	fill.texture = bg_tex
+	fill.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fill.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	fill.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fill.modulate = Color(0.38, 0.36, 0.4)
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(fill)
+	var box := _scene_box()
+	layer.add_child(box)
+	var bg := TextureRect.new()
+	bg.name = "SceneBackdrop"
+	bg.texture = bg_tex
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_SCALE
+	bg.size = Vector2(1280, 720)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if not opening:
+		bg.modulate = Color(0.82, 0.84, 0.95)   # the evening, when the talks happen
+	box.add_child(bg)
+	if not opening:
+		var rel: int = int(Game.s["rel"].get(vid, 2))
+		var fig := _counter_figure(vid, 2 if rel >= 4 else (0 if rel <= 1 else 1))
+		fig.name = "SceneFigure"
+		box.add_child(fig)
+	else:
+		var ttl := _plank(Color(0.7, 0.58, 0.5))
+		ttl.name = "SceneTitle"
+		ttl.position = Vector2(520, 20)
+		ttl.add_child(_label(Loc.s(sc["title"]), 24, Color("ffd9a0"), false))
+		box.add_child(ttl)
+	var line: Dictionary = sc["lines"][clampi(scene_line, 0, sc["lines"].size() - 1)]
+	var speaker: String = line["who"]
+	var dlg := _plank(Color(0.7, 0.58, 0.5))
+	dlg.name = "SceneCard"
+	dlg.mouse_filter = Control.MOUSE_FILTER_STOP
+	dlg.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	dlg.position = Vector2(250, 540)
+	dlg.custom_minimum_size = Vector2(700, 150)
+	dlg.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			_next_scene_line())
+	box.add_child(dlg)
+	var dv := _vbox(4)
+	dv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dlg.add_child(dv)
+	if speaker != "narrator" and Content.VILLAGERS.has(speaker):
+		var nm := _label(Loc.s(Content.VILLAGERS[speaker]["short"]), 22, Color("ffd9a0"))
+		nm.name = "SceneSpeaker"
+		nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dv.add_child(nm)
+	var text := _label(Loc.s(line), 20, CREAM)
+	text.name = "SceneText"
+	text.custom_minimum_size.y = 84
+	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dv.add_child(text)
+	var last: bool = scene_line >= sc["lines"].size() - 1
+	var nx := _wood_button(Loc.p("Fechar a conversa", "End the talk") if last else Loc.p("Continuar", "Continue"), _next_scene_line, 230, 20)
+	nx.name = "SceneNext"
+	nx.position = Vector2(990, 556)
+	box.add_child(nx)
+	var cl := _wood_button(Loc.p("Deixar para depois", "Leave it for later"), _close_scene, 230, 18)
+	cl.name = "SceneClose"
+	cl.position = Vector2(990, 624)
+	box.add_child(cl)
 
 
 func _center(panel: Control, width: int) -> void:
@@ -1439,6 +1523,15 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		_close_menu()
 		return
+	if scene_open != "" and event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
+			get_viewport().set_input_as_handled()
+			_next_scene_line()
+			return
+		if event.keycode == KEY_ESCAPE:
+			get_viewport().set_input_as_handled()
+			_close_scene()
+			return
 	if _counter_mode() and event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_TAB:
 			get_viewport().set_input_as_handled()
@@ -2955,21 +3048,11 @@ func _plank(tint := Color(0.78, 0.66, 0.56)) -> PanelContainer:
 	return pc
 
 
-func _customer_scene() -> void:
-	var c: Dictionary = Game.current_customer()
-	var vil: Dictionary = Content.person(c["v"])
-	var rel: int = int(Game.s["rel"].get(c["v"], 2))
-	var stage := Control.new()
-	stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	content.add_child(stage)
-	var scene := _scene_box()
-	stage.add_child(scene)
-	_cust_scene = scene
-	# the customer stands in the doorway, on the far side of the counter
-	var mood_i := 2 if rel >= 4 else (0 if rel <= 1 else 1)
-	var who_tex := _tex("res://assets/villagers/%s_%d.png" % [c["v"], mood_i])
-	var body_tex := _tex("res://assets/villagers/%s_body_%d.png" % [c["v"], mood_i])
+## A villager standing in the doorway, on the far side of the counter: the body art clipped at the counter top, or
+## the bust, or a plain portrait when there is no art. `mood_i`: 0 cold, 1 neutral, 2 warm.
+func _counter_figure(vid: String, mood_i: int) -> Control:
+	var who_tex := _tex("res://assets/villagers/%s_%d.png" % [vid, mood_i])
+	var body_tex := _tex("res://assets/villagers/%s_body_%d.png" % [vid, mood_i])
 	var who: Control
 	if body_tex != null:
 		# standing behind the counter: the figure is clipped at the far edge of the counter top
@@ -3001,9 +3084,26 @@ func _customer_scene() -> void:
 		who.position = Vector2(498, 270)   # the bust is cut flat at the bottom, so it rests on the far edge of the counter
 		who.size = Vector2(284, 288)
 	else:
-		who = Portrait.new(vil["color"], mood_i, 220)
+		who = Portrait.new(Content.person(vid)["color"], mood_i, 220)
 		who.position = Vector2(530, 338)
 		who.size = Vector2(220, 220)
+	return who
+
+
+func _customer_scene() -> void:
+	var c: Dictionary = Game.current_customer()
+	var vil: Dictionary = Content.person(c["v"])
+	var rel: int = int(Game.s["rel"].get(c["v"], 2))
+	var stage := Control.new()
+	stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(stage)
+	var scene := _scene_box()
+	stage.add_child(scene)
+	_cust_scene = scene
+	# the customer stands in the doorway, on the far side of the counter
+	var mood_i := 2 if rel >= 4 else (0 if rel <= 1 else 1)
+	var who: Control = _counter_figure(c["v"], mood_i)
 	who.name = "Customer"
 	scene.add_child(who)
 	var can := Game.can_serve(c)

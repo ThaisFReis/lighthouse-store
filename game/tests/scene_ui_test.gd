@@ -65,11 +65,28 @@ func _initialize() -> void:
 	offer.pressed.emit()
 	await process_frame
 	check(main.find_child("SceneCard", true, false) != null, "the scene opens")
-	check(main.find_child("ScenePortrait", true, false) != null, "the scene shows Marta's portrait (placeholder art)")
+	check(main.find_child("SceneBackdrop", true, false) != null and main.find_child("SceneFigure", true, false) == null, "the first line shows the scene's own picture")
+	check(main.find_child("SceneTitle", true, false) != null, "the opening shows the scene's title")
 	main.find_child("SceneClose", true, false).pressed.emit()
 	await process_frame
 	check(main.find_child("SceneCard", true, false) == null and not game.scene_seen("marta_1"), "closing early leaves it unseen")
 	check(main.find_child("SceneOffer", true, false) != null, "it can be opened again")
+
+	# Space goes on, Escape leaves it for later
+	main.find_child("SceneOffer", true, false).pressed.emit()
+	await process_frame
+	var sp := InputEventKey.new()
+	sp.keycode = KEY_SPACE
+	sp.pressed = true
+	main._unhandled_key_input(sp)
+	await process_frame
+	check(main.scene_line == 1 and main.find_child("SceneFigure", true, false) != null, "Space goes to the next line, in the shop")
+	var esc := InputEventKey.new()
+	esc.keycode = KEY_ESCAPE
+	esc.pressed = true
+	main._unhandled_key_input(esc)
+	await process_frame
+	check(main.find_child("SceneCard", true, false) == null and not game.scene_seen("marta_1"), "Escape leaves the talk for later")
 
 	# play it line by line, in English then in Portuguese
 	main.find_child("SceneOffer", true, false).pressed.emit()
@@ -85,6 +102,11 @@ func _initialize() -> void:
 			check(t != null and t.text == sc["lines"][i]["pt"], "line 2 switches to Portuguese")
 			loc.set_lang("en")
 			await process_frame
+		if i >= 1:
+			var fg = main.find_child("SceneFigure", true, false)
+			check(fg != null, "Marta stands in the shop on line %d" % (i + 1))
+			if sc["lines"][i]["who"] == "marta":
+				check(main.find_child("SceneSpeaker", true, false) != null, "her name shows when she speaks (line %d)" % (i + 1))
 		var nxt = main.find_child("SceneNext", true, false)
 		check(nxt != null, "a continue button on line %d" % (i + 1))
 		nxt.pressed.emit()
