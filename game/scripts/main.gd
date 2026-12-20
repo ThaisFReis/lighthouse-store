@@ -78,6 +78,7 @@ var offer_unit := 0
 var offer_key := ""
 var _tick := 0.0
 var _last_vr := Vector2.ZERO
+const NIGHT_CARD_H := 196.0         # tall enough for a two-line title, three lines of hint and a "missing" line
 var login_email_open := false     # the e-mail field of the sign-in is open
 var bg_fill: TextureRect          # fills the bars beside a 16:9 room picture in wider or taller windows
 var _tex_cache := {}          # path -> Texture2D (or null): the same few pictures are asked for on every redraw
@@ -3485,16 +3486,16 @@ func _screen_night() -> void:
 	sv.add_child(tx)
 	if Game.s["night_choice"] == "":
 		var choices: Array = Game.night_choices()
-		var cw := 380.0
-		var gap := 24.0
+		var cw := 400.0
+		var gap := 16.0
 		var x0 := (1280.0 - (cw * choices.size() + gap * (choices.size() - 1))) / 2.0
 		for i in choices.size():
 			var c: Dictionary = choices[i]
 			var b := Button.new()
 			b.name = "NightChoice%d" % i
-			b.custom_minimum_size = Vector2(cw, 176)   # every card has the same height
-			b.size = Vector2(cw, 176)
-			b.position = Vector2(x0 + i * (cw + gap), 484)
+			b.custom_minimum_size = Vector2(cw, NIGHT_CARD_H)   # every card has the same height
+			b.size = Vector2(cw, NIGHT_CARD_H)
+			b.position = Vector2(x0 + i * (cw + gap), 474)
 			b.disabled = not c["enabled"]
 			b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 			for st in ["normal", "hover", "pressed", "focus", "disabled"]:
@@ -3503,8 +3504,8 @@ func _screen_night() -> void:
 			inner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 			inner.offset_left = 40
 			inner.offset_right = -36
-			inner.offset_top = 30
-			inner.offset_bottom = -34
+			inner.offset_top = 22
+			inner.offset_bottom = -26
 			inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			var icon := _night_icon(c["id"], n["choices"][i])
 			if icon != null:
@@ -3524,7 +3525,7 @@ func _screen_night() -> void:
 			var ttl := _label(c["label"], 20, Color("ffd9a0") if c["enabled"] else Color("a39279"))
 			ttl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			col.add_child(ttl)
-			var hint := _label(c["hint"], 16, CREAM if c["enabled"] else Color("a39279"))
+			var hint := _label(c["hint"], 15, CREAM if c["enabled"] else Color("a39279"))
 			hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			col.add_child(hint)
 			if str(c.get("missing", "")) != "":
