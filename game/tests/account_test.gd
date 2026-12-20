@@ -64,11 +64,23 @@ func _initialize() -> void:
 		main._render()
 		await process_frame
 		check(main.find_child("LoginPanel", true, false) != null, "the title opens on the sign-in (%s)" % lang)
-		check(main.find_child("SignInGoogle", true, false) != null and main.find_child("EmailField", true, false) != null and main.find_child("SendCode", true, false) != null, "Google and e-mail entries (%s)" % lang)
+		check(main.find_child("SignInGoogle", true, false) != null and main.find_child("SignInEmail", true, false) != null, "two ways in, nothing else (%s)" % lang)
+		check(main.find_child("EmailField", true, false) == null and main.find_child("AccountBox", true, false) == null, "the e-mail field opens only when asked (%s)" % lang)
+		check(not _has_button(main, ["Detalhes"] if lang == "pt" else ["Details"]), "no Details button before signing in (%s)" % lang)
+		main._set_login_email(true)
+		await process_frame
+		check(main.find_child("EmailField", true, false) != null and main.find_child("SendCode", true, false) != null and main.find_child("LoginBack", true, false) != null, "the e-mail field, Send code and Back (%s)" % lang)
+		main._set_login_email(false)
+		await process_frame
 		check(not _has_button(main, play_words), "no Play or Continue before signing in (%s)" % lang)
 		check(main.find_child("CodeField", true, false) == null, "no code field before the code was sent (%s)" % lang)
 		main._new_season()
 		check(game.s["phase"] == "title", "starting is refused while signed out (%s)" % lang)
+		# a saved game left mid-day is parked on the title, then resumes where it was
+		game.s["phase"] = "afternoon"
+		main._render()
+		await process_frame
+		check(game.s["phase"] == "title" and game.gated_phase == "afternoon", "a saved game does not open past the sign-in (%s)" % lang)
 		# waiting for the code
 		chain.web["auth"]["step"] = "entering_code"
 		main._render()
@@ -88,6 +100,10 @@ func _initialize() -> void:
 		main._render()
 		await process_frame
 		check(main.find_child("LoginPanel", true, false) == null and _has_button(main, [play_words[0]]), "signed in: Play is offered (%s)" % lang)
+		check(_has_button(main, [play_words[1]]) or not game.has_save(), "signed in: Continue is offered with a save (%s)" % lang)
+		game.resume()
+		check(game.s["phase"] == "afternoon" and game.gated_phase == "", "Continue returns to the phase the game was left in (%s)" % lang)
+		game.s["phase"] = "title"
 		main.show_details = true
 		main._render()
 		await process_frame
