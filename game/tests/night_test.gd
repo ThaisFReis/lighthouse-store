@@ -55,7 +55,7 @@ func _initialize() -> void:
 		check(b is Button, "choice %d is a button" % i)
 		if b is Button:
 			check(choices[i]["label"] in _all_text(b) and choices[i]["hint"] in _all_text(b), "choice %d shows its label and hint" % i)
-			check(is_equal_approx(b.custom_minimum_size.y, 176.0), "choice %d has the common card height" % i)
+			check(is_equal_approx(b.custom_minimum_size.y, main.NIGHT_CARD_H), "choice %d has the common card height" % i)
 			check(b.disabled == not choices[i]["enabled"], "choice %d disabled state follows the game" % i)
 			if not choices[i]["enabled"]:
 				check(choices[i]["missing"] != "" and choices[i]["missing"] in _all_text(b), "locked choice %d says what is missing" % i)
@@ -111,5 +111,26 @@ func _initialize() -> void:
 	check(not main.stock_strip.visible, "no stock strip on the summary")
 	check(main.find_child("SummaryTabLog", true, false) == null and not ("Detalhes" in stxt), "no details button")
 	check(main.find_child("SummaryDetail", true, false) == null, "no detail panel")
+	# the text of every night's cards fits inside the card, in both languages, with and without stock
+	for stocked in [true, false]:
+		for lang in ["pt", "en"]:
+			loc.set_lang(lang)
+			for d in range(1, 22):
+				game.s["day"] = d
+				game.s["night_choice"] = ""
+				game.s["phase"] = "night"
+				for g in game.s["stock"]:
+					game.s["stock"][g] = 1 if stocked else 0
+				main._render()
+				await process_frame
+				await process_frame
+				for k in 4:
+					var cb = main.find_child("NightChoice%d" % k, true, false)
+					if cb == null:
+						continue
+					var room: float = cb.size.y - 22.0 - 26.0
+					var need: float = cb.get_child(0).get_combined_minimum_size().y
+					check(need <= room + 0.5, "day %d %s card %d text fits (%.0f of %.0f px, stock %s)" % [d, lang, k, need, room, str(stocked)])
+	loc.set_lang("pt")
 	print("night: checks %d, failures %d" % [checks, failures])
 	quit(1 if failures > 0 else 0)
