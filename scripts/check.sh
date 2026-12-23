@@ -65,6 +65,7 @@ step "G6ah weeks screen test"     "$GODOT" --headless --path game --script res:/
 step "G6ai inauguration test"      "$GODOT" --headless --path game --script res://tests/inauguration_test.gd
 step "G6aj 21-day simulation"       "$GODOT" --headless --path game --script res://tests/sim21_test.gd
 step "G6ar Testnet by default" "$GODOT" --headless --path game --script res://tests/testnet_default_test.gd
+step "G6as Lazy room pictures" "$GODOT" --headless --path game --script res://tests/lazy_bg_test.gd
 step "G6aq Layout fit, all screens" "$GODOT" --headless --path game --script res://tests/layout_fit_test.gd
 step "G6ao Quay market rules"  "$GODOT" --headless --path game --script res://tests/quay_market_test.gd
 step "G6ap Quay market screen" "$GODOT" --headless --path game --script res://tests/quay_market_ui_test.gd

@@ -56,7 +56,7 @@ func _initialize() -> void:
 	game.reset(11)
 	game.s["phase"] = "morning"
 	main.morning_room = "shop"
-	main._screen_morning()
+	main._render()   # the background is loaded when the room is shown
 	await process_frame
 	check(main.shop_bg.texture == tex, "the shop background uses the composed room")
 	var lantern: Node = main.find_child("ShopLantern", true, false)
