@@ -54,6 +54,7 @@ func _initialize() -> void:
 	var game = root.get_node("Game")
 	var loc = root.get_node("Loc")
 	var chain = root.get_node("Chain")
+	var content = root.get_node("Content")
 	game.save_path = "user://test_save_fit.json"
 	game.profile_path = "user://test_profile_fit.cfg"
 	game.reset(7)
@@ -113,5 +114,74 @@ func _initialize() -> void:
 			await process_frame
 			await process_frame
 			_scan(main, "%s summary" % lang, win)
+			# the screens that only show up in play: the broker, the prologue, the three endings, waiting, details
+			game.s["phase"] = "broker"
+			main._render()
+			await process_frame
+			await process_frame
+			_scan(main, "%s broker" % lang, win)
+			game.s["phase"] = "prologue"
+			for pg in content.PROLOGUE_PAGES.size():
+				main.prologue_page = pg
+				main._render()
+				await process_frame
+				await process_frame
+				_scan(main, "%s prologue %d" % [lang, pg], win)
+			for trust in [2, 5, 9]:
+				game.s["trust"] = trust
+				game.s["phase"] = "epilogue"
+				main._render()
+				await process_frame
+				await process_frame
+				_scan(main, "%s epilogue trust %d" % [lang, trust], win)
+			# every story scene that can be offered, every line: the others are marked as seen so each one is offered in turn
+			game.s["phase"] = "summary"
+			for vid in game.s["rel"]:
+				game.s["rel"][vid] = 5
+			var shown := 0
+			for sc in content.SCENES:
+				var others: Array = []
+				for o in content.SCENES:
+					if o["id"] != sc["id"]:
+						others.append(o["id"])
+				game.s["seen_scenes"] = others
+				game.s["scene_day"] = 0
+				if game.scene_offer().is_empty() or game.scene_offer()["id"] != sc["id"]:
+					continue
+				shown += 1
+				for ln in sc["lines"].size():
+					main.scene_open = sc["id"]
+					main.scene_line = ln
+					main._render()
+					await process_frame
+					await process_frame
+					_scan(main, "%s scene %s line %d" % [lang, sc["id"], ln], win)
+				main.scene_open = ""
+			check(shown >= 12, "%s: at least 12 scenes could be opened one by one (%d)" % [lang, shown])
+			game.s["seen_scenes"] = []
+			main._render()
+			await process_frame
+			main._toggle_menu()
+			await process_frame
+			await process_frame
+			_scan(main, "%s menu" % lang, win)
+			main._close_menu()
+			main._show_tutorial()
+			await process_frame
+			await process_frame
+			_scan(main, "%s tutorial" % lang, win)
+			main._close_tutorial()
+			await process_frame
+			game.s["phase"] = "waiting"
+			main._render()
+			await process_frame
+			_scan(main, "%s waiting" % lang, win)
+			game.s["phase"] = "title"
+			main.show_details = true
+			main._render()
+			await process_frame
+			await process_frame
+			_scan(main, "%s title with details" % lang, win)
+			main.show_details = false
 	print("layout fit: checks %d, failures %d" % [checks, failures])
 	quit(1 if failures > 0 else 0)
