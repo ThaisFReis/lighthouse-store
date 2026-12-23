@@ -82,8 +82,19 @@ func save_game() -> void:
 		f.store_string(JSON.stringify(s))
 
 
+## Which backend the save was played on: "local" or "testnet" (saves from before this field are local).
+func saved_backend() -> String:
+	return str(s.get("backend", "local"))
+
+
+## A save the player can continue: a local one needs its local season; a testnet one needs the page and a season of the
+## contract that has not ended.
 func has_save() -> bool:
-	return FileAccess.file_exists(save_path) and Chain.has_season()
+	if not FileAccess.file_exists(save_path):
+		return false
+	if saved_backend() == "testnet":
+		return int(s.get("chain_season", 0)) > 0 and Chain.web_ready and not season_ended()
+	return Chain.has_season()
 
 
 func load_game() -> bool:
@@ -203,6 +214,7 @@ func start_season(rng_seed: int = 0) -> void:
 func start_testnet_season() -> void:
 	reset()
 	s["chain_season"] = Chain.season()
+	s["backend"] = "testnet"
 	_begin_day(1)
 	s["phase"] = "morning" if Chain.open_days() >= 1 else "waiting"
 	_commit()

@@ -120,8 +120,9 @@ godot --headless --path game --export-release Web ../web/index.html
 cd web && python3 -m http.server 8765    # open http://127.0.0.1:8765
 ```
 
-Choose "Details", then "Stellar testnet" (the default season is the local one). On the published page the game
-opens on the sign-in; a page served from another address plays with a guest key in `localStorage`.
+On the web, "Play" starts the season against the testnet contract; "Details" lets you pick the local simulated season
+instead, and the game falls back to it if the contract does not answer. On the published page the game opens on the
+sign-in; a page served from another address plays with a guest key in `localStorage`.
 
 ## Run your own season
 
