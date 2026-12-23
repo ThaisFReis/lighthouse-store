@@ -32,13 +32,15 @@ func _initialize() -> void:
 		var all := "\n".join(t)
 		check(all.contains("Jogar") or all.contains("Play"), "Play button (%s)" % lang)
 		check(not all.contains("testnet") and not all.contains("Stellar"), "no chain jargon before Details (%s)" % lang)
-		check(all.contains("conselho financeiro") or all.contains("financial advice"), "simulator notice (%s)" % lang)
+		check(not all.contains("conselho financeiro") and not all.contains("financial advice"), "no notice card on the title (%s)" % lang)
+		check(main.find_child("TitleTagline", true, false) == null and main.find_child("TitleNote", true, false) == null, "no tagline or note cards (%s)" % lang)
 		main.show_details = true
 		main._render()
 		await create_timer(0.1).timeout
 		t = []
 		_texts(main, t)
 		check("\n".join(t).contains("testnet"), "Details reveals the clock source (%s)" % lang)
+		check("\n".join(t).contains("conselho financeiro") or "\n".join(t).contains("financial advice"), "Details keeps the simulator notice (%s)" % lang)
 	root.get_node("Loc").set_lang("pt")
 	game.start_season(4)
 	main.show_details = false

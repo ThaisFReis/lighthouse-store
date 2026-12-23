@@ -1321,15 +1321,6 @@ func _screen_title() -> void:
 	title.offset_left = sign_w * 0.12
 	title.offset_right = -sign_w * 0.12
 	sign.add_child(title)
-	var sub := _outlined(Label.new(), 18)
-	sub.text = Loc.p("Uma lojinha cozy numa costa isolada. De dia você vende; de noite, escolhe o que perder.",
-		"A cozy little shop on a remote coast. By day you sell; by night you choose what to lose.")
-	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	sub.custom_minimum_size.x = sign_w
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var sub_back := _text_backing(sub)
-	sub_back.name = "TitleTagline"
-	col.add_child(sub_back)
 	var gate := Chain.login_gate()
 	var go := _vbox(2)
 	go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -1368,17 +1359,10 @@ func _screen_title() -> void:
 			var err := Chain.web_error()
 			var info := Loc.p("Contrato: ", "Contract: ") + str(Chain.web.get("contract", "?")) + "  ·  " + Loc.p("dia ", "day ") + str(Chain.world_day()) + "/30"
 			v.add_child(_label(info + ("\n" + err if err != "" else ""), 13, WARN_RED if err != "" else MUTED))
+		v.add_child(_label(Loc.p("Simulador de lojinha: as moedas e os preços são de brincadeira e não são conselho financeiro.",
+			"A shop simulator: coins and prices are make-believe and not financial advice."), 14, MUTED))
 		p.custom_minimum_size.x = sign_w
 		col.add_child(p)
-	var note := _outlined(Label.new(), 15)
-	note.text = Loc.p("Simulador de lojinha: as moedas e os preços são de brincadeira e não são conselho financeiro.",
-		"A shop simulator: coins and prices are make-believe and not financial advice.")
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	note.custom_minimum_size.x = sign_w
-	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var note_back := _text_backing(note)
-	note_back.name = "TitleNote"
-	col.add_child(note_back)
 
 
 ## The sign-in on the title screen: two wooden buttons; the e-mail field and the code field open only when needed.
