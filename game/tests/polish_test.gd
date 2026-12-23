@@ -122,11 +122,11 @@ func _initialize() -> void:
 			back = b
 	check(cont != null and back != null and skip != null and skip.get_parent() != cont.get_parent(), "Skip is not in the button row")
 	check(cont != null and back != null and is_equal_approx(back.custom_minimum_size.x, cont.custom_minimum_size.x), "Back and Continue are the same width")
-	# title screen: the tagline and the note sit on soft plates; the language toggle is a real target
+	# title screen: no tagline or note cards; the language toggle is a real target
 	game.s["phase"] = "title"
 	main._render()
 	await process_frame
-	check(main.find_child("TitleTagline", true, false) != null and main.find_child("TitleNote", true, false) != null, "title text has backing plates")
+	check(main.find_child("TitleTagline", true, false) == null and main.find_child("TitleNote", true, false) == null, "the title has no text cards under the sign")
 	var lb = main.find_child("LangButton", true, false)
 	check(lb != null and lb.custom_minimum_size.y >= 40 and lb.custom_minimum_size.x >= 80, "the language toggle is at least 40px tall")
 	# notebook: the writing has the same line height as the ruled paper
