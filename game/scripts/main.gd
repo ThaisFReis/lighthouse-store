@@ -71,6 +71,8 @@ var stock_row: HBoxContainer
 var content: Control
 var wait_label: Label
 var use_testnet_choice := false
+var title_note := ""           # a short line under the title buttons (for example while the testnet answers)
+const TESTNET_WAIT_SECONDS := 25.0
 const QuayMarket := preload("res://scripts/quay_market.gd")
 var market_tab := "village"    # the quay market: "village" (simulated villagers), "players" (real offers) or "post" (the form)
 var mk_side := 0               # the form: 0 sell, 1 buy
@@ -193,8 +195,9 @@ func _ready() -> void:
 	Game.changed.connect(_render)
 	Loc.language_changed.connect(_render)
 	Chain.updated.connect(_on_chain_updated)
-	if OS.has_feature("web"):
-		use_testnet_choice = false
+	# on the web the season is played against the testnet contract unless the player picks the local one in Details
+	if Chain.web_ready:
+		use_testnet_choice = Chain.use_testnet()
 	_render()
 	scene_view.snap()
 
@@ -1337,8 +1340,8 @@ func _screen_title() -> void:
 	go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	if gate == "":
 		go.add_child(_wood_button(Loc.p("Jogar", "Play"), _new_season, 250, 24))
-		if Game.has_save() and not use_testnet_choice:
-			go.add_child(_wood_button(Loc.p("Continuar", "Continue"), Game.resume, 250, 24))
+		if Game.has_save():
+			go.add_child(_wood_button(Loc.p("Continuar", "Continue"), _continue_saved, 250, 24))
 		go.add_child(_wood_button(Loc.p("Detalhes", "Details"), _toggle_details, 250, 24))
 	if gate == "checking":
 		col.add_child(_text_backing(_label(Loc.p("Verificando sua sessão…", "Checking your session…"), 18, CREAM)))
@@ -1350,6 +1353,10 @@ func _screen_title() -> void:
 		_login_block(lp)
 		col.add_child(lp)
 	col.add_child(go)
+	if title_note != "" and gate == "":
+		var tn := _text_backing(_label(title_note, 16, CREAM))
+		tn.name = "TitleNote"
+		col.add_child(tn)
 	if show_details and gate == "":
 		var p := _panel()
 		p.add_theme_stylebox_override("panel", _box(Color(PAPER, 0.94), EDGE, 12, 2, 10))
@@ -1482,12 +1489,34 @@ func _new_season() -> void:
 	if Chain.login_gate() != "":
 		return   # signing in comes first
 	if use_testnet_choice and Chain.backend == "testnet":
-		Game.start_testnet_season()
+		if not Chain.testnet_ready():
+			# the contract has not answered yet: wait a little, then play the local season instead of staying stuck
+			if Chain.web_error() == "" and Chain.testnet_wait_seconds() < TESTNET_WAIT_SECONDS:
+				title_note = Loc.p("Conectando à testnet da Stellar… tente de novo em instantes.", "Connecting to the Stellar testnet… try again in a moment.")
+				_render()
+				return
+			use_testnet_choice = false
+			Chain.use_local()
+			Game.start_season()
+			Game.add_log("A testnet não respondeu; esta é a temporada local.", "The testnet did not answer; this is the local season.")
+		else:
+			Game.start_testnet_season()
 	else:
 		Chain.use_local()
 		Game.start_season()
+	title_note = ""
 	prologue_page = 0
 	Game.show_prologue()
+
+
+## Continue the saved game on the backend it was played on.
+func _continue_saved() -> void:
+	if Game.saved_backend() == "testnet":
+		use_testnet_choice = Chain.backend == "testnet" or Chain.use_testnet()
+	else:
+		use_testnet_choice = false
+		Chain.use_local()
+	Game.resume()
 
 
 # ---------- prologue ----------

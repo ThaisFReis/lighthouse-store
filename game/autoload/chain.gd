@@ -326,8 +326,21 @@ func use_testnet() -> bool:
 	backend = "testnet"
 	web = {}
 	_poll = 0.0
+	_testnet_since = Time.get_ticks_msec()
 	refresh_web()
 	return true
+
+
+var _testnet_since := 0
+
+## Seconds since the testnet backend was chosen; the game falls back to the local season when the chain stays silent.
+func testnet_wait_seconds() -> float:
+	return (Time.get_ticks_msec() - _testnet_since) / 1000.0
+
+
+## True when the contract has answered: its season is known, so a season can start against it.
+func testnet_ready() -> bool:
+	return backend == "testnet" and int(web.get("season", 0)) > 0
 
 
 func use_local() -> void:
