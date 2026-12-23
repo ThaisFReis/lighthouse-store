@@ -789,6 +789,15 @@ func _toggle_menu() -> void:
 	var mode := _label(Chain.backend_label(), 16, Color("e0cfa5"), false)
 	mode.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(mode)
+	if Chain.signed_in():
+		var au: Dictionary = Chain.auth()
+		var who := _label(Loc.p("Conectado: ", "Signed in: ") + Chain.short_address(str(au.get("address", ""))), 15, Color("e0cfa5"), false)
+		who.name = "MenuAccount"
+		who.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(who)
+		var out := _wood_button(Loc.p("Sair da conta", "Sign out"), _sign_out, 300, 22)
+		out.name = "MenuSignOut"
+		v.add_child(out)
 	var home := _wood_button(Loc.p("Voltar ao início", "Back to the start"), func(): _close_menu(); Game.go_title(), 300, 22)
 	home.name = "MenuHome"
 	v.add_child(home)
@@ -1343,6 +1352,10 @@ func _screen_title() -> void:
 		if Game.has_save():
 			go.add_child(_wood_button(Loc.p("Continuar", "Continue"), _continue_saved, 250, 24))
 		go.add_child(_wood_button(Loc.p("Detalhes", "Details"), _toggle_details, 250, 24))
+		if Chain.signed_in():
+			var so := _wood_button(Loc.p("Sair da conta", "Sign out"), _sign_out, 250, 20)
+			so.name = "SignOutTitle"
+			go.add_child(so)
 	if gate == "checking":
 		col.add_child(_text_backing(_label(Loc.p("Verificando sua sessão…", "Checking your session…"), 18, CREAM)))
 	elif gate == "login":
@@ -1432,6 +1445,13 @@ func _set_login_email(on: bool) -> void:
 
 
 ## The account block in the title screen's details: who is signed in, and how to sign out.
+## Signs out of the account and goes back to the sign-in; the save stays in this browser.
+func _sign_out() -> void:
+	_close_menu()
+	Chain.sign_out()
+	Game.go_title()
+
+
 func _account_box(w: int) -> Control:
 	var au: Dictionary = Chain.auth()
 	var box := _vbox(6)
