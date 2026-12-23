@@ -34,7 +34,7 @@ var room_bgs := {}   # vault, term, ledger: full-screen scenes of the stock-room
 var scene_box: Control          # the fitted 1280x720 box holding the morning scene's objects
 var dock_kind := "greet"      # which kind of line the sailor says now (T-027)
 var dock_n := 0               # lines shown this visit, so a new one comes up each time
-var morning_room := "stock"    # the morning starts in the stock room; the shop is the last step
+var morning_room := "shop"    # the morning opens in the shop; the door leads to the stock room
 var _last_phase := ""
 var shelf_focus := false      # the shop is zoomed on the shelf: the goods are shown and can be placed
 var shelf_sel := -1           # the slot whose price and amount are being adjusted
@@ -812,11 +812,11 @@ func _leave_prologue(skip: bool) -> void:
 ## The how-to-play steps: [title pt, title en, text pt, text en].
 const TUTORIAL := [
 	["De manhã, o estoque", "Morning: the stock room",
-		"O dia começa no estoque. Cada objeto abre uma área: o Fornecedor para comprar, os cofres e a Obra para cuidar do dinheiro, o Caderno para anotar.",
-		"The day starts in the stock room. Each object opens an area: the Supplier to buy, the vaults and the Works to look after your money, the Notebook to write in."],
+		"O dia começa na loja; a porta leva ao estoque. Cada objeto de lá abre uma área: o Fornecedor para comprar, os cofres e a Obra para cuidar do dinheiro, o Caderno para anotar.",
+		"The day starts in the shop; the door leads to the stock room. Each object there opens an area: the Supplier to buy, the vaults and the Works to look after your money, the Notebook to write in."],
 	["A vitrine", "The shelf",
-		"Passe pela porta para a loja e clique na estante. Arraste os produtos para as vagas (cabem 5 de cada) e ajuste o preço. Só o que está na estante é vendido.",
-		"Go through the door to the shop and click the shelf. Drag goods onto the slots (each holds 5) and set the price. Only what is on the shelf is sold."],
+		"Na loja, clique na estante. Arraste os produtos para as vagas (cabem 5 de cada) e ajuste o preço. Só o que está na estante é vendido.",
+		"In the shop, click the shelf. Drag goods onto the slots (each holds 5) and set the price. Only what is on the shelf is sold."],
 	["À tarde, os clientes", "Afternoon: the customers",
 		"Abra a loja. Os clientes chegam um a um: proponha um preço ou deixe o cliente ir. A confiança da vila, nos corações do alto, mostra como você está indo.",
 		"Open the shop. Customers arrive one by one: propose a price or let them go. The village's trust, the hearts at the top, shows how you are doing."],
@@ -1068,7 +1068,7 @@ func _render() -> void:
 	if Chain.login_gate() != "":
 		Game.park_for_login()   # a saved game must not open past the sign-in
 	if Game.s["phase"] == "morning" and _last_phase != "morning":
-		morning_room = "stock"
+		morning_room = "shop"
 		shelf_focus = false
 		shelf_sel = -1
 	_last_phase = Game.s["phase"]
