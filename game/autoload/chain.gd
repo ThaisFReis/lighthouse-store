@@ -408,6 +408,7 @@ func verify_code(code: String) -> void:
 func sign_out() -> void:
 	if web_ready:
 		JavaScriptBridge.eval("window.StellarWorld.signOut()", true)
+		_poll = 0.5   # read the page's new state soon, so the title shows the sign-in without a long wait
 
 
 ## "GCGEJ5…W4R4D": enough to recognise the account without filling the screen.

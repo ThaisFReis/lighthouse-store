@@ -111,11 +111,22 @@ func _initialize() -> void:
 		check(who != null and who.text.find("GCGEJ5…W4R4D") >= 0, "Details shows the short address (%s)" % lang)
 		check(main.find_child("SignOut", true, false) != null and main.find_child("SignInGoogle", true, false) == null, "Details offers sign out (%s)" % lang)
 		main.show_details = false
+		# a sign-out button in plain view on the title, and in the menu during the game
+		main._render()
+		await process_frame
+		check(main.find_child("SignOutTitle", true, false) != null, "the title offers Sign out without opening Details (%s)" % lang)
+		main._toggle_menu()
+		await process_frame
+		check(main.find_child("MenuSignOut", true, false) != null and main.find_child("MenuAccount", true, false) != null, "the menu shows the account and Sign out (%s)" % lang)
+		main.find_child("MenuSignOut", true, false).pressed.emit()
+		await process_frame
+		check(game.s["phase"] == "title" and (main.menu_layer == null or not is_instance_valid(main.menu_layer) or main.menu_layer.is_queued_for_deletion()), "Sign out closes the menu and goes to the title (%s)" % lang)
 		# no way to sign in here (Pollar did not start): the guest key plays
 		chain.web = {"auth": {"available": false, "checked": true, "mode": "guest", "step": "idle"}}
 		main._render()
 		await process_frame
 		check(main.find_child("LoginPanel", true, false) == null and _has_button(main, [play_words[0]]), "without Pollar the guest can play (%s)" % lang)
+		check(main.find_child("SignOutTitle", true, false) == null, "a guest has no Sign out (%s)" % lang)
 	print("account_test: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures > 0 else 0)
 
