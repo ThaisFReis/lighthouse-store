@@ -345,6 +345,8 @@ func refresh_web() -> void:
 	if typeof(data) == TYPE_DICTIONARY:
 		web = data
 		web_stamp = Time.get_unix_time_from_system()
+		if market_enabled():
+			load("res://scripts/quay_market.gd").sync()
 		updated.emit()
 
 
@@ -402,3 +404,71 @@ func short_address(a: String) -> String:
 
 func web_error() -> String:
 	return str(web.get("error", ""))
+
+
+# ---------- quay market between players (T-068) ----------
+# The page reads the `market` contract's open book and writes posts, accepts and cancels. The contract records who
+# offered what; goods and coins stay in each player's save (QuayMarket holds them while an offer is open).
+
+func _market() -> Dictionary:
+	var m = web.get("market", {})
+	return m if typeof(m) == TYPE_DICTIONARY else {}
+
+
+## True when the player is on the testnet backend and the page knows the market contract.
+func market_enabled() -> bool:
+	return backend == "testnet" and bool(_market().get("enabled", false))
+
+
+func market_book() -> Array:
+	var b = _market().get("book", [])
+	return b if typeof(b) == TYPE_ARRAY else []
+
+
+## The offers this player watches (own posts and own accepts), by id, as the contract has them now.
+func market_watched() -> Dictionary:
+	var w = _market().get("watched", {})
+	return w if typeof(w) == TYPE_DICTIONARY else {}
+
+
+## The outcome of each write the game asked for, by the key the game gave it: {pending} or {ok, id} or {ok: false, error}.
+func market_results() -> Dictionary:
+	var r = _market().get("results", {})
+	return r if typeof(r) == TYPE_DICTIONARY else {}
+
+
+func market_ledger() -> int:
+	return int(_market().get("ledger", 0))
+
+
+func market_error() -> String:
+	return str(_market().get("error", ""))
+
+
+func player_address() -> String:
+	return str(web.get("player", ""))
+
+
+func market_post(key: String, side: int, good_index: int, qty: int, unit: int) -> void:
+	if web_ready:
+		JavaScriptBridge.eval("window.StellarWorld.marketPost(%s, %d, %d, %d, %d)" % [JSON.stringify(key), side, good_index, qty, unit], true)
+
+
+func market_accept(key: String, id: String) -> void:
+	if web_ready:
+		JavaScriptBridge.eval("window.StellarWorld.marketAccept(%s, %s)" % [JSON.stringify(key), JSON.stringify(id)], true)
+
+
+func market_cancel(key: String, id: String) -> void:
+	if web_ready:
+		JavaScriptBridge.eval("window.StellarWorld.marketCancel(%s, %s)" % [JSON.stringify(key), JSON.stringify(id)], true)
+
+
+func market_watch(ids: Array) -> void:
+	if web_ready:
+		JavaScriptBridge.eval("window.StellarWorld.marketWatch(%s)" % JSON.stringify(",".join(ids)), true)
+
+
+func market_ack(key: String) -> void:
+	if web_ready:
+		JavaScriptBridge.eval("window.StellarWorld.marketAck(%s)" % JSON.stringify(key), true)

@@ -71,6 +71,13 @@ var stock_row: HBoxContainer
 var content: Control
 var wait_label: Label
 var use_testnet_choice := false
+const QuayMarket := preload("res://scripts/quay_market.gd")
+var market_tab := "village"    # the quay market: "village" (simulated villagers), "players" (real offers) or "post" (the form)
+var mk_side := 0               # the form: 0 sell, 1 buy
+var mk_good := ""
+var mk_qty := 1
+var mk_price := 3
+var _mk_sig := ""              # what the players' tab last showed, so a refresh re-draws only when it changed
 var show_details := false
 var compact := false
 var vw := 1280.0
@@ -260,6 +267,10 @@ func _on_chain_updated() -> void:
 		_render()
 	elif Chain.backend == "testnet" and Game.s["phase"] in ["summary", "epilogue"]:
 		_render()
+	elif Game.s["phase"] == "afternoon" and Chain.market_enabled() and not Game.customers_left() and market_tab != "village":
+		var sig := JSON.stringify([Chain.market_book(), Chain.market_ledger() / 60, QuayMarket.own().size(), Game.s["cash"]])
+		if sig != _mk_sig:
+			_render()
 
 
 # ---------- theme and small builders ----------
@@ -3456,10 +3467,39 @@ func _sale_feedback(gain: int) -> void:
 func _market_card(v: VBoxContainer) -> void:
 	var board := _plank(Color(0.5, 0.42, 0.38))
 	board.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	var pv := _vbox(10)
+	var pv := _vbox(8)
 	board.add_child(pv)
-	pv.add_child(_label(Loc.p("Mercado do cais", "Quay market"), 22, Color("ffd9a0")))
-	pv.add_child(_label(Loc.p("Ofertas simuladas. Na versão com contrato, elas vêm de outros jogadores pelo livro de ofertas da Stellar.", "Simulated offers. With the contract version, these come from other players through the Stellar order book."), 14, Color("e8c98d")))
+	var head := _hbox(14)
+	head.add_child(_label(Loc.p("Mercado do cais", "Quay market"), 22, Color("ffd9a0")))
+	head.add_child(_spacer())
+	for t in [["village", Loc.p("Vila", "Village")], ["players", Loc.p("Jogadores", "Players")]]:
+		var tb := _button(t[1], _set_market_tab.bind(t[0]), market_tab == t[0] or (t[0] == "players" and market_tab == "post"), 120)
+		tb.name = "MarketTab_" + t[0]
+		head.add_child(tb)
+	pv.add_child(head)
+	if market_tab == "village":
+		_market_village(pv)
+	elif market_tab == "players":
+		_market_players(pv)
+	else:
+		_market_form(pv)
+	var foot := _hbox()
+	foot.add_child(_spacer())
+	var wn := _wood_button(Loc.p("Esperar a noite", "Wait for night"), Game.end_afternoon, 260, 22)
+	wn.name = "WaitNight"
+	foot.add_child(wn)
+	pv.add_child(foot)
+	v.add_child(board)
+
+
+func _set_market_tab(tab: String) -> void:
+	market_tab = tab
+	_render()
+
+
+## The simulated villagers: always there, with or without other players (INV-13), and marked as simulated.
+func _market_village(pv: VBoxContainer) -> void:
+	pv.add_child(_label(Loc.p("Ofertas simuladas dos moradores: estão sempre aqui, mesmo sem outros jogadores.", "Simulated offers from the villagers: always here, even when no other player is online."), 14, Color("e8c98d")))
 	var cols := _hbox(18)
 	var sells := _vbox(8)
 	sells.name = "MarketSells"
@@ -3489,13 +3529,6 @@ func _market_card(v: VBoxContainer) -> void:
 		lg.add_child(_label(sv[1], 15, Color("e8c98d"), false))
 		legend.add_child(lg)
 	pv.add_child(legend)
-	var foot := _hbox()
-	foot.add_child(_spacer())
-	var wn := _wood_button(Loc.p("Esperar a noite", "Wait for night"), Game.end_afternoon, 260, 22)
-	wn.name = "WaitNight"
-	foot.add_child(wn)
-	pv.add_child(foot)
-	v.add_child(board)
 
 
 func _market_head(arrow: String, text: String) -> Control:
@@ -3511,54 +3544,258 @@ func _market_head(arrow: String, text: String) -> Control:
 
 
 ## One offer as a hanging wooden card: the good, who offers what, the total and unit price, a verdict seal, and Accept.
-func _offer_card(i: int, o: Dictionary) -> Control:
+## `names` are the node names ("OfferCard%d" style) so tests and the two kinds of offer do not clash.
+func _offer_view(names: Array, good: String, qty: int, unit: int, who: String, tag: String, kind: String, done: bool, can: bool, accept: Callable) -> Control:
 	var card := PanelContainer.new()
-	card.name = "OfferCard%d" % i
+	card.name = names[0]
 	var sb := StyleBoxTexture.new()
 	sb.texture = load("res://assets/ui/market_card.png")
 	sb.set_texture_margin_all(34)
 	sb.content_margin_left = 40
 	sb.content_margin_right = 40
-	sb.content_margin_top = 30
-	sb.content_margin_bottom = 34
-	sb.modulate_color = Color(1, 1, 1, 0.55) if o["done"] else Color.WHITE
+	sb.content_margin_top = 26
+	sb.content_margin_bottom = 30
+	sb.modulate_color = Color(1, 1, 1, 0.55) if done else Color.WHITE
 	card.add_theme_stylebox_override("panel", sb)
 	var row := _hbox(12)
 	card.add_child(row)
-	row.add_child(GoodIcon.new(o["good"], 40))
+	row.add_child(GoodIcon.new(good, 40))
 	var col := _vbox(2)
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var peer: String = Loc.s(Content.PEERS[o["peer"]])
-	col.add_child(_label(peer, 17, Color("ffd9a0")))
-	var total: int = o["unit"] * o["qty"]
-	col.add_child(_label(Content.good_qty(o["good"], o["qty"]) + " · " + Loc.p("%d moedas", "%d coins") % total, 17, CREAM))
-	var sub := Loc.p("%s por unidade", "%s per unit") % _fmt(o["unit"])
-	if o["good"] == Game.scarce_good():
+	var who_label := _label(who, 17, Color("ffd9a0"))
+	who_label.name = "Who" + str(names[0])
+	col.add_child(who_label)
+	var total: int = unit * qty
+	col.add_child(_label(Content.good_qty(good, qty) + " · " + Loc.p("%d moedas", "%d coins") % total, 17, CREAM))
+	var sub := Loc.p("%s por unidade", "%s per unit") % _fmt(unit)
+	if good == Game.scarce_good():
 		sub += " · " + Loc.p("falta no cais", "short at the quay")
-	col.add_child(_label(sub, 14, Color("e8c98d")))
+	var tag_label := _label(sub + " · " + tag, 14, Color("e8c98d"))
+	tag_label.name = "Tag" + str(names[0])
+	col.add_child(tag_label)
 	row.add_child(col)
 	# the seal: for an offer to buy, the price against your cost; for an offer to sell, the price against the supplier's
 	var verdict := "ok"
-	if o["kind"] == "buy":
-		verdict = Game.price_verdict(o["good"], o["unit"])
+	if kind == "buy":
+		verdict = Game.price_verdict(good, unit)
 	else:
-		var sup := Game.supplier_price(o["good"])
-		verdict = "good" if o["unit"] < sup - 0.001 else ("ok" if o["unit"] <= sup + 0.001 else "bad")
+		var sup := Game.supplier_price(good)
+		verdict = "good" if unit < sup - 0.001 else ("ok" if unit <= sup + 0.001 else "bad")
 	var seal := TextureRect.new()
-	seal.name = "Seal%d" % i
+	seal.name = names[1]
 	seal.texture = load("res://assets/ui/market_seal_%s.png" % verdict)
 	seal.custom_minimum_size = Vector2(46, 46)
 	seal.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	seal.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	seal.tooltip_text = Loc.p("Preço contra %s: %s", "Price against %s: %s") % [Loc.p("o seu custo", "your cost") if o["kind"] == "buy" else Loc.p("o fornecedor", "the supplier"), {"good": Loc.p("bom", "good"), "ok": Loc.p("razoável", "fair"), "bad": Loc.p("ruim", "poor")}[verdict]]
+	seal.tooltip_text = Loc.p("Preço contra %s: %s", "Price against %s: %s") % [Loc.p("o seu custo", "your cost") if kind == "buy" else Loc.p("o fornecedor", "the supplier"), {"good": Loc.p("bom", "good"), "ok": Loc.p("razoável", "fair"), "bad": Loc.p("ruim", "poor")}[verdict]]
 	seal.mouse_filter = Control.MOUSE_FILTER_PASS
 	row.add_child(seal)
-	var lbl := Loc.p("Aceitar", "Accept") if not o["done"] else Loc.p("Feito", "Done")
-	var b := _wood_button(lbl, Game.take_offer.bind(i), 128, 20)
-	b.name = "Accept%d" % i
-	b.disabled = not Game.can_take_offer(o)
+	var b := _wood_button(Loc.p("Aceitar", "Accept") if not done else Loc.p("Feito", "Done"), accept, 128, 20)
+	b.name = names[2]
+	b.disabled = not can
 	row.add_child(b)
 	return card
+
+
+func _offer_card(i: int, o: Dictionary) -> Control:
+	var who := Loc.s(Content.PEERS[o["peer"]])
+	return _offer_view(["OfferCard%d" % i, "Seal%d" % i, "Accept%d" % i], o["good"], o["qty"], o["unit"], who, Loc.p("simulado", "simulated"), o["kind"], o["done"], Game.can_take_offer(o), Game.take_offer.bind(i))
+
+
+## Offers of real players on the testnet book, with the same card, marked as real players.
+func _player_offer_card(o: Dictionary) -> Control:
+	var id := str(o["id"])
+	var kind := "sell" if int(o["side"]) == QuayMarket.SELLS else "buy"
+	var who := Loc.p("Jogador ", "Player ") + Chain.short_address(str(o["poster"]))
+	return _offer_view(["PlayerOffer" + id, "PlayerSeal" + id, "PlayerAccept" + id], QuayMarket.good_of(o), int(o["qty"]), int(o["unit"]), who, Loc.p("jogador real", "real player"), kind, false, QuayMarket.can_accept(o), _accept_player_offer.bind(o))
+
+
+func _accept_player_offer(o: Dictionary) -> void:
+	QuayMarket.accept(o)
+	_render()
+
+
+const MARKET_ROWS := 2   # offers shown per column; the rest are counted
+
+
+func _market_players(pv: VBoxContainer) -> void:
+	if not Chain.market_enabled():
+		var off := _label(Loc.p("As ofertas de outros jogadores aparecem aqui quando você joga online, na testnet da Stellar. Os moradores continuam na aba Vila.", "Offers from other players appear here when you play online, on the Stellar testnet. The villagers stay in the Village tab."), 16, CREAM)
+		off.name = "PlayersOffline"
+		pv.add_child(off)
+		return
+	pv.add_child(_label(Loc.p("Ofertas reais, publicadas por outros jogadores no contrato do mercado (testnet, sem valor real). Cada troca é registrada na cadeia; as moedas e os bens ficam no jogo de cada um.", "Real offers posted by other players on the market contract (testnet, no real value). Each trade is recorded on the chain; coins and goods stay in each player's game."), 14, Color("e8c98d")))
+	var cols := _hbox(18)
+	var any := false
+	for side in [QuayMarket.SELLS, QuayMarket.WANTS]:
+		var col := _vbox(8)
+		col.name = "PlayerSells" if side == QuayMarket.SELLS else "PlayerBuys"
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_child(_market_head("market_arrow_buy" if side == QuayMarket.SELLS else "market_arrow_sell", Loc.p("Vendem para você", "Sell to you") if side == QuayMarket.SELLS else Loc.p("Compram de você", "Buy from you")))
+		var list: Array = QuayMarket.offers(side)
+		for k in mini(MARKET_ROWS, list.size()):
+			col.add_child(_player_offer_card(list[k]))
+			any = true
+		if list.size() > MARKET_ROWS:
+			col.add_child(_label(Loc.p("+ %d ofertas", "+ %d more offers") % (list.size() - MARKET_ROWS), 14, Color("e8c98d")))
+		cols.add_child(col)
+	pv.add_child(cols)
+	if not any:
+		var none := _label(Loc.p("Nenhum jogador tem uma oferta aberta agora. Publique a sua: quem entrar depois a verá.", "No player has an open offer right now. Post yours: whoever comes next will see it."), 16, CREAM)
+		none.name = "PlayersEmpty"
+		pv.add_child(none)
+	_own_offers(pv)
+	var err := Chain.market_error()
+	if err != "":
+		pv.add_child(_label(Loc.p("Não consegui ler o mercado agora; tento de novo em instantes.", "Could not read the market just now; trying again shortly."), 14, Color("e8a090")))
+	_mk_sig = JSON.stringify([Chain.market_book(), Chain.market_ledger() / 60, QuayMarket.own().size(), Game.s["cash"]])
+
+
+## The player's own open offers, each with its state and a way to withdraw it, and the button that opens the form.
+func _own_offers(pv: VBoxContainer) -> void:
+	var box := _vbox(4)
+	box.name = "OwnOffers"
+	var mine: Array = QuayMarket.own()
+	for e in mine:
+		var rec: Dictionary = e["rec"]
+		var r := _hbox(10)
+		var verb := Loc.p("Vende", "Selling") if int(rec["side"]) == QuayMarket.SELLS else Loc.p("Compra", "Buying")
+		var state := ""
+		match str(e["state"]):
+			"waiting":
+				state = Loc.p("enviando…", "sending…")
+			"withdrawing":
+				state = Loc.p("retirando…", "withdrawing…")
+			_:
+				state = Loc.p("aberta", "open")
+		var line := _label("%s %s · %d × %d = %s · %s" % [verb, Content.good_qty(str(rec["good"]), int(rec["qty"])), int(rec["qty"]), int(rec["unit"]), Loc.p("%d moedas", "%d coins") % (int(rec["qty"]) * int(rec["unit"])), state], 16, CREAM)
+		line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		r.add_child(line)
+		if str(e["state"]) == "open":
+			var cb := _button(Loc.p("Retirar", "Withdraw"), _withdraw_offer.bind(str(e["id"])), false, 110)
+			cb.name = "Withdraw" + str(e["id"])
+			r.add_child(cb)
+		box.add_child(r)
+	if mine.is_empty():
+		box.add_child(_label(Loc.p("Você não tem ofertas abertas.", "You have no open offers."), 15, Color("e8c98d")))
+	var row := _hbox(12)
+	var post := _wood_button(Loc.p("Publicar oferta", "Post an offer"), _open_market_form, 230, 20)
+	post.name = "PostOffer"
+	post.disabled = QuayMarket.open_count() >= QuayMarket.MAX_OPEN
+	row.add_child(post)
+	if post.disabled:
+		row.add_child(_label(Loc.p("No máximo %d ofertas abertas.", "At most %d open offers.") % QuayMarket.MAX_OPEN, 14, Color("e8c98d")))
+	box.add_child(row)
+	pv.add_child(box)
+
+
+func _withdraw_offer(id: String) -> void:
+	QuayMarket.cancel(id)
+	_render()
+
+
+func _open_market_form() -> void:
+	market_tab = "post"
+	mk_side = 0
+	mk_good = ""
+	mk_qty = 1
+	_set_form_defaults()
+	_render()
+
+
+## The goods the form can name: for a sale, what is in stock; for a purchase, the whole shop catalogue.
+func _form_goods() -> Array:
+	if mk_side == QuayMarket.SELLS:
+		return Content.CATALOGUE.filter(func(g): return int(Game.s["stock"].get(g, 0)) > 0)
+	return Game.shop_goods()
+
+
+func _set_form_defaults() -> void:
+	var goods := _form_goods()
+	if not goods.has(mk_good):
+		mk_good = goods[0] if not goods.is_empty() else ""
+	if mk_good != "":
+		mk_price = clampi(Game.market_price(mk_good), 1, QuayMarket.MAX_PRICE)
+		mk_qty = clampi(mk_qty, 1, mk_max_qty())
+
+
+func mk_max_qty() -> int:
+	if mk_side == QuayMarket.SELLS and mk_good != "":
+		return clampi(int(Game.s["stock"].get(mk_good, 0)), 1, QuayMarket.MAX_QTY)
+	return QuayMarket.MAX_QTY
+
+
+func _form_set_side(side: int) -> void:
+	mk_side = side
+	mk_good = ""
+	_set_form_defaults()
+	_render()
+
+
+func _form_cycle_good(delta: int) -> void:
+	var goods := _form_goods()
+	if goods.is_empty():
+		return
+	mk_good = goods[posmod(goods.find(mk_good) + delta, goods.size())]
+	_set_form_defaults()
+	_render()
+
+
+func _form_change(what: String, delta: int) -> void:
+	if what == "qty":
+		mk_qty = clampi(mk_qty + delta, 1, mk_max_qty())
+	else:
+		mk_price = clampi(mk_price + delta, 1, QuayMarket.MAX_PRICE)
+	_render()
+
+
+func _form_publish() -> void:
+	if QuayMarket.post(mk_side, mk_good, mk_qty, mk_price):
+		market_tab = "players"
+	_render()
+
+
+func _market_form(pv: VBoxContainer) -> void:
+	if mk_good == "":
+		_set_form_defaults()
+	var form := _vbox(8)
+	form.name = "OfferForm"
+	form.custom_minimum_size.x = 560
+	form.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	form.add_child(_label(Loc.p("Publicar uma oferta", "Post an offer"), 20, CREAM))
+	var sides := _hbox(10)
+	for sd in [[QuayMarket.SELLS, Loc.p("Quero vender", "I want to sell")], [QuayMarket.WANTS, Loc.p("Quero comprar", "I want to buy")]]:
+		var sb := _button(sd[1], _form_set_side.bind(sd[0]), mk_side == sd[0], 190)
+		sb.name = "FormSide%d" % sd[0]
+		sides.add_child(sb)
+	form.add_child(sides)
+	if mk_good == "":
+		form.add_child(_label(Loc.p("Você não tem nada em estoque para vender.", "You have nothing in stock to sell."), 16, CREAM))
+	else:
+		var goods := _form_goods()
+		form.add_child(_stepper_row(Loc.p("Bem", "Good"), Content.good_name(mk_good, 1), _form_cycle_good.bind(-1), goods.size() < 2, _form_cycle_good.bind(1), goods.size() < 2))
+		form.add_child(_stepper_row(Loc.p("Quantidade", "Quantity"), str(mk_qty), _form_change.bind("qty", -1), mk_qty <= 1, _form_change.bind("qty", 1), mk_qty >= mk_max_qty()))
+		form.add_child(_stepper_row(Loc.p("Preço por unidade", "Price per unit"), str(mk_price), _form_change.bind("price", -1), mk_price <= 1, _form_change.bind("price", 1), mk_price >= QuayMarket.MAX_PRICE))
+		var total := mk_qty * mk_price
+		var held := Loc.p("%s", "%s") % Content.good_qty(mk_good, mk_qty) if mk_side == QuayMarket.SELLS else Loc.p("%d moedas", "%d coins") % total
+		form.add_child(_label(Loc.p("Você recebe %d moedas se alguém aceitar. Fica reservado até lá: %s.", "You receive %d coins if someone accepts. Held until then: %s.") % [total, held] if mk_side == QuayMarket.SELLS else Loc.p("Você paga %d moedas se alguém aceitar. Fica reservado até lá: %s.", "You pay %d coins if someone accepts. Held until then: %s.") % [total, held], 15, Color("e8c98d")))
+		form.add_child(_label(Loc.p("Referência: mercado %d · seu custo %s · fornecedor %s", "Reference: market %d · your cost %s · supplier %s") % [Game.market_price(mk_good), _fmt(Game.price_floor(mk_good)), _fmt(Game.supplier_price(mk_good))], 14, Color("e8c98d")))
+	var why := QuayMarket.why_not_post(mk_side, mk_good, mk_qty, mk_price) if mk_good != "" else "stock"
+	if why != "":
+		var texts := {"offline": Loc.p("Entre online para publicar.", "Go online to post."), "limit": Loc.p("Você já tem %d ofertas abertas.", "You already have %d open offers.") % QuayMarket.MAX_OPEN, "stock": Loc.p("Falta estoque.", "Not enough stock."), "coins": Loc.p("Faltam moedas para reservar.", "Not enough coins to hold."), "qty": Loc.p("Quantidade de 1 a %d.", "Quantity from 1 to %d.") % QuayMarket.MAX_QTY, "price": Loc.p("Preço de 1 a %d.", "Price from 1 to %d.") % QuayMarket.MAX_PRICE, "good": ""}
+		var wl := _label(str(texts.get(why, "")), 15, Color("e8a090"))
+		wl.name = "FormWhy"
+		form.add_child(wl)
+	var btns := _hbox(12)
+	var pub := _wood_button(Loc.p("Publicar", "Post"), _form_publish, 200, 20)
+	pub.name = "FormPublish"
+	pub.disabled = why != ""
+	btns.add_child(pub)
+	var back := _wood_button(Loc.p("Voltar", "Back"), _set_market_tab.bind("players"), 160, 20)
+	back.name = "FormBack"
+	btns.add_child(back)
+	form.add_child(btns)
+	pv.add_child(form)
 
 
 # ---------- night ----------

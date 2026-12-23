@@ -180,6 +180,16 @@ func _commit() -> void:
 	changed.emit()
 
 
+## Saves and tells the screens; for the parts of the game that live in their own script (the quay market).
+func commit() -> void:
+	_commit()
+
+
+## "3 breads" in both languages: {pt, en}.
+func quantity_text(good: String, qty: int) -> Dictionary:
+	return _both(good, qty)
+
+
 # ---------- seasons and days ----------
 
 func start_season(rng_seed: int = 0) -> void:
@@ -954,6 +964,39 @@ func take_offer(i: int) -> void:
 		add_log("Vendeu %s a %s por %d moedas." % [q["pt"], peer["pt"], total], "Sold %s to %s for %d coins." % [q["en"], peer["en"], total])
 	o["done"] = true
 	_commit()
+
+
+## Takes goods and coins out of the player's hands while a trade with another player is open (T-068). Returns what was
+## held (to give back or to settle), or {} when the player does not have it. Nothing changes in that case.
+func market_hold(good: String, qty: int, coins: int) -> Dictionary:
+	if coins < 0 or qty < 0 or coins > int(s["cash"]):
+		return {}
+	if qty > 0 and int(s["stock"].get(good, 0)) < qty:
+		return {}
+	var cost := 0.0
+	if qty > 0:
+		cost = avg_cost(good) * qty
+		_stock_out(good, qty)
+	s["cash"] -= coins
+	return {"good": good, "qty": qty, "coins": coins, "cost": cost}
+
+
+## Gives back what market_hold took, at the cost it had.
+func market_release(held: Dictionary) -> void:
+	if int(held.get("qty", 0)) > 0:
+		_stock_in(str(held["good"]), int(held["qty"]), float(held.get("cost", 0.0)))
+	s["cash"] += int(held.get("coins", 0))
+
+
+## Goods that arrive from a trade with another player, bought for `paid` coins in all.
+func market_receive_goods(good: String, qty: int, paid: int) -> void:
+	_stock_in(good, qty, float(paid))
+
+
+## Coins that arrive from selling goods to another player; they count in the day's sales list.
+func market_receive_coins(good: String, qty: int, coins: int) -> void:
+	s["cash"] += coins
+	_count_sale(good, qty, coins)
 
 
 func _count_sale(good: String, qty: int, coins: int) -> void:
