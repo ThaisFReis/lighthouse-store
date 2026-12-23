@@ -136,7 +136,12 @@ game rule.
 - **Villagers, customers and the Tide Broker**: scripted characters, not players. The village
   works and the Village Fund are simulated (villagers add coins on a fixed rule); the group pot
   dividend is a game rule paid by the game, not by other players.
-- **Market peers**: the afternoon "other shops" offers are simulated.
+- **Market peers**: the afternoon "Village" tab of the quay market shows simulated offers from the villagers; they are
+  always there and labelled "simulated". The "Players" tab shows offers from other players on the `market` contract
+  (testnet). The contract only records who offered what and who took it; coins and goods are not on the chain, they stay
+  in each player's save, and the game holds them while an offer is open. A trade can be taken by anyone, so the
+  counterparty can be a guest key made for a test: there is no identity check and no real value. Trades are asynchronous:
+  the poster is paid when they next open the game.
 - **Financial products**: vaults, the term vault and the pot are game mechanics with compressed
   rates. They are not real products, rates or advice.
 - **Guest key**: throw-away key, no passkeys, no fee relayer.

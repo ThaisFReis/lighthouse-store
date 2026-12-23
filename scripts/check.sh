@@ -64,6 +64,8 @@ step "G6ag weeks test"            "$GODOT" --headless --path game --script res:/
 step "G6ah weeks screen test"     "$GODOT" --headless --path game --script res://tests/weeks_ui_test.gd
 step "G6ai inauguration test"      "$GODOT" --headless --path game --script res://tests/inauguration_test.gd
 step "G6aj 21-day simulation"       "$GODOT" --headless --path game --script res://tests/sim21_test.gd
+step "G6ao Quay market rules"  "$GODOT" --headless --path game --script res://tests/quay_market_test.gd
+step "G6ap Quay market screen" "$GODOT" --headless --path game --script res://tests/quay_market_ui_test.gd
 step "G6an Account block"  "$GODOT" --headless --path game --script res://tests/account_test.gd
 step "G6am Epilogue choices ledger" "$GODOT" --headless --path game --script res://tests/ledger_test.gd
 step "G6al Notebook facts" "$GODOT" --headless --path game --script res://tests/notebook_facts_test.gd
@@ -76,7 +78,7 @@ step "G6ze shop layers"      "$GODOT" --headless --path game --script res://test
 step "G6zf decor overlap"    "$GODOT" --headless --path game --script res://tests/decor_overlap_test.gd
 step "G6zg boot splash"       "$GODOT" --headless --path game --script res://tests/boot_splash_test.gd
 step "G7 web export"       bash -c "d=\$(mktemp -d) && $GODOT --headless --path game --export-release Web \$d/index.html >/dev/null 2>&1 && test -f \$d/index.wasm"
-step "G8 ops and bridge"   bash -c 'cd ops && npm ci --ignore-scripts >/dev/null 2>&1 && node --check keeper.mjs && node --check season.mjs && node --check test-bridge.mjs && node --check ../web/chain.js && node --check test-account.mjs && node test-vector.mjs && node test-decor.mjs && node test-season.mjs && node test-account.mjs'
+step "G8 ops and bridge"   bash -c 'cd ops && npm ci --ignore-scripts >/dev/null 2>&1 && node --check keeper.mjs && node --check season.mjs && node --check test-bridge.mjs && node --check ../web/chain.js && node --check test-account.mjs && node test-vector.mjs && node test-decor.mjs && node test-season.mjs && node test-account.mjs && node test-market.mjs'
 step "G11 repo guards"     scripts/check_repo.sh
 
 printf '\n'
