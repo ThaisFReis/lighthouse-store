@@ -68,5 +68,15 @@ func _initialize() -> void:
 			if String(parent.get_child(i).name).begins_with("Decor_"):
 				last_decor = i
 		check(lantern.get_index() > last_decor, "the lantern is above every decoration piece")
+	# T-080: the shop door's outlines follow the door's own shape and fit its click rect
+	var dr: Rect2 = main.SHOP_DOOR
+	for part in ["soft", "bold", "mask"]:
+		var ot: Texture2D = load("res://assets/objects/outline/door_shop_%s.png" % part)
+		check(ot != null, "door_shop_%s outline exists" % part)
+		if ot != null:
+			check(absf(float(ot.get_width()) / ot.get_height() - dr.size.x / dr.size.y) < 0.01, "door_shop_%s has the aspect of SHOP_DOOR" % part)
+	var dl: Dictionary = ShopLayers.layout()["door"]
+	var door_rect := Rect2(dl["x"], dl["y"], dl["w"], dl["h"])
+	check(dr.encloses(door_rect), "the door's click rect encloses the door sprite")
 	print("shop_layers_test: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures > 0 else 0)
