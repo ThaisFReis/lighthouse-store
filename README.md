@@ -12,6 +12,8 @@ has real value: the chain part runs on **Stellar testnet only**.
   device language; Portuguese locales get pt-BR, everything else gets English; a button switches).
 - A Soroban contract keeps the **world clock**, the **shared night event** and an opt-in
   **anonymous result** on Stellar testnet.
+- A second Soroban contract, `market`, records **offers between players** in the quay market (testnet). The villagers
+  who also trade there are simulated, always present and labelled as such.
 - Playable offline: a local backend simulates the same clock and commit-reveal.
 - Live build (GitHub Pages): https://thaisfreis.github.io/lighthouse-store/ . The testnet mode only
   advances while the author's season operator is running (see "Trust model").
@@ -53,6 +55,7 @@ pay-to-skip.
 | Piece | Where |
 | --- | --- |
 | Contract (Rust, soroban-sdk 30) | `contracts/world` |
+| Market contract (offers between players) | `contracts/market`, bridge calls in `web/chain.js`, rules in `game/scripts/quay_market.gd` |
 | Game (Godot) | `game` |
 | Browser bridge to the contract | `web/chain.js` |
 | Sign-in required on the web page (Google or e-mail, Pollar wallet on testnet) | `web/chain.js`, `web/pollar.min.js`, `web/login-done.html` |
@@ -67,6 +70,24 @@ on 2026-12-17: the season opened at 18:56:36 UTC with a 30-day window of 24-hour
 v3 contracts from earlier in the week are abandoned.
 Seasons roll on the same contract: when a window ends, the operator calls `new_season`.
 
+## Quay market between players
+
+In the afternoon the quay market has two tabs. **Village** holds the three offers of simulated villagers (always there,
+labelled "simulated", so the game is fully playable with nobody else online). **Players** lists the open offers other
+players posted on the `market` contract on testnet
+(`CATGLHMDDI5LNE45PTIRUEFJCZ4PVVBMTUUGUJFYMEOEQUXYVGHVG2IS`,
+[view](https://lab.stellar.org/r/testnet/contract/CATGLHMDDI5LNE45PTIRUEFJCZ4PVVBMTUUGUJFYMEOEQUXYVGHVG2IS)), each
+labelled with the poster's short address. A player can post an offer to sell or to buy (a good, 1 to 10 units, 1 to 500
+coins each, at most three open at a time) and withdraw it; a taken offer cannot be taken again, and an offer lapses after
+about a day.
+
+The contract records who offered what and who took it. It holds no coins and no goods, so the game keeps the books:
+goods or coins are **held** in the save while an offer is open and are credited only when the chain shows the offer
+filled; a cancelled, expired or refused offer gives them back, and each offer is settled once. Trading is asynchronous:
+the poster is paid the next time they open the game. The market works only in the testnet mode (see "Run it"); in local
+mode the Players tab says so and the villagers remain.
+`node ops/test-market.mjs --live` trades between two throw-away keys on testnet and checks the refusals.
+
 ## Trust model
 
 - **One operator.** A single admin key draws every omen, knows it before the day starts, seals it
@@ -74,8 +95,11 @@ Seasons roll on the same contract: when a window ends, the operator calls `new_s
   nothing can be sealed after its day started. It does not make the operator impartial, and the
   operator can stop revealing.
 - **Anyone can read the chain.** Counts per choice and the marks summary are public.
-- **Guest key.** The browser makes a throw-away key and funds it with friendbot. There are no
-  passkeys or fee relayer.
+- **Accounts.** On the published page the player signs in and Pollar creates a testnet wallet (see "Sign-in"); a guest
+  key (throw-away, funded by friendbot) is only the fallback where signing in is impossible. There are no passkeys or
+  fee relayer.
+- **Market.** Anyone can take an offer, including a throw-away key made for a test: there is no identity check, and balances
+  stay in each player's own save, so a trade is a record both sides apply, not a settlement. Nothing of value moves.
 - **Testnet.** Coins in the game are not tokens. Nothing of value moves.
 
 ## Run it
@@ -96,7 +120,8 @@ godot --headless --path game --export-release Web ../web/index.html
 cd web && python3 -m http.server 8765    # open http://127.0.0.1:8765
 ```
 
-Choose "Details", then "Stellar testnet". The page creates a guest key in `localStorage`.
+Choose "Details", then "Stellar testnet" (the default season is the local one). On the published page the game
+opens on the sign-in; a page served from another address plays with a guest key in `localStorage`.
 
 ## Run your own season
 
@@ -162,9 +187,10 @@ game rule.
   players of season 1 receive them. They have no price and no effect on any number, and they never overlap the other
   decorations. They are recorded in the local profile file only, not on chain, so they prove nothing and a player can
   edit them.
-- **Story scenes**: the first talk scenes show the speaker's portrait where a scene picture will go
-  (placeholder art, `assets/scenes/story/<scene id>.webp` once it exists). Scenes only change a
-  relationship step and a memory; they never change the night's draw or a price.
+- **Story scenes**: each scene has its own picture (`assets/scenes/story/<scene id>.webp`). A talk with a resident
+  opens with that picture and then continues in the shop, the resident standing at the counter, line by line; scenes
+  about works and chapter closings have no speaker and use a card. Scenes only change a relationship step and a memory;
+  they never change the night's draw or a price.
 - **Art and sound**: the scenes (title, prologue, shop shelf, stock room, supplier dock, village
   works, vault, term vault, notebook desk), the character portraits and the interface pieces are
   AI-generated images (see "Art provenance"), as are the six decorations; the rest of the interface is drawn in code. There is
@@ -188,9 +214,9 @@ the game; it is a fallback, not a mode a player can choose on the published page
 
 ## What the checks are
 
-`scripts/check.sh` runs formatting, lint, build, 40 contract tests and 40 Godot test scripts with
-about 20,700 headless checks at the time of writing (4,840 of them in the smoke test, which plays 40
-random seasons, and about 11,500 in the basket test, which samples 160 seasons of customer queues). Most are range invariants of the local backend (cash never negative, the
+`scripts/check.sh` runs formatting, lint, build, the contract tests (40 for `world`, 10 for `market`), the Godot test
+scripts of headless checks (among them the smoke test, which plays 40 random seasons, and the 21-day simulation of 40
+seasons in five play styles), and the browser-bridge tests against the testnet contracts. Most are range invariants of the local backend (cash never negative, the
 commitment verifies, save/load round trips, savings never return less than the principal apart
 from the documented exit fees). They are not independent oracles and do not prove the game is
 balanced or fun. Balance was checked with scripted strategies, not with human players.
