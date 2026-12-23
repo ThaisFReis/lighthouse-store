@@ -1668,8 +1668,8 @@ const STOCK_OBJECTS := [
 ## The doors: in the stock room the door is painted in the scene (its outline sprites are named "door"),
 ## in the shop a sprite is placed over it.
 const STOCK_DOOR := Rect2(34, 301, 238, 649)
-## The shop door sprite (assets/shop/door.png, placed at the layout.json "door" rect) with a small margin for the glow.
-const SHOP_DOOR := Rect2(44, 306, 245, 640)
+## The shop door sprite (assets/shop/door.png, placed at the layout.json "door" rect) with 8 px around it for the outline (assets/objects/outline/door_shop_*, made by scripts/make_door_outline.py).
+const SHOP_DOOR := Rect2(42, 308, 249, 625)
 
 
 ## The shop scenes live in a 1280x720 box that is scaled to fit the window (never cropped, never stretched), so
@@ -1760,7 +1760,7 @@ func _screen_morning() -> void:
 			scene.add_child(clear_btn)
 		else:
 			_hotspot_shelf(scene)
-			_hotspot(scene, "", SHOP_DOOR, Loc.p("Estoque", "Stock room"), _go_room.bind("stock"), "door")
+			_hotspot(scene, "", SHOP_DOOR, Loc.p("Estoque", "Stock room"), _go_room.bind("stock"), "door_shop")
 			var open_btn := _wood_button(Loc.p("Abrir a loja", "Open the shop"), Game.open_shop, 260, 22)
 			open_btn.position = Vector2(640.0 - 130.0, 720.0 - 66.0)
 			scene.add_child(open_btn)
