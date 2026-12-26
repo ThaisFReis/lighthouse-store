@@ -30,6 +30,9 @@ var stock_bg: TextureRect
 var counter_bg: TextureRect
 var dock_bg: TextureRect
 var works_bg: TextureRect
+var bg_src := {}      # background TextureRect -> its picture ("" = the shop room composed from layers); loaded when shown
+var _bg_warm: Array = []   # hidden backgrounds that are still loaded, oldest first
+const BG_WARM := 2         # how many hidden backgrounds stay loaded, so going back is instant
 var room_bgs := {}   # vault, term, ledger: full-screen scenes of the stock-room objects
 var scene_box: Control          # the fitted 1280x720 box holding the morning scene's objects
 var dock_kind := "greet"      # which kind of line the sailor says now (T-027)
@@ -100,7 +103,7 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_fit_scene_box.call_deferred)
 	RenderingServer.set_default_clear_color(Color("3a2f2c"))
 	title_bg = TextureRect.new()
-	title_bg.texture = load("res://assets/scenes/title_bg.png")
+	bg_src[title_bg] = "res://assets/scenes/title_bg.png"
 	title_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	title_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	title_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -124,7 +127,7 @@ func _ready() -> void:
 	bg_fill.visible = false
 	add_child(bg_fill)
 	shop_bg = TextureRect.new()
-	shop_bg.texture = _shop_texture()
+	bg_src[shop_bg] = ""   # "" = the room composed from layers
 	shop_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	shop_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	shop_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -132,7 +135,7 @@ func _ready() -> void:
 	shop_bg.visible = false
 	add_child(shop_bg)
 	stock_bg = TextureRect.new()
-	stock_bg.texture = _tex("res://assets/scenes/stock_room.webp")
+	bg_src[stock_bg] = "res://assets/scenes/stock_room.webp"
 	stock_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	stock_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	stock_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -140,7 +143,6 @@ func _ready() -> void:
 	stock_bg.visible = false
 	add_child(stock_bg)
 	counter_bg = TextureRect.new()
-	counter_bg.texture = _tex("res://assets/scenes/counter_scene.webp")
 	counter_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	counter_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	counter_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -148,7 +150,7 @@ func _ready() -> void:
 	counter_bg.visible = false
 	add_child(counter_bg)
 	dock_bg = TextureRect.new()
-	dock_bg.texture = _tex("res://assets/scenes/supplier_dock.webp")
+	bg_src[dock_bg] = "res://assets/scenes/supplier_dock.webp"
 	dock_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	dock_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	dock_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -156,7 +158,7 @@ func _ready() -> void:
 	dock_bg.visible = false
 	add_child(dock_bg)
 	works_bg = TextureRect.new()
-	works_bg.texture = _tex("res://assets/scenes/works_site.webp")
+	bg_src[works_bg] = "res://assets/scenes/works_site.webp"
 	works_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	works_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	works_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -165,7 +167,7 @@ func _ready() -> void:
 	add_child(works_bg)
 	for rb in ["vault", "term", "ledger"]:
 		var bgr := TextureRect.new()
-		bgr.texture = _tex("res://assets/scenes/%s.webp" % {"vault": "vault_room", "term": "term_room", "ledger": "notebook_desk"}[rb])
+		bg_src[bgr] = "res://assets/scenes/%s.webp" % {"vault": "vault_room", "term": "term_room", "ledger": "notebook_desk"}[rb]
 		bgr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		bgr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		bgr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -994,29 +996,46 @@ func _build_stock_strip() -> void:
 
 
 ## The darkened, enlarged copy of whichever room picture is showing (see `bg_fill`).
+## Shows or hides a background. A picture is loaded the first time it is shown; hidden ones stay loaded only while they
+## are among the last BG_WARM, so the eight big room pictures are not all in memory at once.
+func _bg_show(rect: TextureRect, on: bool) -> void:
+	rect.visible = on
+	if on:
+		_bg_warm.erase(rect)
+		if rect.texture == null and bg_src.has(rect):
+			var path: String = bg_src[rect]
+			rect.texture = _shop_texture() if path == "" else load(path)
+	elif rect.texture != null and not _bg_warm.has(rect):
+		_bg_warm.append(rect)
+		while _bg_warm.size() > BG_WARM:
+			var old: TextureRect = _bg_warm.pop_front()
+			if not old.visible:
+				old.texture = null
+
+
 func _update_bg_fill() -> void:
 	var src: TextureRect = null
 	for b in [shop_bg, stock_bg, counter_bg, dock_bg, works_bg] + room_bgs.values():
 		if b != null and b.visible:
 			src = b
 	bg_fill.visible = src != null
-	if src != null:
-		bg_fill.texture = src.texture
+	bg_fill.texture = src.texture if src != null else null   # no copy kept of a picture that is no longer shown
 
 
 func _refresh_chrome() -> void:
 	var ph: String = Game.s["phase"]
 	_layout_chrome()
-	title_bg.visible = ph == "title"
+	_bg_show(title_bg, ph == "title")
 	prologue_bg.visible = ph == "prologue"
-	shop_bg.visible = ph == "morning" and morning_room == "shop"
+	if ph != "prologue":
+		prologue_bg.texture = null
+	_bg_show(shop_bg, ph == "morning" and morning_room == "shop")
 	_apply_focus_zoom()
-	stock_bg.visible = ph == "morning" and morning_room == "stock"
-	dock_bg.visible = ph == "morning" and morning_room == "dock"
-	works_bg.visible = ph == "morning" and morning_room == "works"
+	_bg_show(stock_bg, ph == "morning" and morning_room == "stock")
+	_bg_show(dock_bg, ph == "morning" and morning_room == "dock")
+	_bg_show(works_bg, ph == "morning" and morning_room == "works")
 	for rb in room_bgs:
-		room_bgs[rb].visible = ph == "morning" and morning_room == rb
-	counter_bg.visible = _stage_mode()
+		_bg_show(room_bgs[rb], ph == "morning" and morning_room == rb)
 	if _stage_mode():
 		var bg := "counter_scene"
 		if ph == "summary":
@@ -1025,7 +1044,11 @@ func _refresh_chrome() -> void:
 			bg = "night_storm_scene" if Game.night_def()["id"] == "storm" else "night_scene"
 		elif not _counter_mode():
 			bg = "day_scene"
-		counter_bg.texture = _tex("res://assets/scenes/%s.webp" % bg)
+		var bg_path := "res://assets/scenes/%s.webp" % bg
+		if bg_src.get(counter_bg, "") != bg_path:
+			bg_src[counter_bg] = bg_path
+			counter_bg.texture = null   # another picture: load it below
+	_bg_show(counter_bg, _stage_mode())
 	_update_bg_fill()
 	scene_view.visible = not ph in ["title", "prologue", "morning"] and not _stage_mode()
 	if ph in ["title", "prologue", "morning"] or _stage_mode():
