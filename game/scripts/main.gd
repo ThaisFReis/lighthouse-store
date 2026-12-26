@@ -2964,7 +2964,7 @@ func _decor_panel() -> Control:
 		h.add_child(_label("—" if price < 0 else Loc.p("%d moedas", "%d coins") % price, 16, ACCENT_DARK, false))
 		var owned: bool = Game.decor_owned(id)
 		var sells: bool = Game.store_sells(id)
-		var buy := _button(Loc.p("Comprada", "Owned") if owned else (Loc.p("Comprar", "Buy") if sells else Loc.p("No mercado", "At market")), _buy_decor.bind(id), sells, 110)
+		var buy := _button(Loc.p("Comprada", "Owned") if owned else (Loc.p("Comprar", "Buy") if sells else Loc.p("Só no mercado", "Market only")), _buy_decor.bind(id), sells, 110)
 		buy.name = "DecorBuy_" + id
 		buy.disabled = not sells or price < 0 or price > Game.s["cash"]
 		h.add_child(buy)

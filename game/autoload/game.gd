@@ -993,7 +993,10 @@ func market_hold(good: String, qty: int, coins: int) -> Dictionary:
 	var cost := 0.0
 	if piece:
 		_decor_had()[good] = true
+		var was_shown := piece_shown(good)
 		s["decor"].erase(good)
+		if was_shown:
+			_uncover(good)
 	elif qty > 0:
 		cost = avg_cost(good) * qty
 		_stock_out(good, qty)
@@ -1682,6 +1685,14 @@ func place_piece(id: String) -> bool:
 			decor_off.append(o)
 	save_profile()
 	return true
+
+
+## `gone` left the shop: the owned pieces it covered are shown again, one for each spot.
+func _uncover(gone: String) -> void:
+	for id in piece_conflicts(gone):
+		if not piece_conflicts(id).any(func(o): return not decor_off.has(o)):
+			decor_off.erase(id)
+	save_profile()
 
 
 func work_built(id: String) -> bool:

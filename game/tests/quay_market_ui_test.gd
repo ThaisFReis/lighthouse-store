@@ -132,6 +132,11 @@ func _initialize() -> void:
 	main._form_set_side(1)
 	await process_frame
 	check(main._form_goods().has("rug") and not main._form_goods().has("clock"), "only pieces not owned can be asked for")
+	# a piece the store no longer sells says where it can still be had (T-086)
+	game.s["decor_had"] = {"rug": true}
+	var panel: Control = main._decor_panel()
+	check(panel.find_child("DecorBuy_rug", true, false).text == "Market only", "a sold piece: the button says it is only at the market")
+	panel.free()
 	main.market_tab = "players"
 
 	# Portuguese, and offline

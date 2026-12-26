@@ -336,7 +336,7 @@ static func _leave_old_market() -> void:
 	mk["contract"] = now
 	if had > 0:
 		Game.add_log("O mercado do cais mudou; o que estava reservado voltou.", "The quay market changed; what was held came back.")
-	Game.commit()
+		Game.commit()   # with nothing held, the contract's id is saved by the next commit
 
 
 ## A post whose answer was lost (page reloaded while it was sent): the same offer in the open book is the post.
