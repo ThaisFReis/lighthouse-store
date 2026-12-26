@@ -128,6 +128,7 @@ func _initialize() -> void:
 	await process_frame
 	check(main.mk_qty == 1 and main.mk_max_qty() == 1, "one piece per offer")
 	check(_all_text(main.find_child("OfferForm", true, false)).contains("Wall clock"), "the form names the piece")
+	check(main.mk_price == 15, "with no rate today the suggested price is the piece's base price, not 1 coin")
 	main._form_set_side(1)
 	await process_frame
 	check(main._form_goods().has("rug") and not main._form_goods().has("clock"), "only pieces not owned can be asked for")

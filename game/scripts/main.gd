@@ -3757,6 +3757,8 @@ func _set_form_defaults() -> void:
 		mk_good = goods[0] if not goods.is_empty() else ""
 	if mk_good != "":
 		var ref: int = Game.decor_price(mk_good) if Content.is_piece(mk_good) else Game.market_price(mk_good)
+		if Content.is_piece(mk_good) and ref < 0:
+			ref = int(Game.decor_def(mk_good)["base"])   # no rate today
 		mk_price = clampi(ref, 1, QuayMarket.MAX_PRICE)
 		mk_qty = clampi(mk_qty, 1, mk_max_qty())
 
@@ -4123,14 +4125,15 @@ func _share_box() -> Control:
 		var sm: Dictionary = Chain.marks_summary()
 		var n := int(sm.get("players", 0))
 		if n > 0:
-			box.add_child(_label(Loc.p("Resultado anônimo enviado. Entre %d jogadores que compartilharam: %d%% tinham reserva no dia 3, %d%% usaram o cofre, %d%% caíram no golpe.",
-				"Anonymous result sent. Among %d players who shared: %d%% had a reserve on day 3, %d%% used the vault, %d%% fell for the scam.") % [n, 100 * int(sm.get("reserve_3", 0)) / n, 100 * int(sm.get("vault", 0)) / n, 100 * int(sm.get("scam", 0)) / n], 14, INK))
+			box.add_child(_label(Loc.p("Resultado enviado. Entre %d jogadores que compartilharam: %d%% tinham reserva no dia 3, %d%% usaram o cofre, %d%% caíram no golpe.",
+				"Result sent. Among %d players who shared: %d%% had a reserve on day 3, %d%% used the vault, %d%% fell for the scam.") % [n, 100 * int(sm.get("reserve_3", 0)) / n, 100 * int(sm.get("vault", 0)) / n, 100 * int(sm.get("scam", 0)) / n], 14, INK))
 		else:
-			box.add_child(_label(Loc.p("Resultado anônimo enviado. Lendo a contagem…", "Anonymous result sent. Reading the count…"), 14, INK))
+			box.add_child(_label(Loc.p("Resultado enviado. Lendo a contagem…", "Result sent. Reading the count…"), 14, INK))
 	else:
-		box.add_child(_label(Loc.p("Opcional: enviar estas quatro marcas, sem nome, para a Stellar testnet. Ficam públicas e permanentes, ligadas só a uma chave descartável.",
-			"Optional: send these four marks, with no name, to Stellar testnet. They are public and permanent, linked only to a throw-away key."), 13, MUTED))
-		box.add_child(_button(Loc.p("Compartilhar meu resultado anônimo", "Share my anonymous result"), Game.share_marks, false, 0))
+		var linked := Loc.p("ligadas ao endereço da carteira da sua conta", "linked to your account's wallet address") if Chain.signed_in() else Loc.p("ligadas só a uma chave descartável", "linked only to a throw-away key")
+		box.add_child(_label(Loc.p("Opcional: enviar estas quatro marcas, sem nome, para a Stellar testnet. Ficam públicas e permanentes, %s.",
+			"Optional: send these four marks, with no name, to Stellar testnet. They are public and permanent, %s.") % linked, 13, MUTED))
+		box.add_child(_button(Loc.p("Compartilhar meu resultado", "Share my result"), Game.share_marks, false, 0))
 	return box
 
 

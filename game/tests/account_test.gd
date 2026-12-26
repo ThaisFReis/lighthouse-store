@@ -127,6 +127,18 @@ func _initialize() -> void:
 		await process_frame
 		check(main.find_child("LoginPanel", true, false) == null and _has_button(main, [play_words[0]]), "without Pollar the guest can play (%s)" % lang)
 		check(main.find_child("SignOutTitle", true, false) == null, "a guest has no Sign out (%s)" % lang)
+	# what sharing the marks says it is linked to: a signed-in player's wallet is not a throw-away key
+	for lang in [["pt", "descartável", "carteira"], ["en", "throw-away", "wallet"]]:
+		root.get_node("Loc").set_lang(lang[0])
+		for mode in ["pollar", "guest"]:
+			chain.web = {"auth": {"available": true, "checked": true, "mode": mode, "address": "G1"}}
+			var box: Control = main._share_box()
+			var text := ""
+			for c in box.get_children():
+				if c is Label:
+					text += c.text
+			box.free()
+			check(text.contains(lang[2]) == (mode == "pollar") and text.contains(lang[1]) == (mode == "guest"), "share note names what a %s result is linked to (%s)" % [mode, lang[0]])
 	print("account_test: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures > 0 else 0)
 

@@ -11,7 +11,7 @@ has real value: the chain part runs on **Stellar testnet only**.
 - Godot 4.7 (GDScript), exported to the web. Bilingual: pt-BR and English (the game picks the
   device language; Portuguese locales get pt-BR, everything else gets English; a button switches).
 - A Soroban contract keeps the **world clock**, the **shared night event** and an opt-in
-  **anonymous result** on Stellar testnet.
+  **result with no name** on Stellar testnet.
 - A second Soroban contract, `market`, records **offers between players** in the quay market (testnet). The villagers
   who also trade there are simulated, always present and labelled as such.
 - Playable offline: a local backend simulates the same clock and commit-reveal.
@@ -46,8 +46,8 @@ JavaScript and GDScript (golden vector test).
 Your night choice is recorded on-chain (`play_night`, once per player per day), and after the night
 the game shows how many players made the same choice. At the end of a season you may send four
 yes/no marks about how you played (reserve before the surprises, vault day, fell for the scam) with
-one button. Marks leave your device only then, are public and permanent, and are tied only to a
-throw-away key.
+one button. Marks leave your device only then, are public and permanent, carry no name, and are tied to
+the address that plays: the account's wallet for a signed-in player, a throw-away key for a guest.
 
 Luck lives only in the shared night event, never in item drops. There is no prize pot and no
 pay-to-skip.
