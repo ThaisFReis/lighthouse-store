@@ -2963,9 +2963,10 @@ func _decor_panel() -> Control:
 		var price: int = Game.decor_price(id)
 		h.add_child(_label("—" if price < 0 else Loc.p("%d moedas", "%d coins") % price, 16, ACCENT_DARK, false))
 		var owned: bool = Game.decor_owned(id)
-		var buy := _button(Loc.p("Comprada", "Owned") if owned else Loc.p("Comprar", "Buy"), _buy_decor.bind(id), not owned, 110)
+		var sells: bool = Game.store_sells(id)
+		var buy := _button(Loc.p("Comprada", "Owned") if owned else (Loc.p("Comprar", "Buy") if sells else Loc.p("No mercado", "At market")), _buy_decor.bind(id), sells, 110)
 		buy.name = "DecorBuy_" + id
-		buy.disabled = owned or price < 0 or price > Game.s["cash"]
+		buy.disabled = not sells or price < 0 or price > Game.s["cash"]
 		h.add_child(buy)
 		_add_switch(h, id)
 		v.add_child(row)
@@ -3602,7 +3603,8 @@ func _offer_view(names: Array, good: String, qty: int, unit: int, who: String, t
 	col.add_child(who_label)
 	var total: int = unit * qty
 	col.add_child(_label(Content.good_qty(good, qty) + " · " + Loc.p("%d moedas", "%d coins") % total, 17, CREAM))
-	var sub := Loc.p("%s por unidade", "%s per unit") % _fmt(unit)
+	var piece: bool = Content.is_piece(good)
+	var sub := Loc.p("decoração", "decoration") if piece else Loc.p("%s por unidade", "%s per unit") % _fmt(unit)
 	if good == Game.scarce_good():
 		sub += " · " + Loc.p("falta no cais", "short at the quay")
 	var tag_label := _label(sub + " · " + tag, 14, Color("e8c98d"))
@@ -3611,7 +3613,11 @@ func _offer_view(names: Array, good: String, qty: int, unit: int, who: String, t
 	row.add_child(col)
 	# the seal: for an offer to buy, the price against your cost; for an offer to sell, the price against the supplier's
 	var verdict := "ok"
-	if kind == "buy":
+	var store: int = Game.decor_price(good) if piece else -1
+	if piece:
+		var better := unit - store if kind == "buy" else store - unit
+		verdict = "ok" if store < 0 or better == 0 else ("good" if better > 0 else "bad")
+	elif kind == "buy":
 		verdict = Game.price_verdict(good, unit)
 	else:
 		var sup := Game.supplier_price(good)
@@ -3622,7 +3628,7 @@ func _offer_view(names: Array, good: String, qty: int, unit: int, who: String, t
 	seal.custom_minimum_size = Vector2(46, 46)
 	seal.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	seal.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	seal.tooltip_text = Loc.p("Preço contra %s: %s", "Price against %s: %s") % [Loc.p("o seu custo", "your cost") if kind == "buy" else Loc.p("o fornecedor", "the supplier"), {"good": Loc.p("bom", "good"), "ok": Loc.p("razoável", "fair"), "bad": Loc.p("ruim", "poor")}[verdict]]
+	seal.tooltip_text = Loc.p("Preço contra %s: %s", "Price against %s: %s") % [Loc.p("o preço da loja de decoração", "the decoration store price") if piece else (Loc.p("o seu custo", "your cost") if kind == "buy" else Loc.p("o fornecedor", "the supplier")), {"good": Loc.p("bom", "good"), "ok": Loc.p("razoável", "fair"), "bad": Loc.p("ruim", "poor")}[verdict]]
 	seal.mouse_filter = Control.MOUSE_FILTER_PASS
 	row.add_child(seal)
 	var b := _wood_button(Loc.p("Aceitar", "Accept") if not done else Loc.p("Feito", "Done"), accept, 128, 20)
@@ -3741,8 +3747,8 @@ func _open_market_form() -> void:
 ## The goods the form can name: for a sale, what is in stock; for a purchase, the whole shop catalogue.
 func _form_goods() -> Array:
 	if mk_side == QuayMarket.SELLS:
-		return Content.CATALOGUE.filter(func(g): return int(Game.s["stock"].get(g, 0)) > 0)
-	return Game.shop_goods()
+		return QuayMarket.item_ids().filter(func(g): return Game.decor_owned(g) if Content.is_piece(g) else int(Game.s["stock"].get(g, 0)) > 0)
+	return Game.shop_goods() + Content.DECOR.map(func(d): return d["id"]).filter(func(id): return not Game.decor_owned(id))
 
 
 func _set_form_defaults() -> void:
@@ -3750,11 +3756,16 @@ func _set_form_defaults() -> void:
 	if not goods.has(mk_good):
 		mk_good = goods[0] if not goods.is_empty() else ""
 	if mk_good != "":
-		mk_price = clampi(Game.market_price(mk_good), 1, QuayMarket.MAX_PRICE)
+		var ref: int = Game.decor_price(mk_good) if Content.is_piece(mk_good) else Game.market_price(mk_good)
+		if Content.is_piece(mk_good) and ref < 0:
+			ref = int(Game.decor_def(mk_good)["base"])   # no rate today
+		mk_price = clampi(ref, 1, QuayMarket.MAX_PRICE)
 		mk_qty = clampi(mk_qty, 1, mk_max_qty())
 
 
 func mk_max_qty() -> int:
+	if Content.is_piece(mk_good):
+		return 1
 	if mk_side == QuayMarket.SELLS and mk_good != "":
 		return clampi(int(Game.s["stock"].get(mk_good, 0)), 1, QuayMarket.MAX_QTY)
 	return QuayMarket.MAX_QTY
@@ -3808,16 +3819,18 @@ func _market_form(pv: VBoxContainer) -> void:
 		form.add_child(_label(Loc.p("Você não tem nada em estoque para vender.", "You have nothing in stock to sell."), 16, CREAM))
 	else:
 		var goods := _form_goods()
-		form.add_child(_stepper_row(Loc.p("Bem", "Good"), Content.good_name(mk_good, 1), _form_cycle_good.bind(-1), goods.size() < 2, _form_cycle_good.bind(1), goods.size() < 2))
+		form.add_child(_stepper_row(Loc.p("Item", "Item") if Content.is_piece(mk_good) else Loc.p("Bem", "Good"), Content.good_name(mk_good, 1), _form_cycle_good.bind(-1), goods.size() < 2, _form_cycle_good.bind(1), goods.size() < 2))
 		form.add_child(_stepper_row(Loc.p("Quantidade", "Quantity"), str(mk_qty), _form_change.bind("qty", -1), mk_qty <= 1, _form_change.bind("qty", 1), mk_qty >= mk_max_qty()))
 		form.add_child(_stepper_row(Loc.p("Preço por unidade", "Price per unit"), str(mk_price), _form_change.bind("price", -1), mk_price <= 1, _form_change.bind("price", 1), mk_price >= QuayMarket.MAX_PRICE))
 		var total := mk_qty * mk_price
 		var held := Loc.p("%s", "%s") % Content.good_qty(mk_good, mk_qty) if mk_side == QuayMarket.SELLS else Loc.p("%d moedas", "%d coins") % total
 		form.add_child(_label(Loc.p("Você recebe %d moedas se alguém aceitar. Fica reservado até lá: %s.", "You receive %d coins if someone accepts. Held until then: %s.") % [total, held] if mk_side == QuayMarket.SELLS else Loc.p("Você paga %d moedas se alguém aceitar. Fica reservado até lá: %s.", "You pay %d coins if someone accepts. Held until then: %s.") % [total, held], 15, Color("e8c98d")))
-		form.add_child(_label(Loc.p("Referência: mercado %d · seu custo %s · fornecedor %s", "Reference: market %d · your cost %s · supplier %s") % [Game.market_price(mk_good), _fmt(Game.price_floor(mk_good)), _fmt(Game.supplier_price(mk_good))], 14, Color("e8c98d")))
+		var store: int = Game.decor_price(mk_good) if Content.is_piece(mk_good) else -1
+		var reference := Loc.p("Referência: loja de decoração %s", "Reference: decoration store %s") % ("—" if store < 0 else str(store)) if Content.is_piece(mk_good) else Loc.p("Referência: mercado %d · seu custo %s · fornecedor %s", "Reference: market %d · your cost %s · supplier %s") % [Game.market_price(mk_good), _fmt(Game.price_floor(mk_good)), _fmt(Game.supplier_price(mk_good))]
+		form.add_child(_label(reference, 14, Color("e8c98d")))
 	var why := QuayMarket.why_not_post(mk_side, mk_good, mk_qty, mk_price) if mk_good != "" else "stock"
 	if why != "":
-		var texts := {"offline": Loc.p("Entre online para publicar.", "Go online to post."), "limit": Loc.p("Você já tem %d ofertas abertas.", "You already have %d open offers.") % QuayMarket.MAX_OPEN, "stock": Loc.p("Falta estoque.", "Not enough stock."), "coins": Loc.p("Faltam moedas para reservar.", "Not enough coins to hold."), "qty": Loc.p("Quantidade de 1 a %d.", "Quantity from 1 to %d.") % QuayMarket.MAX_QTY, "price": Loc.p("Preço de 1 a %d.", "Price from 1 to %d.") % QuayMarket.MAX_PRICE, "good": ""}
+		var texts := {"offline": Loc.p("Entre online para publicar.", "Go online to post."), "limit": Loc.p("Você já tem %d ofertas abertas.", "You already have %d open offers.") % QuayMarket.MAX_OPEN, "stock": Loc.p("Falta estoque.", "Not enough stock."), "coins": Loc.p("Faltam moedas para reservar.", "Not enough coins to hold."), "qty": Loc.p("Quantidade de 1 a %d.", "Quantity from 1 to %d.") % QuayMarket.MAX_QTY, "price": Loc.p("Preço de 1 a %d.", "Price from 1 to %d.") % QuayMarket.MAX_PRICE, "good": "", "pending": Loc.p("Essa peça já tem uma oferta.", "That piece already has an offer."), "owned": Loc.p("Você já tem essa peça.", "You already have that piece.")}
 		var wl := _label(str(texts.get(why, "")), 15, Color("e8a090"))
 		wl.name = "FormWhy"
 		form.add_child(wl)
@@ -4112,14 +4125,15 @@ func _share_box() -> Control:
 		var sm: Dictionary = Chain.marks_summary()
 		var n := int(sm.get("players", 0))
 		if n > 0:
-			box.add_child(_label(Loc.p("Resultado anônimo enviado. Entre %d jogadores que compartilharam: %d%% tinham reserva no dia 3, %d%% usaram o cofre, %d%% caíram no golpe.",
-				"Anonymous result sent. Among %d players who shared: %d%% had a reserve on day 3, %d%% used the vault, %d%% fell for the scam.") % [n, 100 * int(sm.get("reserve_3", 0)) / n, 100 * int(sm.get("vault", 0)) / n, 100 * int(sm.get("scam", 0)) / n], 14, INK))
+			box.add_child(_label(Loc.p("Resultado enviado. Entre %d jogadores que compartilharam: %d%% tinham reserva no dia 3, %d%% usaram o cofre, %d%% caíram no golpe.",
+				"Result sent. Among %d players who shared: %d%% had a reserve on day 3, %d%% used the vault, %d%% fell for the scam.") % [n, 100 * int(sm.get("reserve_3", 0)) / n, 100 * int(sm.get("vault", 0)) / n, 100 * int(sm.get("scam", 0)) / n], 14, INK))
 		else:
-			box.add_child(_label(Loc.p("Resultado anônimo enviado. Lendo a contagem…", "Anonymous result sent. Reading the count…"), 14, INK))
+			box.add_child(_label(Loc.p("Resultado enviado. Lendo a contagem…", "Result sent. Reading the count…"), 14, INK))
 	else:
-		box.add_child(_label(Loc.p("Opcional: enviar estas quatro marcas, sem nome, para a Stellar testnet. Ficam públicas e permanentes, ligadas só a uma chave descartável.",
-			"Optional: send these four marks, with no name, to Stellar testnet. They are public and permanent, linked only to a throw-away key."), 13, MUTED))
-		box.add_child(_button(Loc.p("Compartilhar meu resultado anônimo", "Share my anonymous result"), Game.share_marks, false, 0))
+		var linked := Loc.p("ligadas ao endereço da carteira da sua conta", "linked to your account's wallet address") if Chain.signed_in() else Loc.p("ligadas só a uma chave descartável", "linked only to a throw-away key")
+		box.add_child(_label(Loc.p("Opcional: enviar estas quatro marcas, sem nome, para a Stellar testnet. Ficam públicas e permanentes, %s.",
+			"Optional: send these four marks, with no name, to Stellar testnet. They are public and permanent, %s.") % linked, 13, MUTED))
+		box.add_child(_button(Loc.p("Compartilhar meu resultado", "Share my result"), Game.share_marks, false, 0))
 	return box
 
 

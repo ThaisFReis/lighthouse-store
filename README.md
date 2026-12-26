@@ -11,7 +11,7 @@ has real value: the chain part runs on **Stellar testnet only**.
 - Godot 4.7 (GDScript), exported to the web. Bilingual: pt-BR and English (the game picks the
   device language; Portuguese locales get pt-BR, everything else gets English; a button switches).
 - A Soroban contract keeps the **world clock**, the **shared night event** and an opt-in
-  **anonymous result** on Stellar testnet.
+  **result with no name** on Stellar testnet.
 - A second Soroban contract, `market`, records **offers between players** in the quay market (testnet). The villagers
   who also trade there are simulated, always present and labelled as such.
 - Playable offline: a local backend simulates the same clock and commit-reveal.
@@ -46,8 +46,8 @@ JavaScript and GDScript (golden vector test).
 Your night choice is recorded on-chain (`play_night`, once per player per day), and after the night
 the game shows how many players made the same choice. At the end of a season you may send four
 yes/no marks about how you played (reserve before the surprises, vault day, fell for the scam) with
-one button. Marks leave your device only then, are public and permanent, and are tied only to a
-throw-away key.
+one button. Marks leave your device only then, are public and permanent, carry no name, and are tied to
+the address that plays: the account's wallet for a signed-in player, a throw-away key for a guest.
 
 Luck lives only in the shared night event, never in item drops. There is no prize pot and no
 pay-to-skip.
@@ -75,11 +75,16 @@ Seasons roll on the same contract: when a window ends, the operator calls `new_s
 In the afternoon the quay market has two tabs. **Village** holds the three offers of simulated villagers (always there,
 labelled "simulated", so the game is fully playable with nobody else online). **Players** lists the open offers other
 players posted on the `market` contract on testnet
-(`CATGLHMDDI5LNE45PTIRUEFJCZ4PVVBMTUUGUJFYMEOEQUXYVGHVG2IS`,
-[view](https://lab.stellar.org/r/testnet/contract/CATGLHMDDI5LNE45PTIRUEFJCZ4PVVBMTUUGUJFYMEOEQUXYVGHVG2IS)), each
+(`CDUAQZPNOWGZWGICBD5TFZPFE3HPQGOFJ4ISAYSLYGXKVATOZK3BF3AT`,
+[view](https://lab.stellar.org/r/testnet/contract/CDUAQZPNOWGZWGICBD5TFZPFE3HPQGOFJ4ISAYSLYGXKVATOZK3BF3AT)), each
 labelled with the poster's short address. A player can post an offer to sell or to buy (a good, 1 to 10 units, 1 to 500
 coins each, at most three open at a time) and withdraw it; a taken offer cannot be taken again, and an offer lapses after
 about a day.
+
+The six store decorations are traded the same way, one per offer. A piece leaves the shop, with its bonus, while it is
+on offer. The store sells each piece only once per season, so a piece that was sold comes back only from another player,
+and the `world` contract's record of decorations (`decor_of`) lists store purchases, not trades. The season-1 pack is
+not tradable. Decorations are not NFTs.
 
 The contract records who offered what and who took it. It holds no coins and no goods, so the game keeps the books:
 goods or coins are **held** in the save while an offer is open and are credited only when the chain shows the offer

@@ -37,11 +37,41 @@ static func _mk() -> Dictionary:
 	return mk
 
 
+# ---------- items: the goods, then the store decorations (T-085) ----------
+
+static func item_ids() -> Array:
+	return Content.CATALOGUE + Content.DECOR.map(func(d): return d["id"])
+
+
+static func item_index(id: String) -> int:
+	return item_ids().find(id)
+
+
+## True while an offer the player posted to buy, or accepted to buy, may still bring this piece.
+static func incoming(id: String) -> bool:
+	return _pending(id, WANTS, SELLS)
+
+
+## True while the player has any open offer or acceptance for this item.
+static func pending(id: String) -> bool:
+	return _pending(id, WANTS, SELLS) or _pending(id, SELLS, WANTS)
+
+
+static func _pending(id: String, posted: int, taken: int) -> bool:
+	var mk := _mk()
+	for part in [["posting", posted], ["mine", posted], ["taking", taken]]:
+		for rec in mk[part[0]].values():
+			if str(rec["good"]) == id and int(rec["side"]) == part[1]:
+				return true
+	return false
+
+
 # ---------- reading the book ----------
 
 static func good_of(o: Dictionary) -> String:
 	var i := int(o.get("good", -1))
-	return Content.CATALOGUE[i] if i >= 0 and i < Content.CATALOGUE.size() else ""
+	var ids := item_ids()
+	return ids[i] if i >= 0 and i < ids.size() else ""
 
 
 static func coins_of(o: Dictionary) -> int:
@@ -97,8 +127,12 @@ static func can_accept(o: Dictionary) -> bool:
 	var g := good_of(o)
 	if g == "":
 		return false
+	if Content.is_piece(g) and (int(o["qty"]) != 1 or pending(g) or (int(o["side"]) == SELLS and Game.decor_owned(g))):
+		return false
 	if int(o["side"]) == SELLS:
 		return int(Game.s["cash"]) >= coins_of(o)
+	if Content.is_piece(g):
+		return Game.decor_owned(g)
 	return int(Game.s["stock"].get(g, 0)) >= int(o["qty"])
 
 
@@ -124,19 +158,28 @@ static func accept(o: Dictionary) -> bool:
 
 # ---------- posting ----------
 
-## "" when the offer can be posted, else why not: "offline", "limit", "good", "qty", "price", "stock", "coins".
+## "" when the offer can be posted, else why not: "offline", "limit", "good", "qty", "price", "stock", "coins",
+## and for a decoration "pending" (it already has an offer) or "owned".
 static func why_not_post(side: int, good: String, qty: int, unit: int) -> String:
 	if not Chain.market_enabled():
 		return "offline"
 	if open_count() >= MAX_OPEN:
 		return "limit"
-	if Content.CATALOGUE.find(good) < 0:
+	if item_index(good) < 0:
 		return "good"
-	if qty < 1 or qty > MAX_QTY:
+	var piece: bool = Content.is_piece(good)
+	if qty < 1 or qty > (1 if piece else MAX_QTY):
 		return "qty"
 	if unit < 1 or unit > MAX_PRICE:
 		return "price"
-	if side == SELLS and int(Game.s["stock"].get(good, 0)) < qty:
+	if piece:
+		if side == SELLS and not Game.decor_owned(good):
+			return "stock"
+		if pending(good):
+			return "pending"
+		if side == WANTS and Game.decor_owned(good):
+			return "owned"
+	elif side == SELLS and int(Game.s["stock"].get(good, 0)) < qty:
 		return "stock"
 	if side == WANTS and int(Game.s["cash"]) < qty * unit:
 		return "coins"
@@ -159,7 +202,7 @@ static func post(side: int, good: String, qty: int, unit: int) -> bool:
 	var key := "p%d" % int(mk["n"])
 	mk["posting"][key] = {"side": side, "good": good, "qty": qty, "unit": unit, "held": held, "ledger": Chain.market_ledger()}
 	Game.commit()
-	Chain.market_post(key, side, Content.CATALOGUE.find(good), qty, unit)
+	Chain.market_post(key, side, item_index(good), qty, unit)
 	return true
 
 
@@ -189,6 +232,7 @@ static func _who(a: String) -> String:
 
 ## Reads what the page reports and settles what the chain has decided. Safe to call any number of times.
 static func sync() -> void:
+	_leave_old_market()
 	var mk := _mk()
 	var results := Chain.market_results()
 	var watched := Chain.market_watched()
@@ -275,6 +319,24 @@ static func sync() -> void:
 	if changed:
 		Game.commit()
 	_watch()
+
+
+## Offer numbers belong to one contract. When the market is redeployed, what offers on the old one held comes back.
+static func _leave_old_market() -> void:
+	var now := Chain.market_id()
+	var mk := _mk()
+	if now == "" or str(mk.get("contract", "")) == now:
+		return
+	var had := 0
+	for part in ["posting", "mine", "taking"]:
+		for rec in mk[part].values():
+			Game.market_release(rec["held"])
+			had += 1
+		mk[part].clear()
+	mk["contract"] = now
+	if had > 0:
+		Game.add_log("O mercado do cais mudou; o que estava reservado voltou.", "The quay market changed; what was held came back.")
+	Game.commit()
 
 
 ## A post whose answer was lost (page reloaded while it was sent): the same offer in the open book is the post.

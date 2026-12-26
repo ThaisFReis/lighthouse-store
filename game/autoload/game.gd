@@ -383,6 +383,8 @@ func _add_rel(v: String, delta: int) -> void:
 
 
 func _both(good: String, qty: int) -> Dictionary:
+	if Content.is_piece(good):
+		return decor_def(good)["name"]
 	var pt: Array = Content.GOOD[good]["pt"]
 	var en: Array = Content.GOOD[good]["en"]
 	return {
@@ -983,10 +985,16 @@ func take_offer(i: int) -> void:
 func market_hold(good: String, qty: int, coins: int) -> Dictionary:
 	if coins < 0 or qty < 0 or coins > int(s["cash"]):
 		return {}
-	if qty > 0 and int(s["stock"].get(good, 0)) < qty:
+	var piece := qty > 0 and Content.is_piece(good)
+	if piece and (qty != 1 or not decor_owned(good)):
+		return {}
+	if qty > 0 and not piece and int(s["stock"].get(good, 0)) < qty:
 		return {}
 	var cost := 0.0
-	if qty > 0:
+	if piece:
+		_decor_had()[good] = true
+		s["decor"].erase(good)
+	elif qty > 0:
 		cost = avg_cost(good) * qty
 		_stock_out(good, qty)
 	s["cash"] -= coins
@@ -995,20 +1003,36 @@ func market_hold(good: String, qty: int, coins: int) -> Dictionary:
 
 ## Gives back what market_hold took, at the cost it had.
 func market_release(held: Dictionary) -> void:
-	if int(held.get("qty", 0)) > 0:
+	if int(held.get("qty", 0)) > 0 and Content.is_piece(str(held["good"])):
+		_receive_piece(str(held["good"]))
+	elif int(held.get("qty", 0)) > 0:
 		_stock_in(str(held["good"]), int(held["qty"]), float(held.get("cost", 0.0)))
 	s["cash"] += int(held.get("coins", 0))
 
 
 ## Goods that arrive from a trade with another player, bought for `paid` coins in all.
 func market_receive_goods(good: String, qty: int, paid: int) -> void:
+	if Content.is_piece(good):
+		_receive_piece(good)
+		return
 	_stock_in(good, qty, float(paid))
+
+
+## A piece enters the shop from the market; its one-time trust is given only the first time the player has it.
+func _receive_piece(id: String) -> void:
+	s["decor"][id] = true
+	if not _decor_had().has(id):
+		_decor_had()[id] = true
+		s["trust"] += int(Content.DECOR_BONUS[id].get("trust", 0))
+		_clamp_trust()
+	place_piece(id)
 
 
 ## Coins that arrive from selling goods to another player; they count in the day's sales list.
 func market_receive_coins(good: String, qty: int, coins: int) -> void:
 	s["cash"] += coins
-	_count_sale(good, qty, coins)
+	if not Content.is_piece(good):
+		_count_sale(good, qty, coins)
 
 
 func _count_sale(good: String, qty: int, coins: int) -> void:
@@ -1762,13 +1786,26 @@ func decor_price(id: String) -> int:
 	return (int(d["base"]) * int(r[0]) + int(r[1]) - 1) / int(r[1])
 
 
+## Pieces the player has had this season: the store sells each only once, as the `world` contract does.
+func _decor_had() -> Dictionary:
+	if typeof(s.get("decor_had")) != TYPE_DICTIONARY:
+		s["decor_had"] = {}
+	return s["decor_had"]
+
+
+## False when the player has or had the piece, or one is on its way from another player.
+func store_sells(id: String) -> bool:
+	return not decor_owned(id) and not _decor_had().has(id) and not load("res://scripts/quay_market.gd").incoming(id)
+
+
 ## Buys a piece once: coins out, half the price (rounded down) to the first unfinished works, then its bonus.
 func buy_decor(id: String) -> bool:
 	var price := decor_price(id)
-	if price < 0 or decor_owned(id) or price > s["cash"]:
+	if price < 0 or not store_sells(id) or price > s["cash"]:
 		return false
 	s["cash"] -= price
 	s["decor"][id] = true
+	_decor_had()[id] = true
 	place_piece(id)   # the newest piece is the one shown; the panel switches back
 	var rest := int(floor(price * Content.DECOR_SHARE))
 	for w in Content.WORK_ORDER:

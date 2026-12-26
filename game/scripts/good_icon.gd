@@ -9,6 +9,8 @@ var tex: Texture2D = null   # the item's picture; the drawn shape below is only 
 func _init(g: String = "bread", px: int = 36) -> void:
 	good = g
 	var path := "res://assets/goods/%s.png" % g
+	if Content.is_piece(g):
+		path = "res://assets/decor/%s.png" % g
 	if ResourceLoader.exists(path):
 		tex = load(path)
 	custom_minimum_size = Vector2(px, px)
