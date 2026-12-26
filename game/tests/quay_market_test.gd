@@ -275,5 +275,30 @@ func _initialize() -> void:
 	QM.sync()
 	check(game.s["cash"] == 100 and QM.open_count() == 0, "a new market: what the old offers held comes back")
 
+	# a piece that leaves gives its spot back to what it had covered; on a return it takes the spot again (T-086)
+	game.reset(5)
+	game.pack_s1 = true
+	game.decor_off = []
+	game.s["decor"]["clock"] = true
+	game.place_piece("clock")
+	check(not game.piece_shown("pack_mural") and not game.piece_shown("pack_ledge"), "the clock covers the pack pieces on its spot")
+	var held: Dictionary = game.market_hold("clock", 1, 0)
+	check(game.piece_shown("pack_mural") and game.piece_shown("pack_ledge"), "sold or on offer: the spot is not left empty")
+	game.market_release(held)
+	check(game.piece_shown("clock") and not game.piece_shown("pack_mural"), "given back: the clock is shown again")
+	game.place_piece("pack_mural")
+	game.market_hold("clock", 1, 0)
+	check(game.piece_shown("pack_mural"), "selling a hidden piece changes nothing on the spot")
+	game.pack_s1 = false
+	game.decor_off = []
+
+	# noting the market contract alone writes no save (T-086)
+	DirAccess.remove_absolute(game.save_path)
+	game.reset(5)
+	page([])
+	chain.web["market"]["id"] = "CFIRSTVISIT"
+	QM.sync()
+	check(not FileAccess.file_exists(game.save_path), "a first visit does not create a save")
+
 	print("quay market: checks %d, failures %d" % [checks, failures])
 	quit(1 if failures > 0 else 0)
