@@ -1134,12 +1134,23 @@ const PEERS := [
 ]
 
 
+## A store decoration (T-085): the quay market trades them next to the goods.
+func is_piece(id: String) -> bool:
+	return DECOR_BONUS.has(id)
+
+
 func good_name(good: String, qty: int = 1) -> String:
+	if is_piece(good):
+		for d in DECOR:
+			if d["id"] == good:
+				return Loc.s(d["name"])
 	var forms: Array = GOOD[good][Loc.lang]
 	return forms[0] if qty == 1 else forms[1]
 
 
 func good_qty(good: String, qty: int) -> String:
+	if is_piece(good):
+		return good_name(good)
 	return "%d %s" % [qty, good_name(good, qty)]
 
 

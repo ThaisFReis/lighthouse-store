@@ -77,7 +77,7 @@ fn inputs_are_bounded() {
     let a = Address::generate(&env);
     assert_eq!(c.try_post(&a, &2, &1, &1, &1), Err(Ok(Error::BadSide)));
     assert_eq!(
-        c.try_post(&a, &SELLS, &GOODS, &1, &1),
+        c.try_post(&a, &SELLS, &ITEMS, &1, &1),
         Err(Ok(Error::BadGood))
     );
     assert_eq!(c.try_post(&a, &SELLS, &0, &0, &1), Err(Ok(Error::BadQty)));
@@ -164,4 +164,19 @@ fn posting_needs_the_posters_signature() {
     let c = MarketClient::new(&env, &id);
     let a = Address::generate(&env);
     assert!(c.try_post(&a, &SELLS, &0, &1, &1).is_err());
+}
+
+#[test]
+fn a_decoration_is_offered_one_at_a_time() {
+    let (env, c) = setup();
+    let a = Address::generate(&env);
+    let b = Address::generate(&env);
+    assert_eq!((GOODS, ITEMS), (16, 22));
+    assert_eq!(
+        c.try_post(&a, &SELLS, &GOODS, &2, &20),
+        Err(Ok(Error::BadQty))
+    );
+    let id = c.post(&a, &SELLS, &(ITEMS - 1), &1, &30);
+    c.accept(&b, &id);
+    assert_eq!(c.get(&id).unwrap().status, FILLED);
 }

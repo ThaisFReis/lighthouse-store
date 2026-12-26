@@ -34,7 +34,7 @@ async function until(f, what, tries = 60) {
 const a = page();
 await until(() => a.snap().omens.length, 'the world snapshot');
 let m = a.snap().market;
-check(m.enabled === true, 'the bridge knows the market contract from config.json');
+check(m.enabled === true && m.id === webCfg.market, 'the bridge knows the market contract from config.json and names it');
 await until(() => a.snap().market.ledger > 0, 'the market was read');
 m = a.snap().market;
 check(Array.isArray(m.book) && m.error === '', 'the open book is readable (' + m.book.length + ' open offers)');
@@ -83,6 +83,17 @@ a.api.marketWatch(r.id);
 await a.api.marketCancel('c1', r.id);
 w = await until(() => a.snap().market.watched[r.id] && a.snap().market.watched[r.id].status === 2 && a.snap().market.watched[r.id], 'cancelled state');
 check(!!w, 'a withdrawn offer reads as cancelled');
+// a decoration (item 18, the fern): one per offer
+await a.api.marketPost('d1', 0, 18, 1, 9);
+r = await until(() => a.snap().market.results.d1 && !a.snap().market.results.d1.pending && a.snap().market.results.d1, 'decoration post');
+check(r && r.ok, 'a decoration is offered');
+a.api.marketWatch(r.id);
+await b.api.marketAccept('d2', r.id);
+const d = await until(() => b.snap().market.results.d2 && !b.snap().market.results.d2.pending && b.snap().market.results.d2, 'decoration accept');
+check(d && d.ok === true, 'the other player takes the decoration');
+await a.api.marketPost('d3', 0, 18, 2, 9);
+r = await until(() => a.snap().market.results.d3 && !a.snap().market.results.d3.pending && a.snap().market.results.d3, 'two of a decoration');
+check(r && r.ok === false, 'two of a decoration in one offer are refused');
 await b.api.marketPost('p3', 0, 99, 1, 1);
 r = await until(() => b.snap().market.results.p3 && !b.snap().market.results.p3.pending && b.snap().market.results.p3, 'bad good');
 check(r && r.ok === false, 'a good outside the catalogue is refused (' + (r && r.error) + ')');

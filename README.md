@@ -75,11 +75,16 @@ Seasons roll on the same contract: when a window ends, the operator calls `new_s
 In the afternoon the quay market has two tabs. **Village** holds the three offers of simulated villagers (always there,
 labelled "simulated", so the game is fully playable with nobody else online). **Players** lists the open offers other
 players posted on the `market` contract on testnet
-(`CATGLHMDDI5LNE45PTIRUEFJCZ4PVVBMTUUGUJFYMEOEQUXYVGHVG2IS`,
-[view](https://lab.stellar.org/r/testnet/contract/CATGLHMDDI5LNE45PTIRUEFJCZ4PVVBMTUUGUJFYMEOEQUXYVGHVG2IS)), each
+(`CDUAQZPNOWGZWGICBD5TFZPFE3HPQGOFJ4ISAYSLYGXKVATOZK3BF3AT`,
+[view](https://lab.stellar.org/r/testnet/contract/CDUAQZPNOWGZWGICBD5TFZPFE3HPQGOFJ4ISAYSLYGXKVATOZK3BF3AT)), each
 labelled with the poster's short address. A player can post an offer to sell or to buy (a good, 1 to 10 units, 1 to 500
 coins each, at most three open at a time) and withdraw it; a taken offer cannot be taken again, and an offer lapses after
 about a day.
+
+The six store decorations are traded the same way, one per offer. A piece leaves the shop, with its bonus, while it is
+on offer. The store sells each piece only once per season, so a piece that was sold comes back only from another player,
+and the `world` contract's record of decorations (`decor_of`) lists store purchases, not trades. The season-1 pack is
+not tradable. Decorations are not NFTs.
 
 The contract records who offered what and who took it. It holds no coins and no goods, so the game keeps the books:
 goods or coins are **held** in the save while an offer is open and are credited only when the chain shows the offer

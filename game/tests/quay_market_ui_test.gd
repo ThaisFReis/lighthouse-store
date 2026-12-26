@@ -110,6 +110,29 @@ func _initialize() -> void:
 	check(game.s["cash"] == cash0 - 12 and main.market_tab == "players", "publishing holds the coins and goes back to the list")
 	check(main.find_child("OwnOffers", true, false) != null and _all_text(main.find_child("OwnOffers", true, false)).contains("sending"), "the new offer is listed while it is sent")
 
+	# decorations in the players' market (T-085)
+	main.market_tab = "players"
+	game.s["cash"] = 100
+	game.s["decor"]["clock"] = true
+	web.call([{"id": "9", "poster": OTHER, "side": 0, "good": content.CATALOGUE.size() + 2, "qty": 1, "unit": 8, "expires": 1000, "status": 0, "taker": ""}])
+	main._render()
+	await process_frame
+	var piece = main.find_child("PlayerOffer9", true, false)
+	check(piece != null and _all_text(piece).contains("Fern"), "a decoration offer names the piece")
+	main._open_market_form()
+	await process_frame
+	check(main._form_goods().has("clock"), "an owned piece can be offered for sale")
+	main.mk_good = "clock"
+	main._set_form_defaults()
+	main._render()
+	await process_frame
+	check(main.mk_qty == 1 and main.mk_max_qty() == 1, "one piece per offer")
+	check(_all_text(main.find_child("OfferForm", true, false)).contains("Wall clock"), "the form names the piece")
+	main._form_set_side(1)
+	await process_frame
+	check(main._form_goods().has("rug") and not main._form_goods().has("clock"), "only pieces not owned can be asked for")
+	main.market_tab = "players"
+
 	# Portuguese, and offline
 	loc.set_lang("pt")
 	main._render()

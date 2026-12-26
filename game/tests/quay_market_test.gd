@@ -198,5 +198,82 @@ func _initialize() -> void:
 	var held_before: int = QM.open_count()
 	game.load_game()
 	check(QM.open_count() == held_before and int(game.s["cash"]) == total_cash(), "open offers survive a save and a load")
+	# ---------- decorations (T-085, DEC-048) ----------
+	game.reset(5)
+	game.s["phase"] = "afternoon"
+	game.s["cash"] = 200
+	var fern: int = content.CATALOGUE.size() + 2
+	var painting: int = content.CATALOGUE.size()
+	check(QM.item_index("fern") == fern and QM.good_of(offer("x", 0, fern, 1, 1)) == "fern", "decorations are items after the goods")
+	check(QM.good_of(offer("x", 0, 22, 1, 1)) == "", "past the last decoration there is nothing")
+	check(QM.why_not_post(0, "fern", 1, 12) == "stock", "selling a piece the player does not own")
+	chain.backend = "local"   # the store sells at the simulated rate
+	check(game.buy_decor("fern"), "bought in the store")
+	chain.backend = "testnet"
+	var rate_with: float = game.term_rate()
+	check(QM.why_not_post(1, "fern", 1, 12) == "owned", "asking for a piece already owned")
+	check(QM.why_not_post(0, "fern", 2, 12) == "qty", "one piece per offer")
+	page([offer("40", 0, fern, 1, 5)])
+	check(not QM.can_accept(QM.offers(0)[0]), "no second copy of an owned piece")
+	page([])
+	check(QM.post(0, "fern", 1, 12), "offering an owned piece")
+	check(not game.decor_owned("fern") and game.term_rate() < rate_with, "held: the piece and its bonus leave the shop")
+	check(not game.buy_decor("fern"), "the store does not sell it again while it is on offer")
+	check(QM.why_not_post(1, "fern", 1, 12) == "pending" and QM.why_not_post(0, "fern", 1, 12) == "stock", "one offer per piece")
+	page([], {}, {"p1": {"ok": false, "error": "x"}})
+	QM.sync()
+	check(game.decor_owned("fern") and game.term_rate() == rate_with, "refused: the piece and its bonus come back")
+	var cash_d: int = game.s["cash"]
+	QM.post(0, "fern", 1, 12)
+	page([], {}, {"p2": {"ok": true, "id": "41"}})
+	QM.sync()
+	page([], {"41": offer("41", 0, fern, 1, 12, 1, OTHER, ME)})
+	QM.sync()
+	check(game.s["cash"] == cash_d + 12 and not game.decor_owned("fern"), "sold: coins in, piece gone")
+	check(not game.s["day_sales"].has("fern"), "a piece is not listed with the day's goods")
+	check(not game.buy_decor("fern"), "the store sells a piece once per season")
+	page([offer("42", 0, fern, 1, 9)])
+	check(QM.accept(QM.offers(0)[0]), "it can come back from another player")
+	check(QM.why_not_post(1, "fern", 1, 9) == "pending", "already on its way")
+	page([], {}, {"a42": {"ok": true, "id": ""}})
+	QM.sync()
+	check(game.decor_owned("fern") and game.term_rate() == rate_with, "bought from a player: the piece and its bonus")
+
+	# a piece never had: asked for, received, the painting's trust given once
+	var trust0: int = game.s["trust"]
+	check(QM.post(1, "painting", 1, 30), "asking for a piece")
+	check(not game.buy_decor("painting"), "the store does not sell a piece that was asked for")
+	page([offer("43", 0, painting, 1, 3)])
+	check(not QM.can_accept(QM.offers(0)[0]), "nor can it be taken twice over")
+	page([], {}, {"p3": {"ok": true, "id": "44"}})
+	QM.sync()
+	page([], {"44": offer("44", 1, painting, 1, 30, 1, OTHER, ME)})
+	QM.sync()
+	check(game.decor_owned("painting") and game.s["trust"] == trust0 + 1, "received: trust +1")
+	page([offer("45", 1, painting, 1, 25)])
+	check(QM.accept(QM.offers(1)[0]), "serving a player who wants a piece")
+	check(not game.decor_owned("painting"), "the piece is held")
+	page([], {}, {"a45": {"ok": true, "id": ""}})
+	QM.sync()
+	page([offer("46", 0, painting, 1, 3)])
+	QM.accept(QM.offers(0)[0])
+	page([], {}, {"a46": {"ok": true, "id": ""}})
+	QM.sync()
+	check(game.decor_owned("painting") and game.s["trust"] == trust0 + 1, "trading it back and forth gives no more trust")
+
+	# offers left on the previous market contract are given back
+	game.reset(5)
+	game.s["phase"] = "afternoon"
+	game.s["cash"] = 100
+	page([])
+	QM.sync()
+	QM.post(1, "rope", 2, 7)
+	page([], {}, {"p1": {"ok": true, "id": "3"}})
+	QM.sync()
+	page([], {"3": offer("3", 0, fern, 1, 1, 1, OTHER)})
+	chain.web["market"]["id"] = "CNEWMARKET"
+	QM.sync()
+	check(game.s["cash"] == 100 and QM.open_count() == 0, "a new market: what the old offers held comes back")
+
 	print("quay market: checks %d, failures %d" % [checks, failures])
 	quit(1 if failures > 0 else 0)

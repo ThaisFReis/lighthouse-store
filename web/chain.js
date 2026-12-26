@@ -273,7 +273,7 @@
       cfg = await (await fetch('config.json')).json();
       server = new SDK.rpc.Server(cfg.rpc);
       contract = new SDK.Contract(cfg.contract);
-      if (cfg.market) { market = new SDK.Contract(cfg.market); state.market.enabled = true; }
+      if (cfg.market) { market = new SDK.Contract(cfg.market); state.market.enabled = true; state.market.id = cfg.market; }
       const saved = localStorage.getItem('lighthouse_guest');
       keypair = saved ? SDK.Keypair.fromSecret(saved) : SDK.Keypair.random();
       localStorage.setItem('lighthouse_guest', keypair.secret());

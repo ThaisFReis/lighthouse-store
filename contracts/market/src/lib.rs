@@ -11,6 +11,8 @@ use soroban_sdk::{
 
 /// Goods in the catalogue (the game numbers them 0..16).
 pub const GOODS: u32 = 16;
+/// Items 0 to 15 are goods; 16 to 21 are the six store decorations, offered one at a time.
+pub const ITEMS: u32 = GOODS + 6;
 pub const MAX_QTY: u32 = 10;
 pub const MAX_PRICE: u32 = 500;
 /// Open offers one player may hold at the same time.
@@ -144,10 +146,10 @@ impl Market {
         if side > WANTS {
             return Err(Error::BadSide);
         }
-        if good >= GOODS {
+        if good >= ITEMS {
             return Err(Error::BadGood);
         }
-        if qty == 0 || qty > MAX_QTY {
+        if qty == 0 || qty > MAX_QTY || (good >= GOODS && qty != 1) {
             return Err(Error::BadQty);
         }
         if unit_price == 0 || unit_price > MAX_PRICE {

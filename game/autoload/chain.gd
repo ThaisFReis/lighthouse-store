@@ -430,6 +430,12 @@ func _market() -> Dictionary:
 
 
 ## True when the player is on the testnet backend and the page knows the market contract.
+## The market contract the page talks to ("" when unknown).
+func market_id() -> String:
+	var m = web.get("market", {})
+	return str(m.get("id", "")) if typeof(m) == TYPE_DICTIONARY else ""
+
+
 func market_enabled() -> bool:
 	return backend == "testnet" and bool(_market().get("enabled", false))
 
