@@ -28,6 +28,7 @@ step "G1m market fmt"      bash -c 'cd contracts/market && cargo fmt --check'
 step "G2m market clippy"   bash -c 'cd contracts/market && cargo clippy --locked --all-targets -- -D warnings'
 step "G3m market test"     bash -c 'cd contracts/market && cargo test --locked'
 step "G4m market build"    bash -c "cd contracts/market && $STELLAR_CLI contract build"
+step "G3t town works contract (Thruput)" bash -c 'cd thruput/works && cargo fmt --check && cargo test --locked'
 step "G5 godot parse"      bash -c "out=\$($GODOT --headless --path game --quit 2>&1); ! echo \"\$out\" | grep -E 'ERROR|SCRIPT'"
 step "G6 smoke test"       "$GODOT" --headless --path game --script res://tests/smoke_test.gd
 step "G6b guards test"     "$GODOT" --headless --path game --script res://tests/guards_test.gd
@@ -68,6 +69,7 @@ step "G6ar Testnet by default" "$GODOT" --headless --path game --script res://te
 step "G6aq Layout fit, all screens" "$GODOT" --headless --path game --script res://tests/layout_fit_test.gd
 step "G6ao Quay market rules"  "$GODOT" --headless --path game --script res://tests/quay_market_test.gd
 step "G6ap Quay market screen" "$GODOT" --headless --path game --script res://tests/quay_market_ui_test.gd
+step "G6aw Town works"       "$GODOT" --headless --path game --script res://tests/town_works_test.gd
 step "G6an Account block"  "$GODOT" --headless --path game --script res://tests/account_test.gd
 step "G6am Epilogue choices ledger" "$GODOT" --headless --path game --script res://tests/ledger_test.gd
 step "G6al Notebook facts" "$GODOT" --headless --path game --script res://tests/notebook_facts_test.gd
@@ -81,7 +83,7 @@ step "G6zf decor overlap"    "$GODOT" --headless --path game --script res://test
 step "G6zg boot splash"       "$GODOT" --headless --path game --script res://tests/boot_splash_test.gd
 step "G6zh morning room"      "$GODOT" --headless --path game --script res://tests/morning_room_test.gd
 step "G7 web export"       bash -c "d=\$(mktemp -d) && $GODOT --headless --path game --export-release Web \$d/index.html >/dev/null 2>&1 && test -f \$d/index.wasm"
-step "G8 ops and bridge"   bash -c 'cd ops && npm ci --ignore-scripts >/dev/null 2>&1 && node --check keeper.mjs && node --check season.mjs && node --check test-bridge.mjs && node --check ../web/chain.js && node --check test-account.mjs && node test-vector.mjs && node test-decor.mjs && node test-season.mjs && node test-account.mjs && node test-market.mjs'
+step "G8 ops and bridge"   bash -c 'cd ops && npm ci --ignore-scripts >/dev/null 2>&1 && node --check keeper.mjs && node --check season.mjs && node --check test-bridge.mjs && node --check ../web/chain.js && node --check ../web/thruput.js && node --check test-account.mjs && node test-vector.mjs && node test-decor.mjs && node test-season.mjs && node test-account.mjs && node test-market.mjs'
 step "G11 repo guards"     scripts/check_repo.sh
 
 printf '\n'

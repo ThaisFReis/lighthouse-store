@@ -50,6 +50,7 @@ var _cust_scene: Control = null
 var shelf_pick := ""          # the good chosen on the counter, waiting for a shelf slot
 var tips_seen := {}          # the how-to hints already earned this session: "focus", "drop", "slot"
 var morning_panel := ""       # which object panel is open in the morning ("" = none)
+var _town_sig := ""          # what the town works panel last drew
 var scene_open := ""          # the id of the scene being read on the summary ("" = none), T-048
 var scene_line := 0
 var wood_cache := {}
@@ -73,6 +74,7 @@ var wait_label: Label
 var use_testnet_choice := false
 var title_note := ""           # a short line under the title buttons (for example while the testnet answers)
 const TESTNET_WAIT_SECONDS := 25.0
+const TownWorks = preload("res://scripts/town_works.gd")
 const QuayMarket := preload("res://scripts/quay_market.gd")
 var market_tab := "village"    # the quay market: "village" (simulated villagers), "players" (real offers) or "post" (the form)
 var mk_side := 0               # the form: 0 sell, 1 buy
@@ -268,6 +270,9 @@ func _on_chain_updated() -> void:
 		return   # the player is typing an e-mail or a code: a refresh would drop it
 	if Game.s["phase"] in ["title", "waiting"]:
 		_render()
+	elif Game.s["phase"] == "morning" and morning_panel == "town":
+		if _town_signature() != _town_sig:
+			_render()
 	elif Chain.backend == "testnet" and Game.s["phase"] in ["summary", "epilogue"]:
 		_render()
 	elif Game.s["phase"] == "afternoon" and Chain.market_enabled() and not Game.customers_left() and market_tab != "village":
@@ -1818,6 +1823,12 @@ func _screen_morning() -> void:
 			decor_btn.tooltip_text = Loc.p("Compre enfeites para a loja: cada um dá um pequeno bônus", "Buy decorations for the shop: each gives a small bonus")
 			decor_btn.position = Vector2(640.0 + 130.0 + 20.0, 720.0 - 58.0)
 			scene.add_child(decor_btn)
+			if Chain.town_enabled():
+				var town_btn := _button(Loc.p("Mutirão", "Town works"), _open_town, false, 150)
+				town_btn.name = "TownButton"
+				town_btn.tooltip_text = Loc.p("Uma obra que todos os jogadores financiam juntos", "One work that every player funds together")
+				town_btn.position = Vector2(640.0 - 130.0 - 170.0, 720.0 - 58.0)
+				scene.add_child(town_btn)
 	# the omen of the day is in the day plaque's tooltip and at the supplier; how to play is the tutorial (menu), not text on the scene
 	var how := _outlined(Label.new(), 14)
 	how.name = "ShopHint"
@@ -2787,6 +2798,62 @@ func _open_morning_panel(id: String) -> void:
 	_render()
 
 
+func _open_town() -> void:
+	Chain.town_open()
+	_open_morning_panel("town")
+
+
+func _town_signature() -> String:
+	return JSON.stringify([Chain.town, Game.s["cash"], TownWorks.pending()])
+
+
+func _town_panel() -> Control:
+	var v := _vbox(8)
+	v.name = "TownPanel"
+	_town_sig = _town_signature()
+	v.add_child(_label(Loc.p("Todos os jogadores financiam a mesma obra. Ela só conta as doações: não muda a sua loja.", "Every player funds the same work. It only counts donations: your shop does not change."), 16, INK))
+	var status := str(Chain.town.get("status", "loading"))
+	if status != "ready":
+		var note := _label(Loc.p("A rede do mutirão não respondeu. O resto do jogo segue normal.", "The town works network did not answer. The rest of the game goes on.") if status == "error" else Loc.p("Conectando…", "Connecting…"), 16, INK)
+		note.name = "TownOffline" if status == "error" else "TownLoading"
+		v.add_child(note)
+	elif int(Chain.town.get("round", 0)) >= int(Chain.town.get("rounds", 0)):
+		v.add_child(_label(Loc.p("Todas as obras do mutirão estão prontas.", "All the town works are finished."), 18, INK))
+	else:
+		var round_id := int(Chain.town.get("round", 0))
+		var left := int(Chain.town.get("left", 0))
+		var cost := int(Chain.town.get("raised", 0)) + left
+		var nm: Dictionary = Content.WORKS[Content.WORK_ORDER[round_id % Content.WORK_ORDER.size()]]["name"]
+		v.add_child(_label(Loc.p("Obra %d: %s", "Work %d: %s") % [round_id + 1, Loc.s(nm)], 20, INK, false))
+		var bar := ProgressBar.new()
+		bar.max_value = maxi(1, cost)
+		bar.value = cost - left
+		bar.show_percentage = false
+		bar.custom_minimum_size = Vector2(0, 16)
+		v.add_child(bar)
+		v.add_child(_label(Loc.p("%d de %d moedas · você deu %d · prontas: %d", "%d of %d coins · you gave %d · finished: %d") % [cost - left, cost, int(Chain.town.get("mine", 0)), round_id], 16, INK))
+		var sending := TownWorks.pending()
+		if not sending.is_empty():
+			var s := _label(Loc.p("Enviando %d moedas… ficam reservadas até a rede responder (pode levar um minuto).", "Sending %d coins… they are held until the network answers (it can take a minute).") % int(sending["amount"]), 16, INK)
+			s.name = "TownSending"
+			v.add_child(s)
+		var h := _hbox(8)
+		for n in [1, 5, 10]:
+			var give: int = mini(n, maxi(1, left))
+			var b := _button(Loc.p("Dar %d", "Give %d") % give, _town_give.bind(give), false, 110)
+			b.name = "TownGive%d" % n
+			b.disabled = not TownWorks.can_donate(give)
+			h.add_child(b)
+		v.add_child(h)
+	v.add_child(_label(Loc.p("Project Thruput, rede de teste Futurenet: é uma prévia e pode ser reiniciada. Usa uma chave descartável deste navegador.", "Project Thruput, Futurenet test network: a preview that can be reset. Uses a throw-away key of this browser."), 13, MUTED))
+	return v
+
+
+func _town_give(amount: int) -> void:
+	TownWorks.donate(amount)
+	_render()
+
+
 func _close_morning_panel() -> void:
 	morning_panel = ""
 	_render()
@@ -2811,7 +2878,7 @@ func _morning_modal(stage: Control) -> void:
 	var v := _vbox(8)
 	frame.add_child(v)
 	var titles := {"supplier": ["Fornecedor", "Supplier"], "works": ["Obra da vila", "Village works"], "vault": ["Cofre da vila", "Village vault"],
-		"term": ["Cofre a prazo", "Term vault"], "ledger": ["Caderno do Farol", "Lighthouse notebook"], "decor": ["Decoração", "Decorations"]}
+		"term": ["Cofre a prazo", "Term vault"], "ledger": ["Caderno do Farol", "Lighthouse notebook"], "decor": ["Decoração", "Decorations"], "town": ["Mutirão da vila", "Town works"]}
 	v.add_child(_label(Loc.p(titles[morning_panel][0], titles[morning_panel][1]), 24, INK, false))
 	var inner: Control
 	match morning_panel:
@@ -2820,6 +2887,7 @@ func _morning_modal(stage: Control) -> void:
 		"vault": inner = _vault_panel(true)
 		"term": inner = _term_panel()
 		"decor": inner = _decor_panel()
+		"town": inner = _town_panel()
 		_: inner = _ledger_panel()
 	inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var sc := ScrollContainer.new()
