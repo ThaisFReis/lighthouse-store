@@ -4,4 +4,4 @@ thruput_sdk::declare_mock_contract!();
 
 mod implementation;
 
-pub use implementation::{COSTS, ROUNDS, Works, WorksClient, WorksError};
+pub use implementation::{COSTS, Given, ROUNDS, Works, WorksClient, WorksError};

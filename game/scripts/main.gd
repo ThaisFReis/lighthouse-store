@@ -2873,8 +2873,43 @@ func _town_panel() -> Control:
 			b.disabled = not TownWorks.can_donate(give)
 			h.add_child(b)
 		v.add_child(h)
+	if status == "ready":
+		_town_wall(v)
 	v.add_child(_label(Loc.p("Project Thruput, rede de teste Futurenet: é uma prévia e pode ser reiniciada. Usa uma chave descartável deste navegador.", "Project Thruput, Futurenet test network: a preview that can be reset. Uses a throw-away key of this browser."), 13, MUTED))
 	return v
+
+
+## Who gave last (any work) and who gave most to the current one, as the page read it from the contract's events.
+func _town_wall(v: VBoxContainer) -> void:
+	var feed: Array = Chain.town.get("feed", [])
+	if feed.is_empty():
+		var quiet := _label(Loc.p("Ninguém apareceu no mural ainda.", "Nobody on the wall yet."), 15, MUTED)
+		quiet.name = "TownQuiet"
+		v.add_child(quiet)
+		return
+	var row := _hbox(28)
+	var left := _vbox(2)
+	left.name = "TownFeed"
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.add_child(_label(Loc.p("Mural", "Wall"), 16, ACCENT_DARK, false))
+	for g in feed:
+		var who := Loc.p("você", "you") if bool(g.get("you", false)) else str(g.get("who", ""))
+		left.add_child(_label(Loc.p("%s deu %d", "%s gave %d") % [who, int(g.get("amount", 0))], 15, INK, false))
+	row.add_child(left)
+	var right := _vbox(2)
+	right.name = "TownTop"
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_child(_label(Loc.p("Quem mais deu nesta obra (%d pessoas)", "Top givers to this work (%d people)") % int(Chain.town.get("givers", 0)), 16, ACCENT_DARK, false))
+	var place := 0
+	for g in Chain.town.get("top", []):
+		place += 1
+		var who := Loc.p("você", "you") if bool(g.get("you", false)) else str(g.get("who", ""))
+		right.add_child(_label("%d. %s: %d" % [place, who, int(g.get("total", 0))], 15, INK, false))
+	var rank := int(Chain.town.get("rank", 0))
+	if rank > place:
+		right.add_child(_label(Loc.p("Você está em %dº.", "You are number %d.") % rank, 15, INK, false))
+	row.add_child(right)
+	v.add_child(row)
 
 
 func _town_give(amount: int) -> void:

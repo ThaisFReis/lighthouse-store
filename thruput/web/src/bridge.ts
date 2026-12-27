@@ -2,9 +2,9 @@
 // the panel. It signs with its own throw-away key; nothing of value is at stake.
 import {
   addressFromBase58, createPubkeyAccount, createThruputClient, createWalletClient, Ed25519Signer,
-  futurenet, gasAmount, getContract,
+  futurenet, gasAmount, getContract, toBase58,
 } from "@thruputchain/client";
-import { Works } from "./works.js";
+import { Works, works as worksEvents } from "./works.js";
 
 const REFRESH_MS = 1200;
 const EXPIRY_BLOCKS = 5n; // about 10 s on Futurenet: a donation not taken within this many blocks can never be taken
@@ -16,6 +16,10 @@ const w = window as any;
 const state = {
   status: "loading", round: 0, left: 0, raised: 0, mine: 0, rounds: 40,
   results: {} as Record<string, Result>,
+  feed: [] as { who: string; amount: number; you: boolean }[],
+  top: [] as { who: string; total: number; you: boolean }[],
+  givers: 0,
+  rank: 0,
 };
 
 function seed(): Uint8Array {
@@ -40,6 +44,42 @@ async function start() {
   const mineOf = async (round: number, minStateBlockHeight?: bigint) =>
     Number((await works.donatedBy.view({ args: { round: BigInt(round), who: me }, minStateBlockHeight })).value);
 
+  // The wall and the ranking: every gift the RPC still keeps, read once and then only what is new.
+  const gifts = new Map<string, { round: number; who: string; amount: number; block: bigint; seq: number }>();
+  let readUpTo: bigint | undefined;
+  const mineName = toBase58(me);
+  const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-3)}`;
+
+  const readGifts = async () => {
+    const query = { event: worksEvents.v0_1.implementation.Given, addresses: [contract] as const, limit: 200 };
+    let page = await client.getContractEvents({
+      ...query,
+      start: { order: "ascending", anchor: readUpTo === undefined ? { kind: "atBeginning" } : { kind: "atHeight", blockHeight: readUpTo as any } },
+    } as any);
+    for (;;) {
+      for (const e of page.events as any[]) {
+        gifts.set(`${toBase58(e.transactionHash)}:${e.sequenceNumber}`, {
+          round: Number(e.topics.round), who: toBase58(e.fields.giver), amount: Number(e.fields.amount),
+          block: BigInt(e.blockHeight), seq: Number(e.sequenceNumber),
+        });
+        if (readUpTo === undefined || BigInt(e.blockHeight) > readUpTo) readUpTo = BigInt(e.blockHeight);
+      }
+      if (!page.nextCursor) break;
+      page = await client.getContractEvents({ ...query, cursor: page.nextCursor } as any);
+    }
+  };
+
+  const wall = (round: number) => {
+    const all = [...gifts.values()].sort((a, b) => (a.block === b.block ? b.seq - a.seq : a.block < b.block ? 1 : -1));
+    state.feed = all.slice(0, 5).map((g) => ({ who: short(g.who), amount: g.amount, you: g.who === mineName }));
+    const totals = new Map<string, number>();
+    for (const g of all) if (g.round === round) totals.set(g.who, (totals.get(g.who) ?? 0) + g.amount);
+    const ranked = [...totals].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    state.givers = ranked.length;
+    state.rank = ranked.findIndex(([who]) => who === mineName) + 1;
+    state.top = ranked.slice(0, 3).map(([who, total]) => ({ who: short(who), total, you: who === mineName }));
+  };
+
   const read = async (minStateBlockHeight?: bigint) => {
     const current = (await works.current.view({ args: undefined, minStateBlockHeight })).value;
     const round = Number(current);
@@ -50,6 +90,9 @@ async function start() {
     } else {
       Object.assign(state, { round, left: 0, raised: 0, mine: 0, status: "ready" });
     }
+    // the wall is extra: if the events cannot be read, the count above still stands
+    await readGifts().catch((e) => console.warn("town wall:", String(e?.message ?? e)));
+    wall(round);
   };
 
   const refresh = (minStateBlockHeight?: bigint) => {

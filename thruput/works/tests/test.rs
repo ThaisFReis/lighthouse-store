@@ -4,7 +4,7 @@ use std::{
 };
 
 use thruput_sdk::*;
-use works::{COSTS, ROUNDS, WorksClient, register_mock_contract};
+use works::{COSTS, Given, ROUNDS, WorksClient, register_mock_contract};
 
 static NONCE: SHA256Hash = thruput_sdk::sha256_static!("WORKS_NONCE");
 
@@ -101,4 +101,21 @@ fn a_block_cannot_overfill_a_work() {
     assert_eq!(taken, 3, "exactly the cost fits");
     env.advance_block();
     call(&env, &a, "alice", |c| assert_eq!(c.raised(0), 30));
+}
+
+// The wall and the ranking are built by the page from these events.
+#[test]
+fn every_gift_is_announced() {
+    let (env, a) = setup();
+    let result = env.transact(|tx| {
+        tx.call(&who("alice"))
+            .run(|| WorksClient::new(&a).donate(0, 7))
+    });
+    result.assert_success();
+    let given = result.filter_events::<Given>(&a);
+    assert_eq!(given.len(), 1);
+    assert_eq!(
+        (given[0].payload().giver, given[0].payload().amount),
+        (who("alice"), 7)
+    );
 }

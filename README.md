@@ -31,6 +31,12 @@ work only counts coins, so your shop does not change. While the panel is open it
 carries an expiry of 5 blocks (about 10 s on Futurenet): if it was not taken by then it never can be, and the coins
 come back. A refusal took 12.6 s in our test.
 
+The panel also shows a **wall** (the last five gifts) and a **ranking** (the three who gave most to the current work and
+how many people gave). The contract announces each gift as an event, and the page builds both lists from the events the
+public RPC still keeps, so they cost no shared write. Players appear as shortened addresses of their Thruput keys, with
+no name. If the network's history is pruned or cannot be read, the lists are partial or empty; the count itself is read
+from the contract's storage.
+
 **How the contract uses Thruput** (`thruput/works`):
 
 | Need | Storage used | What it gives |
@@ -38,11 +44,12 @@ come back. A refusal took 12.6 s in our test.
 | Many gifts to one work in the same block | `Balance` changed by deltas (`lazy_increase`) | Gifts merge instead of waiting for each other |
 | A work never takes more than its cost | `CapacityConstraint` | The block leaves out what does not fit |
 | What each player gave | `Map<ContractAddress, Balance>` | Each player writes their own entry |
+| Who gave, for the wall and ranking | A `Given` event per gift | Read off chain; nothing shared is written |
 
 ### Load test
 
 On 2026-12-27, from one machine through the public RPC, on a bench contract (`thruput/load`) with the same storage as
-the town works. Every transaction was signed first and then sent together.
+the town works (without the event). Every transaction was signed first and then sent together.
 
 | Gifts sent at once | Accounts | Recorded | Blocks | Most in one block | Seconds until recorded |
 | ---: | ---: | ---: | ---: | ---: | ---: |
