@@ -483,6 +483,11 @@ func _market() -> Dictionary:
 
 ## True when the player is on the testnet backend and the page knows the market contract.
 ## The market contract the page talks to ("" when unknown).
+## The world contract the page is using ("" outside the web page).
+func contract_id() -> String:
+	return str(web.get("contract", ""))
+
+
 func market_id() -> String:
 	var m = web.get("market", {})
 	return str(m.get("id", "")) if typeof(m) == TYPE_DICTIONARY else ""

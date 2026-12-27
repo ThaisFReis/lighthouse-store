@@ -148,11 +148,11 @@ pay-to-skip.
 | Web export | `web` |
 | Page publishing | `scripts/publish_pages.sh` |
 
-Deployed on testnet (v4 contract, continuous play and the decoration store): `CBEQ33MZ3UYFGFT74BQTI5R3OH6NLJ7KF2K7HBN23COP7UJIXGWEHQ7M`
-([view](https://lab.stellar.org/r/testnet/contract/CBEQ33MZ3UYFGFT74BQTI5R3OH6NLJ7KF2K7HBN23COP7UJIXGWEHQ7M)),
-first season started by init transaction `a45798c9d0544af8595ef0998a4aba52ae1ba4f5501c0269c8a53ec3fd3be923`
-on 2026-12-17: the season opened at 18:56:36 UTC with a 30-day window of 24-hour rate days. The v1, v2 and
-v3 contracts from earlier in the week are abandoned.
+Deployed on testnet (v5 contract, continuous play, the decoration store and `upgrade`): `CDGC7FPHZYS7NAESS5QZDV7RXO2JTP5IECHKPKVFTS4VD7QD36AKC6AD`
+([view](https://lab.stellar.org/r/testnet/contract/CDGC7FPHZYS7NAESS5QZDV7RXO2JTP5IECHKPKVFTS4VD7QD36AKC6AD)),
+first season started by init transaction `f4420ff22fb664e90a34519a7e7712d225b3adb7cba023814e013a5d225818d3`
+on 2026-12-27: the season opened at 20:14:38 UTC with a 30-day window of 24-hour rate days. Earlier contracts
+(v1 to v4) are abandoned.
 Seasons roll on the same contract: when a window ends, the operator calls `new_season`.
 
 ## Quay market between players
@@ -160,8 +160,8 @@ Seasons roll on the same contract: when a window ends, the operator calls `new_s
 In the afternoon the quay market has two tabs. **Village** holds the three offers of simulated villagers (always there,
 labelled "simulated", so the game is fully playable with nobody else online). **Players** lists the open offers other
 players posted on the `market` contract on testnet
-(`CDUAQZPNOWGZWGICBD5TFZPFE3HPQGOFJ4ISAYSLYGXKVATOZK3BF3AT`,
-[view](https://lab.stellar.org/r/testnet/contract/CDUAQZPNOWGZWGICBD5TFZPFE3HPQGOFJ4ISAYSLYGXKVATOZK3BF3AT)), each
+(`CBEOT6S5DKEXQHAAZRAMMGY23LE2YAQLRCZVRNRKYWDSM7ZZ6OJTZZTY`,
+[view](https://lab.stellar.org/r/testnet/contract/CBEOT6S5DKEXQHAAZRAMMGY23LE2YAQLRCZVRNRKYWDSM7ZZ6OJTZZTY)), each
 labelled with the poster's short address. A player can post an offer to sell or to buy (a good, 1 to 10 units, 1 to 500
 coins each, at most three open at a time) and withdraw it; a taken offer cannot be taken again, and an offer lapses after
 about a day.
@@ -186,7 +186,7 @@ mode the Players tab says so and the villagers remain.
   operator can stop revealing.
 - **The operator can change the code.** `world` and `market` have an `upgrade` call that only their admin key can use:
   it replaces the contract's code and keeps what is stored. Players have to trust that key not to change the rules or
-  the data. The contracts now live on testnet were deployed before this and cannot be upgraded. The town works contract
+  the data. The town works contract
   cannot be upgraded at all: Project Thruput contracts are immutable, so a new version is a new address.
 - **Anyone can read the chain.** Counts per choice and the marks summary are public.
 - **Accounts.** On the published page the player signs in and Pollar creates a testnet wallet (see "Sign-in"); a guest
