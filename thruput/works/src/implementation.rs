@@ -18,6 +18,15 @@ pub enum WorksError {
     NotOpen = 4,
 }
 
+/// One gift. The page reads these to show who gave last and who gave most.
+#[derive(Event, Clone, Debug)]
+pub struct Given {
+    #[topic]
+    pub round: u64,
+    pub giver: ContractAddress,
+    pub amount: u64,
+}
+
 /// One round: what it still needs, what it got, and from whom.
 #[thruput_sdk::storage]
 pub struct Round {
@@ -39,7 +48,7 @@ fn check_round(round: u64) -> u32 {
     round as u32
 }
 
-#[contract(throws = WorksError)]
+#[contract(throws = WorksError, emits(Given))]
 impl Works {
     /// Sets what each round needs. Anyone can call it once; the numbers are constants.
     pub fn initialize(&mut self) {
@@ -69,6 +78,11 @@ impl Works {
         item.left.consume_capacity(amount as i128);
         item.raised.lazy_increase(amount as i128);
         item.donors.at_mut(&me).lazy_increase(amount as i128);
+        log_event(&Given {
+            round,
+            giver: me,
+            amount,
+        });
     }
 
     /// The first round that still needs coins; `ROUNDS` when all are built.

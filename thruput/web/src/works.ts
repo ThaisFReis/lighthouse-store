@@ -28,6 +28,16 @@ export namespace works {
     export namespace implementation {
 
       export type WorksError = 1n | 2n | 3n | 4n;
+
+      export interface Given extends __gh_client_contract.DecodedContractEvent<
+        "Given",
+        { "round": bigint },
+        { "giver": __gh_protocol.ContractAddress; "amount": bigint }
+      > {}
+
+      export interface GivenFilter {
+        "round"?: __gh_client_contract.ContractEventFilterValue<bigint>;
+      }
     }
   }
 }
@@ -150,6 +160,17 @@ export const spec: __gh_client_contract.ContractSpec = {
     },
   ],
   events: [
+    {
+      name: { crate_name: __gh_s("works"), major: __gh_s("0.1"), module_path: __gh_s("works::implementation"), declared: __gh_s("Given") },
+      signature: __gh_protocol.topic(__gh_protocol_utils.fromHex("0a366b26a91c6b93094602fc3da4d2e911f31fb25d0e884ed58e5bab7b83604a")),
+      topics: [
+        { name: __gh_s("round"), ty: { v: __gh_contract_spec.ContractTypeKind.U64 } },
+      ],
+      fields: [
+        { name: __gh_s("giver"), ty: { v: __gh_contract_spec.ContractTypeKind.Address } },
+        { name: __gh_s("amount"), ty: { v: __gh_contract_spec.ContractTypeKind.U64 } },
+      ],
+    },
   ],
 };
 
@@ -331,6 +352,27 @@ export const Works = {
 export const works = {
   v0_1: {
     implementation: {
+      Given: __gh_client_contract.defineContractEvent<
+        "Given",
+        works.v0_1.implementation.Given["topics"],
+        works.v0_1.implementation.Given["fields"],
+        works.v0_1.implementation.GivenFilter
+      >({
+        name: "Given",
+        signature: spec.events[0]!.signature,
+        topics: [
+          {
+            name: "round",
+            type: spec.events[0]!.topics[0]!.ty,
+            representation: "u64",
+          },
+        ],
+        fields: [
+          { name: "giver", type: spec.events[0]!.fields[0]!.ty },
+          { name: "amount", type: spec.events[0]!.fields[1]!.ty },
+        ],
+        codecs: __gh_codecs,
+      }),
       WorksError: {
         "UnknownRound": 1n,
         "AlreadyReady": 2n,
@@ -340,6 +382,12 @@ export const works = {
     },
   },
 } as const;
+
+export type WorksEvent = works.v0_1.implementation.Given;
+
+export function decodeEvent(__gh_event: { topics: globalThis.Uint8Array[]; data: globalThis.Uint8Array }): WorksEvent | null {
+  return works.v0_1.implementation.Given.decode(__gh_event);
+}
 
 // The types the namespaces above refer to, under names no declaration can capture.
 export namespace __gh_codegen {

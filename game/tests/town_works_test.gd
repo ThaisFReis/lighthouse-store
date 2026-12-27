@@ -13,6 +13,14 @@ func check(c: bool, m: String) -> void:
 		failures += 1
 		printerr("FAIL: ", m)
 
+func _text(n: Node) -> String:
+	var out := ""
+	if n is Label:
+		out += n.text + "\n"
+	for c in n.get_children():
+		out += _text(c)
+	return out
+
 func town(round: int, left: int, mine: int, results := {}, status := "ready") -> void:
 	chain.town = {"status": status, "round": round, "left": left, "raised": 30 - left, "mine": mine, "rounds": 40, "results": results}
 
@@ -115,6 +123,21 @@ func _initialize() -> void:
 	check(not chain.town_live, "closed: the usual pace again")
 	main._open_morning_panel("town")
 	await process_frame
+	# the wall and the ranking (T-090), read from the contract's events by the page
+	town(1, 40, 3)
+	main._render()
+	await process_frame
+	check(main.find_child("TownQuiet", true, false) != null and main.find_child("TownFeed", true, false) == null, "nobody yet: one plain line")
+	town(1, 40, 3)
+	chain.town.merge({"givers": 4, "rank": 2,
+		"feed": [{"who": "7Cb…Ak", "amount": 5, "you": false}, {"who": "9Sn…qT", "amount": 3, "you": true}],
+		"top": [{"who": "7Cb…Ak", "total": 12, "you": false}, {"who": "9Sn…qT", "total": 8, "you": true}]})
+	main._render()
+	await process_frame
+	var feed = main.find_child("TownFeed", true, false)
+	var top = main.find_child("TownTop", true, false)
+	check(feed != null and _text(feed).contains("7Cb…Ak") and _text(feed).contains("you"), "the wall names who gave last, and says which is you")
+	check(top != null and _text(top).find("12") < _text(top).find("8") and _text(top).contains("4"), "the ranking is in order and counts the people")
 	town(1, 40, 3, {}, "error")
 	main._render()
 	await process_frame
