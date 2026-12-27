@@ -58,6 +58,7 @@ pay-to-skip.
 | Market contract (offers between players) | `contracts/market`, bridge calls in `web/chain.js`, rules in `game/scripts/quay_market.gd` |
 | Game (Godot) | `game` |
 | Browser bridge to the contract | `web/chain.js` |
+| Town works (shared by all players, Project Thruput) | `thruput/works`, `thruput/web/src/bridge.ts` built into `web/thruput.js`, rules in `game/scripts/town_works.gd` |
 | Sign-in required on the web page (Google or e-mail, Pollar wallet on testnet) | `web/chain.js`, `web/pollar.min.js`, `web/login-done.html` |
 | Season operator (commit / reveal / day rate / new season) | `ops/keeper.mjs` |
 | Web export | `web` |
@@ -201,9 +202,22 @@ game rule.
   works, vault, term vault, notebook desk), the character portraits and the interface pieces are
   AI-generated images (see "Art provenance"), as are the six decorations; the rest of the interface is drawn in code. There is
   no audio in this build.
-- **Project Thruput experiment** (`thruput/`): a separate prototype of the village fund on Project
-  Thruput, a parallel-execution preview on Futurenet. It is not used by the game. See "Thruput
-  experiment" below.
+- **Town works** run on Project Thruput, a parallel-execution preview on Futurenet. See "Town works
+  on Project Thruput" below.
+
+## Town works on Project Thruput
+
+In the morning, **Town works** opens one work that every player funds together. Coins given come out of your game;
+the work only counts them, so your shop does not change. When a work is full the next one opens (the four village
+works in turn, 40 rounds). The count is kept by a small contract (`thruput/works`) on Futurenet, the shared test
+network of [Project Thruput](https://www.thruput.network/), a technology preview that can be reset. Soroban
+contracts do not run on it, and it is separate from the Stellar testnet contracts above.
+
+- The page signs with its own throw-away key kept in the browser, not with the account's wallet.
+- Coins are held while a donation is sent and come back if the chain did not count it. A donation that loses the
+  race for the last coins gets no reason from the network, only a timeout of about 30 seconds.
+- The contract holds no coins and cannot check them: anyone can send it donations without playing.
+- If Futurenet is away or reset, the panel says so and the rest of the game goes on.
 
 ## Sign-in
 
@@ -234,13 +248,11 @@ balanced or fun. Balance was checked with scripted strategies, not with human pl
 - Vaquita, gamified savings pools with early-withdrawal penalties: SCF, Devfolio and ETHGlobal pages
   read on 2026-12-16. The "Vaquinha do farol" here is our own design for a game and shares no code.
 
-## Thruput experiment
+## Thruput prototype
 
-`thruput/` holds a Thruput contract (Rust to RV32, thruput-sdk 0.64.0, CLI 0.48.0) that rebuilds the
+`thruput/village` holds a Thruput contract (Rust to RV32, thruput-sdk 0.64.0, CLI 0.48.0) that rebuilds the
 village fund as a prototype: works with a fixed cost, a group pot with a per-player cap, a pot
-dividend and a term vault. It runs on Futurenet, a shared preview network that can be reset, and
-Soroban contracts do not run on it unchanged, so the playable game keeps using the Soroban contract
-above. The prototype has 11 native and 11 RV32 tests. On 2026-12-17, from one client machine through
+dividend and a term vault. It came before the town works and the game does not use it. It has 11 native and 11 RV32 tests. On 2026-12-17, from one client machine through
 the public RPC, 20, 50 and 100 players each sent one transaction at the same moment and all landed
 (in 1, 2 and 4 blocks); when 100 players gave 1 coin each to a work with 59 coins left, exactly 59
 landed. That measures what this path accepted that day, not the capacity of the platform. One
@@ -259,6 +271,6 @@ repository.
 
 ## License
 
-MIT, see `LICENSE`. Third-party files (the Stellar SDK bundle, the Pollar SDK bundle, Godot web templates)
+MIT, see `LICENSE`. Third-party files (the Stellar SDK bundle, the Pollar SDK bundle, the Thruput bundle (`web/thruput.LICENSE.txt`), Godot web templates)
 keep their own licenses. `web/pollar.min.js` is `@pollar/core` 0.12.0 (Apache-2.0, its licence and notice are in
 `web/pollar.LICENSE.txt`), rebuilt by `scripts/build_pollar.sh`.

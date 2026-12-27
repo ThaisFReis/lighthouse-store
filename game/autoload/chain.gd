@@ -24,6 +24,7 @@ var recorded: Dictionary = {}      # day -> choice index, as recorded for this p
 var web: Dictionary = {}
 var web_stamp := 0.0
 var web_ready := false
+var town: Dictionary = {}           # the town works as the page reports them (T-088)
 var _poll := 0.0
 var _roll_wait := 0.0
 const ROLL_RETRY_SECONDS := 30.0   # a day without a rate is retried now and then (the oracle may have no fresh price)
@@ -360,7 +361,49 @@ func refresh_web() -> void:
 		web_stamp = Time.get_unix_time_from_system()
 		if market_enabled():
 			load("res://scripts/quay_market.gd").sync()
+		_refresh_town()
 		updated.emit()
+
+
+# ---------- town works on Project Thruput (T-088) ----------
+# A separate test network with its own throw-away key; the page loads its bridge (thruput.js) only when needed.
+
+## The contract the page was configured with ("" when none).
+func town_contract() -> String:
+	return str(web.get("town", ""))
+
+
+func town_enabled() -> bool:
+	return backend == "testnet" and town_contract() != ""
+
+
+## Loads the bridge, once.
+func town_open() -> void:
+	if not web_ready or not town_enabled():
+		return
+	JavaScriptBridge.eval("(function(a){if(window.__town)return;window.__town='loading';window.LighthouseTownContract=a;var s=document.createElement('script');s.src='thruput.js';s.onerror=function(){window.__town='error';s.remove()};document.head.appendChild(s)})(%s)" % JSON.stringify(town_contract()), true)
+
+
+func town_donate(key: String, round_id: int, amount: int) -> void:
+	if web_ready:
+		JavaScriptBridge.eval("window.LighthouseTown&&window.LighthouseTown.donate(%s,%d,%d)" % [JSON.stringify(key), round_id, amount], true)
+
+
+func town_check(key: String, round_id: int, before: int, amount: int) -> void:
+	if web_ready:
+		JavaScriptBridge.eval("window.LighthouseTown&&window.LighthouseTown.check(%s,%d,%d,%d)" % [JSON.stringify(key), round_id, before, amount], true)
+
+
+func _refresh_town() -> void:
+	if not town_enabled():
+		return
+	var works = load("res://scripts/town_works.gd")
+	if not works.pending().is_empty():
+		town_open()
+	var raw = JavaScriptBridge.eval("window.LighthouseTown?window.LighthouseTown.snapshot():(window.__town==='error'?'{\"status\":\"error\"}':'')", true)
+	var data = JSON.parse_string(raw) if typeof(raw) == TYPE_STRING and raw != "" else null
+	town = data if typeof(data) == TYPE_DICTIONARY else {"status": "loading"}
+	works.sync()
 
 
 # ---------- optional sign-in (T-066) ----------

@@ -7,7 +7,7 @@ GODOT="${GODOT:-godot}"
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 "$GODOT" --headless --path game --export-release Web "$out/index.html"
-cp web/chain.js web/config.json web/stellar-sdk.min.js web/pollar.min.js web/pollar.LICENSE.txt web/login-done.html "$out/"
+cp web/chain.js web/config.json web/stellar-sdk.min.js web/pollar.min.js web/pollar.LICENSE.txt web/thruput.js web/thruput.LICENSE.txt web/login-done.html "$out/"
 touch "$out/.nojekyll"
 cd "$out"
 git init -q -b gh-pages

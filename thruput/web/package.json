@@ -1,0 +1,17 @@
+{
+  "name": "lighthouse-thruput-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:game": "esbuild src/bridge.ts --bundle --format=iife --target=es2022 --minify --legal-comments=inline --metafile=dist/meta.json --outfile=../../web/thruput.js && node licenses.mjs",
+    "build": "esbuild src/app.ts --bundle --format=esm --target=es2022 --outfile=dist/app.js && cp index.html dist/"
+  },
+  "dependencies": {
+    "@thruputchain/client": "0.29.0",
+    "@thruputchain/contract-spec": "0.20.0",
+    "@thruputchain/protocol": "0.20.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
