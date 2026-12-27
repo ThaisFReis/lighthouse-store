@@ -3,14 +3,15 @@
 use super::*;
 use soroban_sdk::{
     testutils::{Address as _, Ledger},
-    Address, Env,
+    Address, BytesN, Env,
 };
 
 fn setup() -> (Env, MarketClient<'static>) {
     let env = Env::default();
     env.mock_all_auths();
     env.ledger().set_sequence_number(100);
-    let id = env.register(Market, ());
+    let admin = Address::generate(&env);
+    let id = env.register(Market, (admin,));
     let client = MarketClient::new(&env, &id);
     (env, client)
 }
@@ -160,7 +161,7 @@ fn the_book_lists_open_offers_in_order() {
 #[test]
 fn posting_needs_the_posters_signature() {
     let env = Env::default();
-    let id = env.register(Market, ());
+    let id = env.register(Market, (Address::generate(&env),));
     let c = MarketClient::new(&env, &id);
     let a = Address::generate(&env);
     assert!(c.try_post(&a, &SELLS, &0, &1, &1).is_err());
@@ -179,4 +180,36 @@ fn a_decoration_is_offered_one_at_a_time() {
     let id = c.post(&a, &SELLS, &(ITEMS - 1), &1, &30);
     c.accept(&b, &id);
     assert_eq!(c.get(&id).unwrap().status, FILLED);
+}
+
+/// A tiny valid contract module, so an upgrade has real code to point at: the Wasm header plus the
+/// `contractenvmetav0` section naming the protocol.
+fn replacement_code(env: &Env) -> BytesN<32> {
+    let mut w = soroban_sdk::Bytes::new(env);
+    w.extend_from_slice(b"\0asm\x01\0\0\0\x00\x1e\x11contractenvmetav0\0\0\0\0");
+    w.extend_from_array(&env.ledger().get().protocol_version.to_be_bytes());
+    w.extend_from_array(&0u32.to_be_bytes());
+    env.deployer().upload_contract_wasm(w)
+}
+
+// T-091: the operator can replace the code; the offers stay.
+#[test]
+fn only_the_admin_can_upgrade_and_the_offers_stay() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let admin = Address::generate(&env);
+    let id = env.register(Market, (admin.clone(),));
+    let c = MarketClient::new(&env, &id);
+    let seller = Address::generate(&env);
+    let offer = c.post(&seller, &SELLS, &3, &4, &12);
+    let code = replacement_code(&env);
+    env.set_auths(&[]);
+    assert!(c.try_upgrade(&code).is_err(), "no signature, no upgrade");
+    env.mock_all_auths();
+    c.upgrade(&code);
+    assert_eq!(env.auths()[0].0, admin);
+    let kept: Offer = env.as_contract(&id, || {
+        env.storage().persistent().get(&Key::Offer(offer)).unwrap()
+    });
+    assert_eq!((kept.poster, kept.qty, kept.status), (seller, 4, OPEN));
 }

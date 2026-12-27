@@ -13,7 +13,7 @@
 
 use soroban_sdk::{
     contract, contractclient, contracterror, contractevent, contractimpl, contracttype, Address,
-    Bytes, BytesN, Env, Symbol,
+    Bytes, BytesN, ContractExecutable, Env, Symbol,
 };
 
 /// Number of distinct omens (bread, candles, oil, blankets).
@@ -258,6 +258,15 @@ impl World {
                 days,
             },
         );
+        bump_instance(&env);
+        Ok(())
+    }
+
+    /// Replaces the contract's code; everything stored stays. Admin only (DEC-050).
+    pub fn upgrade(env: Env, wasm_hash: BytesN<32>) -> Result<(), Error> {
+        config(&env)?.admin.require_auth();
+        env.deployer()
+            .update_current_contract(ContractExecutable::Wasm(wasm_hash));
         bump_instance(&env);
         Ok(())
     }

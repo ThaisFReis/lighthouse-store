@@ -184,6 +184,10 @@ mode the Players tab says so and the villagers remain.
   and reveals it. The commit-reveal guarantees that a revealed omen matches what was sealed and that
   nothing can be sealed after its day started. It does not make the operator impartial, and the
   operator can stop revealing.
+- **The operator can change the code.** `world` and `market` have an `upgrade` call that only their admin key can use:
+  it replaces the contract's code and keeps what is stored. Players have to trust that key not to change the rules or
+  the data. The contracts now live on testnet were deployed before this and cannot be upgraded. The town works contract
+  cannot be upgraded at all: Project Thruput contracts are immutable, so a new version is a new address.
 - **Anyone can read the chain.** Counts per choice and the marks summary are public.
 - **Accounts.** On the published page the player signs in and Pollar creates a testnet wallet (see "Sign-in"); a guest
   key (throw-away, funded by friendbot) is only the fallback where signing in is impossible. There are no passkeys or
@@ -222,7 +226,13 @@ Needs stellar-cli 30+ (soroban-sdk 30 will not build with older versions) and No
 cd contracts/world && stellar contract build
 stellar contract deploy --wasm target/wasm32v1-none/release/world.wasm --source <identity> --network testnet
 # put the new contract ID in ops/deployment.json and web/config.json
-cd ops && npm ci
+cd ../market && stellar contract build
+stellar contract deploy --wasm target/wasm32v1-none/release/market.wasm --source <identity> --network testnet \
+  -- --admin <address of the identity>              # put the ID in web/config.json ("market")
+# later versions keep the data: upload the new wasm, then call upgrade with its hash (world or market)
+stellar contract upload --wasm <new.wasm> --source <identity> --network testnet
+stellar contract invoke --id <contract> --source <identity> --network testnet -- upgrade --wasm_hash <hash>
+cd ../../ops && npm ci
 export ADMIN_SECRET=<secret of the operator identity>
 node keeper.mjs init --delay 60                    # first season of a fresh contract (rate day 86400 s, 30-day window)
 node keeper.mjs run                                # reveals each day and starts the next season

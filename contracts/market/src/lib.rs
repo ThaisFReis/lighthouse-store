@@ -6,7 +6,8 @@
 #![no_std]
 
 use soroban_sdk::{
-    contract, contracterror, contractevent, contractimpl, contracttype, Address, Env, Vec,
+    contract, contracterror, contractevent, contractimpl, contracttype, Address, BytesN,
+    ContractExecutable, Env, Vec,
 };
 
 /// Goods in the catalogue (the game numbers them 0..16).
@@ -68,6 +69,7 @@ enum Key {
     Next,
     Book,
     Offer(u64),
+    Admin,
 }
 
 #[contractevent]
@@ -133,6 +135,19 @@ pub struct Market;
 
 #[contractimpl]
 impl Market {
+    /// The admin is named at deployment and may only replace the code (DEC-050).
+    pub fn __constructor(env: Env, admin: Address) {
+        env.storage().instance().set(&Key::Admin, &admin);
+    }
+
+    /// Replaces the contract's code; the offers stay. Admin only.
+    pub fn upgrade(env: Env, wasm_hash: BytesN<32>) {
+        let admin: Address = env.storage().instance().get(&Key::Admin).unwrap();
+        admin.require_auth();
+        env.deployer()
+            .update_current_contract(ContractExecutable::Wasm(wasm_hash));
+    }
+
     /// Puts an offer in the book and returns its number.
     pub fn post(
         env: Env,
