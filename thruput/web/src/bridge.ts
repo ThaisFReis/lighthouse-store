@@ -6,8 +6,10 @@ import {
 } from "@thruputchain/client";
 import { Works } from "./works.js";
 
-const REFRESH_MS = 8000;
+const REFRESH_MS = 1200;
+const EXPIRY_BLOCKS = 5n; // about 10 s on Futurenet: a donation not taken within this many blocks can never be taken
 const AFTER_RELOAD_MS = 45000; // a donation sent before a reload may still be on its way
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 type Result = { pending: boolean; ok?: boolean };
 
 const w = window as any;
@@ -78,6 +80,7 @@ async function start() {
       if (state.results[key]) return;
       state.results[key] = { pending: true };
       let before = 0;
+      let expiry = 0n;
       try {
         before = await mineOf(round);
         if (!funded) {
@@ -87,11 +90,17 @@ async function start() {
         const call = Works.v0_1.donate.call({
           address: contract, gasLimit: gasAmount(5_000_000n), args: { round: BigInt(round), amount: BigInt(amount) },
         });
-        const { receipt } = await wallet.executeCallsAndWait({ calls: [call], gasLimit: gasAmount(10_000_000n) });
+        expiry = (await client.getChainTip()).blockHeight + EXPIRY_BLOCKS;
+        const { receipt } = await wallet.executeCallsAndWait(
+          { calls: [call], gasLimit: gasAmount(10_000_000n), blockExpiryHeight: expiry as any },
+          { timeoutMs: 6000 },
+        );
         await refresh(receipt.blockHeight);
         state.results[key] = { pending: false, ok: true };
       } catch {
-        // refused (the work filled first) and lost look the same here: a timeout
+        // Refused (the work filled first) and lost look the same here. Past the expiry block the donation can no
+        // longer be taken, so what the chain says then is final.
+        while (expiry > 0n && (await client.getChainTip().then((t) => t.blockHeight, () => 0n)) <= expiry) await sleep(1000);
         await decide(key, round, before, amount);
       }
     },
