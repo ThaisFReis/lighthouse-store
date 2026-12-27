@@ -29,6 +29,7 @@ step "G2m market clippy"   bash -c 'cd contracts/market && cargo clippy --locked
 step "G3m market test"     bash -c 'cd contracts/market && cargo test --locked'
 step "G4m market build"    bash -c "cd contracts/market && $STELLAR_CLI contract build"
 step "G3t town works contract (Thruput)" bash -c 'cd thruput/works && cargo fmt --check && cargo test --locked'
+step "G3l load bench contract (Thruput)" bash -c 'cd thruput/load && cargo fmt --check && cargo test --locked'
 step "G5 godot parse"      bash -c "out=\$($GODOT --headless --path game --quit 2>&1); ! echo \"\$out\" | grep -E 'ERROR|SCRIPT'"
 step "G6 smoke test"       "$GODOT" --headless --path game --script res://tests/smoke_test.gd
 step "G6b guards test"     "$GODOT" --headless --path game --script res://tests/guards_test.gd

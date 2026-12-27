@@ -1116,6 +1116,7 @@ func _refresh_chrome() -> void:
 # ---------- screen routing ----------
 
 func _render() -> void:
+	_follow_town()
 	if Chain.login_gate() != "":
 		Game.park_for_login()   # a saved game must not open past the sign-in
 	if Game.s["phase"] == "morning" and _last_phase != "morning":
@@ -2824,6 +2825,10 @@ func _open_morning_panel(id: String) -> void:
 func _open_town() -> void:
 	Chain.town_open()
 	_open_morning_panel("town")
+
+
+func _follow_town() -> void:
+	Chain.town_live = Game.s.get("phase", "") == "morning" and morning_panel == "town"
 
 
 func _town_signature() -> String:

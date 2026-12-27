@@ -6,8 +6,10 @@ same dilemma, and the shop remembers what you chose. Built for **Stellar Hacks: 
 
 It is a game and a simulator. Coins, prices and rates are make-believe and compressed on purpose
 (one world day stands for about a month in the text). Nothing here is financial advice, and nothing
-has real value: the chain part runs on **Stellar testnet only**.
+has real value: the chain parts run on **test networks only** (Stellar testnet and Thruput Futurenet).
 
+- **Town works: every player funds the same work**, counted by a contract on
+  [Project Thruput](https://www.thruput.network/), Stellar's parallel-execution preview. See the next section.
 - Godot 4.7 (GDScript), exported to the web. Bilingual: pt-BR and English (the game picks the
   device language; Portuguese locales get pt-BR, everything else gets English; a button switches).
 - A Soroban contract keeps the **world clock**, the **shared night event** and an opt-in
@@ -17,6 +19,81 @@ has real value: the chain part runs on **Stellar testnet only**.
 - Playable offline: a local backend simulates the same clock and commit-reveal.
 - Live build (GitHub Pages): https://thaisfreis.github.io/lighthouse-store/ . The testnet mode only
   advances while the author's season operator is running (see "Trust model").
+
+## Built on Project Thruput: the town works
+
+One village work that **every player funds at the same time**. It is the part of the game where many people write to
+the same number at once, which is what Thruput's parallel execution is for.
+
+**In the game.** In the morning, **Town works** opens the current work. Coins you give leave your game and are held
+until the network answers; when a work is full the next one opens (the four village works in turn, 40 rounds). The
+work only counts coins, so your shop does not change. While the panel is open it is read every 1.5 s. A donation
+carries an expiry of 5 blocks (about 10 s on Futurenet): if it was not taken by then it never can be, and the coins
+come back. A refusal took 12.6 s in our test.
+
+**How the contract uses Thruput** (`thruput/works`):
+
+| Need | Storage used | What it gives |
+| --- | --- | --- |
+| Many gifts to one work in the same block | `Balance` changed by deltas (`lazy_increase`) | Gifts merge instead of waiting for each other |
+| A work never takes more than its cost | `CapacityConstraint` | The block leaves out what does not fit |
+| What each player gave | `Map<ContractAddress, Balance>` | Each player writes their own entry |
+
+### Load test
+
+On 2026-12-27, from one machine through the public RPC, on a bench contract (`thruput/load`) with the same storage as
+the town works. Every transaction was signed first and then sent together.
+
+| Gifts sent at once | Accounts | Recorded | Blocks | Most in one block | Seconds until recorded |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | 100 | 100 | 1 | 100 | 2.2 |
+| 250 | 100 | 250 | 2 | 130 | 3.2 |
+| 500 | 100 | 500 | 2 | 467 | 4.4 |
+| 1,000 | 100 | 1,000 | 2 | 533 | 4.2 |
+| 2,000 | 100 | 2,000 | 3 | 1,186 | 5.0 |
+| 5,000 | 200 | 5,000 | 5 | 1,996 | 9.0 |
+| 10,000 | 200 | 10,000 | 7 | 2,034 | 14.4 |
+
+With room for only 101 coins and 500 gifts of 1 sent at once, exactly 101 were recorded.
+
+We stopped at 10,000 without reaching a failure, because Futurenet is a shared network. These are measurements of
+this path on that day, not the capacity of the platform: the time is mostly our own client sending, and the accounts
+are far fewer than the gifts.
+
+### Why the storage type matters
+
+The same gift written the plain way (read a number, add, write it back), 200 sent at once:
+
+| Plain counter | "Successful" transactions | Gifts actually recorded |
+| --- | ---: | ---: |
+| Every gift the same amount | 200 | **4** |
+| Every gift a different amount | 2 | 2 |
+
+With equal amounts, every transaction in a block writes the same new number, so all of them are accepted and all but
+one are **silently lost**. With different amounts the writes disagree and only one per block is taken. The mergeable
+version of the same load recorded every gift. Both cases are also unit tests in `thruput/load`.
+
+### Limits of what is built
+
+- Futurenet is a technology preview (alpha-pre.1) and can be reset; then the contracts must be deployed again. If it is
+  away, the panel says so and the rest of the game goes on.
+- Soroban contracts do not run on Thruput. The season, the market and the results stay on Stellar testnet.
+- The page signs for Thruput with its own throw-away key kept in the browser, not with the account's wallet.
+- The contract holds no coins and cannot check them: anyone can send it gifts without playing.
+- A refused donation gets no reason from the network; the game reads the count to know what happened.
+
+### Run it yourself
+
+```bash
+cargo install thruput --version 0.48.0 --locked
+cd thruput/works && cargo test --locked && thruput build       # the town works contract
+cd ../load && cargo test --locked && thruput build             # the bench contract
+cd ../web && npm ci && npm run build:game                      # web/thruput.js, loaded by the game
+npm run build:stress && node dist/stress.mjs <contract> 100 give 100 1000
+```
+
+`thruput/load/README.md` explains how to deploy the bench contract. An earlier, larger prototype (group pot, term
+vault; `thruput/village`) is not used by the game; its notes are in `thruput/README.md`.
 
 ## What you play
 
@@ -205,20 +282,6 @@ game rule.
 - **Town works** run on Project Thruput, a parallel-execution preview on Futurenet. See "Town works
   on Project Thruput" below.
 
-## Town works on Project Thruput
-
-In the morning, **Town works** opens one work that every player funds together. Coins given come out of your game;
-the work only counts them, so your shop does not change. When a work is full the next one opens (the four village
-works in turn, 40 rounds). The count is kept by a small contract (`thruput/works`) on Futurenet, the shared test
-network of [Project Thruput](https://www.thruput.network/), a technology preview that can be reset. Soroban
-contracts do not run on it, and it is separate from the Stellar testnet contracts above.
-
-- The page signs with its own throw-away key kept in the browser, not with the account's wallet.
-- Coins are held while a donation is sent and come back if the chain did not count it. A donation that loses the
-  race for the last coins gets no reason from the network, only a timeout of about 30 seconds.
-- The contract holds no coins and cannot check them: anyone can send it donations without playing.
-- If Futurenet is away or reset, the panel says so and the rest of the game goes on.
-
 ## Sign-in
 
 In the web build the game opens on a sign-in and nothing starts until the player is signed in, with Google or an e-mail
@@ -247,17 +310,6 @@ balanced or fun. Balance was checked with scripted strategies, not with human pl
   read on 2026-12-16 (`github.com/ChatPay-Go-Labs-Oficial/SmartPig_Stellar-37o`, `stellarlight.xyz/project/pigfi`).
 - Vaquita, gamified savings pools with early-withdrawal penalties: SCF, Devfolio and ETHGlobal pages
   read on 2026-12-16. The "Vaquinha do farol" here is our own design for a game and shares no code.
-
-## Thruput prototype
-
-`thruput/village` holds a Thruput contract (Rust to RV32, thruput-sdk 0.64.0, CLI 0.48.0) that rebuilds the
-village fund as a prototype: works with a fixed cost, a group pot with a per-player cap, a pot
-dividend and a term vault. It came before the town works and the game does not use it. It has 11 native and 11 RV32 tests. On 2026-12-17, from one client machine through
-the public RPC, 20, 50 and 100 players each sent one transaction at the same moment and all landed
-(in 1, 2 and 4 blocks); when 100 players gave 1 coin each to a work with 59 coins left, exactly 59
-landed. That measures what this path accepted that day, not the capacity of the platform. One
-pitfall is written up in `thruput/README.md`: a contract that runs out of native balance stalls
-every write at `retry`, and only the status call says why.
 
 ## Art provenance
 

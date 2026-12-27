@@ -25,6 +25,9 @@ var web: Dictionary = {}
 var web_stamp := 0.0
 var web_ready := false
 var town: Dictionary = {}           # the town works as the page reports them (T-088)
+var town_live := false              # true while the town works panel is open (T-089): read more often
+var _town_poll := 0.0
+const TOWN_POLL_SECONDS := 1.5
 var _poll := 0.0
 var _roll_wait := 0.0
 const ROLL_RETRY_SECONDS := 30.0   # a day without a rate is retried now and then (the oracle may have no fresh price)
@@ -48,6 +51,12 @@ func _process(delta: float) -> void:
 				_title_poll = 1.0
 				refresh_web()
 		return
+	if town_live or not str(Game.s.get("town", {}).get("pending", "")).is_empty():
+		_town_poll -= delta
+		if _town_poll <= 0.0 and web_ready:
+			_town_poll = TOWN_POLL_SECONDS
+			_refresh_town()
+			updated.emit()
 	_poll -= delta
 	if _poll <= 0.0 or (seconds_to_next_day() == 0 and world_day() < WINDOW_DAYS and _poll < POLL_SECONDS - 1.0):
 		_poll = POLL_SECONDS

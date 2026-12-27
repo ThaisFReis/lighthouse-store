@@ -109,6 +109,12 @@ func _initialize() -> void:
 	main.find_child("TownGive5", true, false).pressed.emit()
 	await process_frame
 	check(game.s["cash"] == 3 and main.find_child("TownSending", true, false) != null, "giving holds the coins and says it is being sent")
+	check(chain.town_live, "while the panel is open the count is followed closely")
+	main._close_morning_panel()
+	await process_frame
+	check(not chain.town_live, "closed: the usual pace again")
+	main._open_morning_panel("town")
+	await process_frame
 	town(1, 40, 3, {}, "error")
 	main._render()
 	await process_frame
