@@ -845,3 +845,39 @@ fn a_decoration_is_bought_at_the_price_of_the_current_day_only() {
     );
     assert_eq!(c.decor_of(&S1, &p), 0);
 }
+
+/// A tiny valid contract module, so an upgrade has real code to point at: the Wasm header plus the
+/// `contractenvmetav0` section naming the protocol.
+fn replacement_code(env: &Env) -> BytesN<32> {
+    let mut w = soroban_sdk::Bytes::new(env);
+    w.extend_from_slice(b"\0asm\x01\0\0\0\x00\x1e\x11contractenvmetav0\0\0\0\0");
+    w.extend_from_array(&env.ledger().get().protocol_version.to_be_bytes());
+    w.extend_from_array(&0u32.to_be_bytes());
+    env.deployer().upload_contract_wasm(w)
+}
+
+// T-091: the operator can replace the code; what is stored stays.
+#[test]
+fn only_the_admin_can_upgrade_and_the_data_stays() {
+    let (env, c, admin) = setup();
+    let code = replacement_code(&env);
+    env.set_auths(&[]);
+    assert!(c.try_upgrade(&code).is_err(), "no signature, no upgrade");
+    env.mock_all_auths();
+    let before = c.config();
+    let id = c.address.clone();
+    c.upgrade(&code);
+    assert_eq!(env.auths()[0].0, admin);
+    let after: Config =
+        env.as_contract(&id, || env.storage().instance().get(&Key::Config).unwrap());
+    assert_eq!(after, before);
+}
+
+#[test]
+fn upgrade_before_init_is_refused() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let c = WorldClient::new(&env, &env.register(World, ()));
+    let code = replacement_code(&env);
+    assert_eq!(c.try_upgrade(&code), Err(Ok(Error::NotInitialized)));
+}
