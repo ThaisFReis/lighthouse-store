@@ -32,6 +32,15 @@ func _initialize() -> void:
 	game.s["phase"] = "epilogue"
 	chain.backend = "local"
 	check(not game.share_marks(), "refused on the local backend")
+	# T-092: season numbers belong to one contract. A save from another one is over, even with the same number.
+	chain.backend = "testnet"
+	chain.web = {"season": 1, "day": 1, "contract": "CNEW"}
+	game.start_testnet_season()
+	check(str(game.s.get("chain_contract", "")) == "CNEW" and not game.season_ended(), "a new run remembers its contract")
+	game.s["chain_contract"] = "COLD"
+	check(game.season_ended(), "same season number on another contract is over")
+	game.s.erase("chain_contract")
+	check(game.season_ended(), "a save from before the contract was recorded is over")
 	chain.use_local()
 	# no waiting (DEC-033): the whole week is open from the first morning, nothing is lost by taking time
 	game.start_season(5)

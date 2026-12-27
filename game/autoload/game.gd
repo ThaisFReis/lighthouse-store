@@ -214,6 +214,7 @@ func start_season(rng_seed: int = 0) -> void:
 func start_testnet_season() -> void:
 	reset()
 	s["chain_season"] = Chain.season()
+	s["chain_contract"] = Chain.contract_id()
 	s["backend"] = "testnet"
 	_begin_day(1)
 	s["phase"] = "morning" if Chain.open_days() >= 1 else "waiting"
@@ -261,9 +262,12 @@ func dev_set_trust(value: int) -> void:
 	_commit()
 
 
-## True when this run was started on a testnet season that the contract has since left behind.
+## True when this run was started on a testnet season that is gone: the contract moved on to a later one, or the game
+## now points at another contract (season numbers start over there).
 func season_ended() -> bool:
-	return Chain.backend == "testnet" and int(s.get("chain_season", 0)) > 0 and Chain.season() > 0 and int(s["chain_season"]) != Chain.season()
+	if Chain.backend != "testnet" or int(s.get("chain_season", 0)) <= 0 or Chain.season() <= 0:
+		return false
+	return int(s["chain_season"]) != Chain.season() or str(s.get("chain_contract", "")) != Chain.contract_id()
 
 
 func go_title() -> void:
