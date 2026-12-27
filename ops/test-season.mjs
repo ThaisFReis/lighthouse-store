@@ -1,6 +1,6 @@
 // T-040: the keeper's season plan (no network). Usage: node test-season.mjs
 import assert from 'node:assert/strict';
-import { WINDOW_DAYS, DAYS, planKeeper, nextSeasonStart } from './season.mjs';
+import { WINDOW_DAYS, DAYS, planKeeper, nextSeasonStart, keepGoing } from './season.mjs';
 
 assert.equal(WINDOW_DAYS, 30);
 assert.equal(DAYS, 7);
@@ -56,4 +56,12 @@ assert.equal(p.sleep, 3600);
 
 // the next season starts `gap` seconds after the call
 assert.equal(nextSeasonStart(5000, 90), 5090);
+// T-093: an RPC error does not stop the keeper; it waits and tries again. With --once it does.
+let calls = 0;
+const waits = [];
+await keepGoing(async () => { calls++; if (calls < 3) throw new Error('preflight queue full'); return 'stop'; },
+  { sleep: async (ms) => waits.push(ms), log: () => {} });
+assert.equal(calls, 3);
+assert.deepEqual(waits, [30000, 30000]);
+await assert.rejects(keepGoing(async () => { throw new Error('x'); }, { sleep: async () => {}, log: () => {}, once: true }));
 console.log('season plan ok');

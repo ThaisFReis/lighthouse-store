@@ -26,3 +26,17 @@ export function planKeeper(conf, nowSec, state) {
 export function nextSeasonStart(nowSec, gap) {
   return nowSec + gap;
 }
+
+// Runs the keeper's cycle until it says 'stop'. A failed read or write (a busy or unreachable RPC) is logged and
+// tried again later: the keeper must not die with it (T-093).
+export async function keepGoing(cycle, { sleep, log, retryMs = 30000, once = false }) {
+  for (;;) {
+    try {
+      if ((await cycle()) === 'stop') return;
+    } catch (e) {
+      if (once) throw e;
+      log(`keeper: ${e.message}; trying again in ${retryMs / 1000}s`);
+      await sleep(retryMs);
+    }
+  }
+}

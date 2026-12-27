@@ -94,6 +94,7 @@ var _tick := 0.0
 var _last_vr := Vector2.ZERO
 const NIGHT_CARD_H := 196.0         # tall enough for a two-line title, three lines of hint and a "missing" line
 var login_email_open := false     # the e-mail field of the sign-in is open
+var title_confirm_new := false    # Play was pressed once over a saved game: the next press replaces it
 var bg_fill: TextureRect          # fills the bars beside a 16:9 room picture in wider or taller windows
 var _tex_cache := {}          # path -> Texture2D (or null): the same few pictures are asked for on every redraw
 
@@ -793,9 +794,13 @@ func _toggle_menu() -> void:
 		row.add_child(b)
 	v.add_child(row)
 	v.add_child(_menu_rule())
-	var mode := _label(Chain.backend_label(), 16, Color("e0cfa5"), false)
-	mode.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(mode)
+	var mode_row := _hbox(4)
+	mode_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	mode_row.add_child(_label(Chain.backend_label(), 16, Color("e0cfa5"), false))
+	var saves := _label(Loc.p("· salva sozinho", "· saves by itself"), 16, Color("e0cfa5"), false)
+	saves.name = "MenuAutosave"
+	mode_row.add_child(saves)
+	v.add_child(mode_row)
 	if Chain.signed_in():
 		var au: Dictionary = Chain.auth()
 		var who := _label(Loc.p("Conectado: ", "Signed in: ") + Chain.short_address(str(au.get("address", ""))), 15, Color("e0cfa5"), false)
@@ -1377,7 +1382,11 @@ func _screen_title() -> void:
 	var go := _vbox(2)
 	go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	if gate == "":
-		go.add_child(_wood_button(Loc.p("Jogar", "Play"), _new_season, 250, 24))
+		go.add_child(_wood_button(Loc.p("Começar de novo", "Start over") if title_confirm_new else Loc.p("Jogar", "Play"), _play_pressed, 250, 24))
+		if title_confirm_new:
+			var warn := _text_backing(_label(Loc.p("Começar de novo apaga o jogo salvo.", "Starting over erases the saved game."), 16, CREAM))
+			warn.name = "NewGameWarning"
+			go.add_child(warn)
 		if Game.has_save():
 			go.add_child(_wood_button(Loc.p("Continuar", "Continue"), _continue_saved, 250, 24))
 		go.add_child(_wood_button(Loc.p("Detalhes", "Details"), _toggle_details, 250, 24))
@@ -1558,8 +1567,19 @@ func _new_season() -> void:
 	Game.show_prologue()
 
 
+## Play: over a saved game the first press only asks.
+func _play_pressed() -> void:
+	if Game.has_save() and not title_confirm_new:
+		title_confirm_new = true
+		_render()
+		return
+	title_confirm_new = false
+	_new_season()
+
+
 ## Continue the saved game on the backend it was played on.
 func _continue_saved() -> void:
+	title_confirm_new = false
 	if Game.saved_backend() == "testnet":
 		use_testnet_choice = Chain.backend == "testnet" or Chain.use_testnet()
 	else:
@@ -1720,6 +1740,8 @@ func _screen_prologue() -> void:
 func _omen_line() -> String:
 	var sc := Game.scarce_good()
 	var day: int = Game.s["day"]
+	if sc == "":
+		return Loc.p("O presságio de hoje ainda não chegou.", "Today's omen has not arrived yet.")
 	if day > Content.DAYS:   # chapters 2 and 3 are played off chain (DEC-038)
 		return Loc.p("O mar anda inquieto: hoje falta %s no cais.", "The sea is restless: %s is short at the quay today.") % Content.scarce_name(sc) \
 			+ "\n" + Loc.p("Sorteio do capítulo %d, derivado dos compromissos da temporada (fora da cadeia)", "Chapter %d draw, derived from the season's commitments (off chain)") % Game.chapter()
@@ -4252,7 +4274,8 @@ func _broker(stake: int) -> void:
 
 func _share_box() -> Control:
 	var box := _vbox(4)
-	if Chain.marks_shared_on_chain() or Game.s.get("marks_shared", false):
+	var asked: bool = Game.s.get("marks_shared", false) and not Chain.marks_failed()
+	if Chain.marks_shared_on_chain():
 		var sm: Dictionary = Chain.marks_summary()
 		var n := int(sm.get("players", 0))
 		if n > 0:
@@ -4260,7 +4283,13 @@ func _share_box() -> Control:
 				"Result sent. Among %d players who shared: %d%% had a reserve on day 3, %d%% used the vault, %d%% fell for the scam.") % [n, 100 * int(sm.get("reserve_3", 0)) / n, 100 * int(sm.get("vault", 0)) / n, 100 * int(sm.get("scam", 0)) / n], 14, INK))
 		else:
 			box.add_child(_label(Loc.p("Resultado enviado. Lendo a contagem…", "Result sent. Reading the count…"), 14, INK))
+	elif asked:
+		box.add_child(_label(Loc.p("Enviando seu resultado… Ele fica guardado e é enviado mesmo se a rede demorar.",
+			"Sending your result… It is kept and sent even if the network is slow."), 14, INK))
 	else:
+		if Chain.marks_failed():
+			box.add_child(_label(Loc.p("O resultado não foi aceito pela rede (alguma noite desta temporada não está gravada).",
+				"The network did not accept the result (a night of this season is not recorded)."), 13, INK))
 		var linked := Loc.p("ligadas ao endereço da carteira da sua conta", "linked to your account's wallet address") if Chain.signed_in() else Loc.p("ligadas só a uma chave descartável", "linked only to a throw-away key")
 		box.add_child(_label(Loc.p("Opcional: enviar estas quatro marcas, sem nome, para a Stellar testnet. Ficam públicas e permanentes, %s.",
 			"Optional: send these four marks, with no name, to Stellar testnet. They are public and permanent, %s.") % linked, 13, MUTED))
@@ -4276,6 +4305,9 @@ func _readback_text(day: int) -> String:
 		return Loc.p("Nesta noite, %d de %d jogadores fizeram a mesma escolha que você.", "Tonight, %d of %d players made the same choice as you.") % [st["same"], st["total"]]
 	if Chain.is_recorded_on_chain(day):
 		return Loc.p("Sua escolha está na Stellar testnet. Lendo a contagem…", "Your choice is on Stellar testnet. Reading the count…")
+	if not Chain.can_write():
+		return Loc.p("A carteira de teste ainda não está pronta. Sua escolha fica guardada e é enviada assim que der.",
+			"The test wallet is not ready yet. Your choice is kept and sent as soon as it can be.")
 	return Loc.p("Gravando sua escolha na Stellar testnet…", "Recording your choice on Stellar testnet…")
 
 

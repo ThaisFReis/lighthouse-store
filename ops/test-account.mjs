@@ -38,7 +38,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const snap = () => JSON.parse(win.StellarWorld.snapshot());
 let fails = 0;
 const check = (c, m) => { if (!c) { fails++; console.error('FAIL: ' + m); } else console.log('ok: ' + m); };
-for (let i = 0; i < 40 && !snap().omens.length; i++) await sleep(1500);
+for (let i = 0; i < 60 && !(snap().ready && snap().omens.length); i++) await sleep(1500);
 let s = snap();
 const guest = s.player;
 check(s.auth.available === true && s.auth.mode === 'guest', 'the page offers sign-in and starts as a guest');

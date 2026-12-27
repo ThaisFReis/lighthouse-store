@@ -12,7 +12,7 @@
 import { randomBytes } from 'node:crypto';
 import { commitment } from './commitment.mjs';
 import { daysToRoll, isSoftRollError, rateLine } from './decor.mjs';
-import { DAYS, WINDOW_DAYS, planKeeper, nextSeasonStart } from './season.mjs';
+import { DAYS, WINDOW_DAYS, planKeeper, nextSeasonStart, keepGoing } from './season.mjs';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -77,8 +77,8 @@ function saveSeasons(all) {
   writeFileSync(seasonFile, JSON.stringify(all, null, 2));
 }
 
-// Draws and records the omens of a season locally, then seals every day on chain.
-async function sealSeason(kp, season, days) {
+// Draws the omens of a season and writes them down, once.
+function drawSeason(season, days) {
   const all = loadSeasons();
   if (!all[season]) {
     const entry = { omens: [], salts: [], commits: [] };
@@ -92,7 +92,12 @@ async function sealSeason(kp, season, days) {
     all[season] = entry;
     saveSeasons(all);
   }
-  const entry = all[season];
+  return all[season];
+}
+
+// Seals every day of a season on chain.
+async function sealSeason(kp, season, days) {
+  const entry = drawSeason(season, days);
   for (let d = 1; d <= days; d++) {
     const sealed = await read('commitment', u32(season), u32(d));
     if (sealed) continue;
@@ -149,7 +154,7 @@ async function init() {
 async function run() {
   const kp = adminKeypair();
   const gap = Number(arg('gap', 90));
-  for (;;) {
+  await keepGoing(async () => {
     const conf = await read('config');
     const season = Number(conf.season);
     const dayLen = Number(conf.day_len);
@@ -183,7 +188,9 @@ async function run() {
     }
     if (plan.roll.length) await rollRates(kp, conf);
     if (plan.newSeason) {
-      if (process.argv.includes('--once')) break;
+      if (process.argv.includes('--once')) return 'stop';
+      // written down before the season exists: if the answer to new_season is lost, it can still be revealed
+      drawSeason(season + 1, days);
       // The ledger clock trails the wall clock by a few seconds, so retry while the window is "not over" yet.
       for (let attempt = 0; ; attempt++) {
         try {
@@ -197,12 +204,12 @@ async function run() {
       }
       await sealSeason(kp, season + 1, days);
       console.log(`season ${season + 1} sealed`);
-      continue;
+      return;
     }
-    if (process.argv.includes('--once')) break;
+    if (process.argv.includes('--once')) return 'stop';
     console.log(`season ${season}: next check in ${plan.sleep}s`);
     await sleep(plan.sleep * 1000);
-  }
+  }, { sleep, log: console.log, once: process.argv.includes('--once') });
   console.log('stopped');
 }
 

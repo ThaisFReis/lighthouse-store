@@ -18,7 +18,15 @@ if [ -d "$real_data/godot/export_templates" ]; then
 fi
 trap 'rm -rf "$XDG_DATA_HOME"' EXIT
 fail=0
-step() { printf '\n== %s\n' "$1"; shift; if "$@"; then echo "ok"; else echo "FAILED"; fail=1; fi; }
+# A step fails on a non-zero exit, and also on a Godot script error, which does not change the exit code (T-093).
+step() {
+  printf '\n== %s\n' "$1"; shift
+  local log; log="$(mktemp)"
+  "$@" 2>&1 | tee "$log"
+  local rc=${PIPESTATUS[0]}
+  if [ "$rc" -eq 0 ] && ! grep -q 'SCRIPT ERROR' "$log"; then echo "ok"; else echo "FAILED"; fail=1; fi
+  rm -f "$log"
+}
 
 step "G1 cargo fmt"        bash -c 'cd contracts/world && cargo fmt --check'
 step "G2 cargo clippy"     bash -c 'cd contracts/world && cargo clippy --locked --all-targets -- -D warnings'
@@ -76,6 +84,7 @@ step "G6an Account block"  "$GODOT" --headless --path game --script res://tests/
 step "G6am Epilogue choices ledger" "$GODOT" --headless --path game --script res://tests/ledger_test.gd
 step "G6al Notebook facts" "$GODOT" --headless --path game --script res://tests/notebook_facts_test.gd
 step "G6ak Previews equal outcomes" "$GODOT" --headless --path game --script res://tests/literacy_test.gd
+step "G6zi autosave" "$GODOT" --headless --path game --script res://tests/autosave_test.gd
 step "G6z night test"       "$GODOT" --headless --path game --script res://tests/night_test.gd
 step "G6zb polish test"      "$GODOT" --headless --path game --script res://tests/polish_test.gd
 step "G6zc goods art"         "$GODOT" --headless --path game --script res://tests/goods_art_test.gd
@@ -85,7 +94,7 @@ step "G6zf decor overlap"    "$GODOT" --headless --path game --script res://test
 step "G6zg boot splash"       "$GODOT" --headless --path game --script res://tests/boot_splash_test.gd
 step "G6zh morning room"      "$GODOT" --headless --path game --script res://tests/morning_room_test.gd
 step "G7 web export"       bash -c "d=\$(mktemp -d) && $GODOT --headless --path game --export-release Web \$d/index.html >/dev/null 2>&1 && test -f \$d/index.wasm"
-step "G8 ops and bridge"   bash -c 'cd ops && npm ci --ignore-scripts >/dev/null 2>&1 && node --check keeper.mjs && node --check season.mjs && node --check test-bridge.mjs && node --check ../web/chain.js && node --check ../web/thruput.js && node --check test-account.mjs && node test-vector.mjs && node test-decor.mjs && node test-season.mjs && node test-account.mjs && node test-market.mjs'
+step "G8 ops and bridge"   bash -c 'cd ops && npm ci --ignore-scripts >/dev/null 2>&1 && node --check keeper.mjs && node --check season.mjs && node --check test-bridge.mjs && node --check ../web/chain.js && node --check ../web/thruput.js && node --check test-account.mjs && node test-vector.mjs && node test-decor.mjs && node test-season.mjs && node test-account.mjs && node test-market.mjs && node test-bridge-writes.mjs'
 step "G11 repo guards"     scripts/check_repo.sh
 
 printf '\n'

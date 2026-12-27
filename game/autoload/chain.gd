@@ -233,14 +233,15 @@ func season() -> int:
 ## How many players made the same choice as this player on a night: {"same": n, "total": t}.
 ## Empty until the player's own choice is on chain and read back.
 func choice_stats(day: int) -> Dictionary:
-	if backend != "testnet" or not recorded.has(day):
+	var played: Dictionary = web.get("played", {})
+	if backend != "testnet" or not (recorded.has(day) or played.has(str(day))):
 		return {}
 	var counts: Dictionary = web.get("counts", {})
 	var row: Array = counts.get(str(day), [])
 	var total := 0
 	for n in row:
 		total += int(n)
-	var idx: int = recorded[day]
+	var idx: int = int(played.get(str(day), recorded.get(day, 0)))
 	if total == 0 or idx >= row.size() or int(row[idx]) == 0:
 		return {}
 	return {"same": int(row[idx]), "total": total}
@@ -260,6 +261,16 @@ func record_marks(m: Dictionary) -> void:
 
 func marks_shared_on_chain() -> bool:
 	return bool(web.get("marks_done", false))
+
+
+## The contract refused the result (for example a night is missing): it was not sent.
+func marks_failed() -> bool:
+	return bool(web.get("marks_failed", false))
+
+
+## False while the page has no funded test wallet yet; what the player does is kept and sent later.
+func can_write() -> bool:
+	return bool(web.get("ready", true))
 
 
 func marks_summary() -> Dictionary:

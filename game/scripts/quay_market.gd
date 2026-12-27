@@ -321,6 +321,23 @@ static func sync() -> void:
 	_watch()
 
 
+## The open offers this save knows as its own, on the market the page is talking to.
+static func offers_to_withdraw() -> Array:
+	var mk = Game.s.get("mk")
+	if typeof(mk) != TYPE_DICTIONARY or typeof(mk.get("mine")) != TYPE_DICTIONARY:
+		return []
+	var now := Chain.market_id()
+	if now != "" and str(mk.get("contract", "")) != now:
+		return []
+	return mk["mine"].keys()
+
+
+## A new game replaces the save, so its open offers are taken off the market first: nobody buys from a game that is gone.
+static func withdraw_all() -> void:
+	for id in offers_to_withdraw():
+		Chain.market_cancel("c" + str(id), str(id))
+
+
 ## Offer numbers belong to one contract. When the market is redeployed, what offers on the old one held comes back.
 static func _leave_old_market() -> void:
 	var now := Chain.market_id()
