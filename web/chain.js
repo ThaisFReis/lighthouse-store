@@ -11,7 +11,7 @@
 (function () {
   const SDK = window.StellarSdk;
   const MAX_CHOICES = 4;
-  const state = { day: 0, season: 0, days: 7, next_in: 0, omens: [], commits: [], played: {}, counts: {}, marks_done: false, marks_failed: false, ready: false, summary: {}, rates: {}, rate_ref: '', decor: 0,
+  const state = { day: 0, season: 0, days: 7, next_in: 0, omens: [], commits: [], played: {}, counts: {}, marks_done: false, marks_failed: false, ready: false, cloud: { checked: false, available: false, at: 0, data: '' }, summary: {}, rates: {}, rate_ref: '', decor: 0,
     // The quay market (T-068): the open book, the offers this player watches (own posts and accepts), the outcome of each
     // write by the key the game gave it, and the ledger the offers' expiry is read against.
     market: { enabled: false, ledger: 0, book: [], watched: {}, results: {}, error: '' }, contract: '', player: '', error: '', start: 0, dayLen: 0,
@@ -179,12 +179,26 @@
         state.rates = {};
         state.decor = 0;
       }
+      await refreshSave(me);
       state.error = '';
       await refreshMarket();
     } catch (e) {
       state.error = String(e.message || e).slice(0, 160);
+      if (walletAddr) state.cloud.checked = true;   // never keep the player waiting on a failing network
     } finally {
       refreshing = false;
+    }
+  }
+
+  // The account's saved game (T-094). Only for a signed-in account: a guest key lives in this browser, so a copy under
+  // it could never be read anywhere else. A contract without the functions simply has no account save.
+  async function refreshSave(me) {
+    if (!walletAddr) return;
+    try {
+      const s = await simulate('get_save', me);
+      state.cloud = { checked: true, available: true, at: s ? Number(s.at) : 0, data: s ? btoa(String.fromCharCode(...s.data)) : '' };
+    } catch (_) {
+      state.cloud.checked = true;   // no such function on this contract, or a busy network: keep what was read before
     }
   }
 
@@ -316,6 +330,7 @@
     if (!pollar) return;
     try { await pollar.logout(); } catch (_) { /* leaving anyway */ }
     walletAddr = '';
+    state.cloud = { checked: false, available: false, at: 0, data: '' };
     state.player = keypair.publicKey();
     setAuth({ mode: 'guest', step: 'idle', address: '', email: '', error: '' });
     localStorage.setItem('lighthouse_mode', 'guest');
@@ -357,13 +372,14 @@
   // Nights, decorations and the four marks are written down here first and removed only when the chain has them or
   // can never take them, so a slow network, a closed tab or a busy moment loses nothing.
   const OUTBOX = 'lighthouse_outbox';
-  const ORDER = { night: 0, decor: 1, marks: 2 };
+  const ORDER = { night: 0, decor: 1, marks: 2, save: 3 };
   const same = (a, b) => a.kind === b.kind && a.owner === b.owner && a.contract === b.contract && a.season === b.season && a.day === b.day && a.index === b.index;
-  const drop = (item) => keep(OUTBOX, stored(OUTBOX).filter((x) => !same(x, item)));
+  // `at` keeps a newer save that replaced the one being sent from being removed with it.
+  const drop = (item) => keep(OUTBOX, stored(OUTBOX).filter((x) => !(same(x, item) && x.at === item.at)));
 
   function queue(item) {
     if (!keypair) return Promise.resolve();
-    const full = { ...item, owner: addr(), contract: cfg.contract, season: state.season };
+    const full = { ...item, owner: addr(), contract: cfg.contract, season: item.kind === 'save' ? 0 : state.season };
     keep(OUTBOX, [...stored(OUTBOX).filter((x) => !same(x, full)), full]);
     return flush();
   }
@@ -372,7 +388,11 @@
   async function deliver(item) {
     if (item.kind === 'night') await sendTo(contract, null, 'play_night', me(), u32(item.day), u32(item.choice));
     else if (item.kind === 'decor') await sendTo(contract, null, 'buy_decor', me(), u32(item.day), u32(item.index), u32(item.paid));
-    else await sendTo(contract, null, 'record_marks', me(), u32(item.marks));
+    else if (item.kind === 'marks') await sendTo(contract, null, 'record_marks', me(), u32(item.marks));
+    else {
+      const bytes = Uint8Array.from(atob(item.data), (c) => c.charCodeAt(0));
+      await sendTo(contract, null, 'put_save', me(), SDK.nativeToScVal(bytes, { type: 'bytes' }));
+    }
   }
 
   // After a failed write: is there any point in trying again?
@@ -445,6 +465,8 @@
     recordNight: (day, choice) => queue({ kind: 'night', day, choice }),
     recordMarks: (marks) => { state.marks_failed = false; return queue({ kind: 'marks', marks }); },
     rollRate,
+    // data: the game's save, compressed, in base64. Only the newest one waits to be sent.
+    putSave: (data) => (walletAddr ? queue({ kind: 'save', data, at: Date.now() + Math.random() }) : Promise.resolve()),
     buyDecor: (day, index, paid) => queue({ kind: 'decor', day, index, paid }),
     // key: any string the game picks to find the outcome again in snapshot().market.results
     marketPost: (key, side, good, qty, unit) => marketWrite(key, 'post', meVal(), u32(side), u32(good), u32(qty), u32(unit)),

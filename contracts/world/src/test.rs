@@ -881,3 +881,47 @@ fn upgrade_before_init_is_refused() {
     let code = replacement_code(&env);
     assert_eq!(c.try_upgrade(&code), Err(Ok(Error::NotInitialized)));
 }
+
+// T-094: the saved game follows the account.
+#[test]
+fn a_player_keeps_one_saved_game_that_only_they_can_write() {
+    let (env, c, _) = setup();
+    let p = Address::generate(&env);
+    assert_eq!(c.get_save(&p), None);
+    let first = Bytes::from_slice(&env, b"day one");
+    at(&env, START + 5);
+    assert_eq!(c.put_save(&p, &first), START + 5);
+    assert_eq!(env.auths()[0].0, p);
+    at(&env, START + 9);
+    let second = Bytes::from_slice(&env, b"day two");
+    c.put_save(&p, &second);
+    assert_eq!(
+        c.get_save(&p),
+        Some(Save {
+            at: START + 9,
+            data: second.clone()
+        })
+    );
+    assert_eq!(c.get_save(&Address::generate(&env)), None);
+    env.set_auths(&[]);
+    assert!(
+        c.try_put_save(&p, &first).is_err(),
+        "no signature, no write"
+    );
+}
+
+#[test]
+fn a_saved_game_is_not_empty_and_has_a_size_limit() {
+    let (env, c, _) = setup();
+    let p = Address::generate(&env);
+    assert_eq!(
+        c.try_put_save(&p, &Bytes::new(&env)),
+        Err(Ok(Error::BadSave))
+    );
+    let full = Bytes::from_slice(&env, &[7u8; MAX_SAVE as usize]);
+    c.put_save(&p, &full);
+    let mut over = full.clone();
+    over.push_back(1);
+    assert_eq!(c.try_put_save(&p, &over), Err(Ok(Error::BadSave)));
+    assert_eq!(c.get_save(&p).unwrap().data, full);
+}

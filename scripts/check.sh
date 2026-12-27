@@ -85,6 +85,7 @@ step "G6am Epilogue choices ledger" "$GODOT" --headless --path game --script res
 step "G6al Notebook facts" "$GODOT" --headless --path game --script res://tests/notebook_facts_test.gd
 step "G6ak Previews equal outcomes" "$GODOT" --headless --path game --script res://tests/literacy_test.gd
 step "G6zi autosave" "$GODOT" --headless --path game --script res://tests/autosave_test.gd
+step "G6zj account save" "$GODOT" --headless --path game --script res://tests/account_save_test.gd
 step "G6z night test"       "$GODOT" --headless --path game --script res://tests/night_test.gd
 step "G6zb polish test"      "$GODOT" --headless --path game --script res://tests/polish_test.gd
 step "G6zc goods art"         "$GODOT" --headless --path game --script res://tests/goods_art_test.gd

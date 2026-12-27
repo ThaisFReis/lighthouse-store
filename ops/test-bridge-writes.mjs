@@ -13,7 +13,7 @@ const until = async (cond) => { for (let i = 0; i < 4000 && !cond(); i++) await 
 function world() {
   const w = {
     nights: {}, decor: 0, marks: null, days: 7, reads: [], sent: [], txs: {}, closeTime: Math.floor(Date.now() / 1000), failNight: 0,
-    friendbotDown: false, funded: false, sendMode: 'ok', offerId: 7,
+    friendbotDown: false, funded: false, sendMode: 'ok', offerId: 7, save: undefined, oldContract: false,
   };
   const contractError = (n) => ({ error: `HostError: Error(Contract, #${n})` });
   // what the contract would answer to a write; returns {error} when it would refuse
@@ -28,6 +28,8 @@ function world() {
       if (Object.keys(w.nights).length < w.days) return contractError(12);
       if (w.marks !== null) return contractError(14);
       if (!dry) w.marks = a[1];
+    } else if (op.method === 'put_save') {
+      if (!dry) w.save = { at: w.closeTime, data: a[1] };
     } else if (op.method === 'post') return { value: w.offerId };
     return {};
   };
@@ -45,15 +47,19 @@ function world() {
     if (method === 'rate_of') return 101;
     if (method === 'decor_of') return w.decor;
     if (method === 'book') return [];
+    if (method === 'get_save') return w.save;
     return undefined;
   };
   return w;
 }
 
-function page(w, store) {
+function page(w, store, account) {
   let interval = null;
   class Server {
-    async simulateTransaction(tx) { return { result: { retval: w.read(tx.op.method, tx.op.args) } }; }
+    async simulateTransaction(tx) {
+      if (w.oldContract && tx.op.method === 'get_save') return { error: 'HostError: Error(WasmVm, MissingValue)' };
+      return { result: { retval: w.read(tx.op.method, tx.op.args) } };
+    }
     async getAccount() { if (!w.funded) throw new Error('account not found'); return {}; }
     async getLatestLedger() { return { sequence: 100 }; }
     async prepareTransaction(tx) {
@@ -84,11 +90,13 @@ function page(w, store) {
     setTimeout() { return this; }
     build() {
       const hash = 'h' + (++n) + '-' + Math.random().toString(16).slice(2);
-      return { op: this.op, timeBounds: { maxTime: String(w.closeTime + 60) }, sign() {}, hash: () => ({ toString: () => hash }) };
+      const built = { op: this.op, timeBounds: { maxTime: String(w.closeTime + 60) }, sign() {}, hash: () => ({ toString: () => hash }) };
+      built.toXDR = () => built;
+      return built;
     }
   }
   const sdk = {
-    rpc: { Server, Api: { isSimulationError: () => false } },
+    rpc: { Server, Api: { isSimulationError: (sim) => !!sim.error } },
     Contract: class { call(method, ...args) { return { method, args }; } },
     Keypair: { random: () => ({ secret: () => 'S', publicKey: () => 'GGUEST' }), fromSecret: () => ({ secret: () => 'S', publicKey: () => 'GGUEST' }) },
     Account: class {}, TransactionBuilder,
@@ -96,9 +104,17 @@ function page(w, store) {
     nativeToScVal: (v) => (typeof v === 'bigint' ? Number(v) : v), scValToNative: (v) => v,
   };
   const cfg = { rpc: 'x', passphrase: 'p', contract: 'CWORLD', market: 'CMARKET' };
-  const win = { StellarSdk: sdk, location: { href: 'http://localhost/index.html' } };
+  class PollarClient {
+    onConfirmationRequest(cb) { this.confirm = cb; }
+    onAuthStateChange() {}
+    getAuthState() { return { step: 'authenticated' }; }
+    getWallet() { return { address: account }; }
+    async signTx(x) { return { status: 'signed', signedXdr: x }; }
+  }
+  if (account) { cfg.pollar_key = 'k'; TransactionBuilder.fromXDR = (x) => x; }
+  const win = { StellarSdk: sdk, Pollar: account ? { PollarClient } : undefined, location: { href: 'http://localhost/index.html' } };
   const ctx = {
-    window: win, URL, console,
+    window: win, URL, console, btoa, atob, Uint8Array,
     localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } },
     fetch: async (u) => {
       if (u === 'config.json') return { ok: true, json: async () => cfg };
@@ -233,6 +249,34 @@ const ready = (p) => until(() => p.snap().omens.length === 7);
   await p.beat();
   const again = w.reads.filter((m) => ['omen_of', 'commitment', 'rate_of'].includes(m)).length;
   check(again === 0, 'revealed omens, commitments and rates are not read again (' + again + ')');
+}
+
+// 10. the saved game follows the account, not the browser
+{
+  const w = world();
+  const a = page(w, {}, 'GACCOUNT');
+  await until(() => a.snap().cloud.available);
+  await until(() => a.snap().ready);
+  a.api.putSave(btoa('day three'));
+  a.api.putSave(btoa('day four'));
+  await until(() => w.save && Buffer.from(w.save.data).toString() === 'day four');
+  check(Buffer.from(w.save.data).toString() === 'day four', 'the newest save is the one kept');
+  const b = page(w, {}, 'GACCOUNT');   // another device: empty storage
+  await until(() => b.snap().cloud.data !== '');
+  check(atob(b.snap().cloud.data) === 'day four' && b.snap().cloud.at === w.save.at, 'another device reads it');
+  const g = page(w, {});
+  await ready(g);
+  g.api.putSave(btoa('guest'));
+  for (let i = 0; i < 100; i++) await tick();
+  check(g.snap().cloud.available === false && !w.sent.slice(2).includes('put_save'), 'a guest has no account save');
+}
+// 11. a contract without the functions yet: the game is told there is no account save
+{
+  const w = world(); w.oldContract = true;
+  const p = page(w, {}, 'GACCOUNT');
+  await ready(p);
+  await p.beat();
+  check(p.snap().cloud.available === false && p.snap().error === '', 'no account save, and no error shown');
 }
 
 console.log(fails ? 'bridge writes: ' + fails + ' failures' : 'bridge writes: all ok');

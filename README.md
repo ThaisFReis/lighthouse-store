@@ -304,8 +304,14 @@ game rule.
 In the web build the game opens on a sign-in and nothing starts until the player is signed in, with Google or an e-mail
 code. Pollar then creates an embedded **testnet** wallet; on testnet Pollar manages that wallet's keys, and the game
 never sees a secret key. The login goes through Pollar, so Pollar (not this game) receives the e-mail or Google identity;
-the game keeps neither. The local save stays in the browser; the address only identifies the player's records on the
-contract. Every signature is asked for by a game button, and any other signature request is rejected.
+the game keeps neither. The game saves by itself in the browser.
+
+For a signed-in player, a copy of the save (compressed, at most 16 KiB) is also written to the `world` contract
+(`put_save`) when the day or part of the day changes and on "Back to the start", so another device on the same account
+can continue it. **That copy is public and not encrypted**: anyone can read a player's coins, stock and progress by
+address. It takes a contract that has `put_save`; on one without it the save stays in the browser only. Signatures for
+the game's own writes are confirmed by the page, including retries of something the player did earlier; any other
+signature request is rejected.
 
 Where signing in is not possible, the game plays with a throw-away key kept in the browser (a "guest"): a desktop build,
 a page served from an address the Pollar app does not allow (it allows only the Pages address and `localhost:8765`),

@@ -31,6 +31,8 @@ pub const DECOR_COUNT: u32 = 6;
 pub const WINDOW_DAYS: u32 = 30;
 /// Base price of each decoration in game coins, at the season's reference rate.
 pub const DECOR_BASE: [u32; DECOR_COUNT as usize] = [20, 15, 10, 25, 15, 30];
+/// Largest saved game the contract keeps, in bytes (DEC-053). The game's compressed save is about 2 KiB.
+pub const MAX_SAVE: u32 = 16_384;
 /// The day rate moves at most this many percent from the last rolled rate.
 const RATE_BAND: i128 = 15;
 /// An oracle price counts as fresh up to this many oracle resolutions old.
@@ -70,6 +72,8 @@ pub enum Error {
     NotToday = 22,
     /// Nights are played in order: night n needs night n-1 played (DEC-033).
     NotInOrder = 23,
+    /// A saved game is empty or larger than MAX_SAVE.
+    BadSave = 24,
 }
 
 /// Asset key of a Reflector-style oracle (same shape as its `Asset` enum).
@@ -135,6 +139,15 @@ enum Key {
     Rate(u32, u32),
     RateRef(u32),
     Decor(u32, Address),
+    Save(Address),
+}
+
+/// A player's saved game: an opaque, public blob the game writes, and when it was written.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Save {
+    pub at: u64,
+    pub data: Bytes,
 }
 
 #[contractevent]
@@ -269,6 +282,25 @@ impl World {
             .update_current_contract(ContractExecutable::Wasm(wasm_hash));
         bump_instance(&env);
         Ok(())
+    }
+
+    /// Keeps the player's saved game, replacing the one before. The contract does not read it (DEC-053).
+    pub fn put_save(env: Env, player: Address, data: Bytes) -> Result<u64, Error> {
+        player.require_auth();
+        config(&env)?;
+        if data.is_empty() || data.len() > MAX_SAVE {
+            return Err(Error::BadSave);
+        }
+        let key = Key::Save(player);
+        let at = env.ledger().timestamp();
+        env.storage().persistent().set(&key, &Save { at, data });
+        bump(&env, &key);
+        bump_instance(&env);
+        Ok(at)
+    }
+
+    pub fn get_save(env: Env, player: Address) -> Option<Save> {
+        env.storage().persistent().get(&Key::Save(player))
     }
 
     /// Admin starts the next season once the current one is over. Returns the new season number.
