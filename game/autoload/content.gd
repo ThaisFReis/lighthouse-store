@@ -1155,6 +1155,8 @@ func good_qty(good: String, qty: int) -> String:
 
 
 func scarce_name(good: String) -> String:
+	if not GOOD.has(good):   # the omen has not arrived yet
+		return Loc.p("o que o mar ainda não disse", "what the sea has not said yet")
 	return Loc.s(GOOD[good]["scarce"])
 
 

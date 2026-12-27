@@ -11,13 +11,13 @@
 (function () {
   const SDK = window.StellarSdk;
   const MAX_CHOICES = 4;
-  const state = { day: 0, season: 0, days: 7, next_in: 0, omens: [], commits: [], played: {}, counts: {}, marks_done: false, summary: {}, rates: {}, rate_ref: '', decor: 0,
+  const state = { day: 0, season: 0, days: 7, next_in: 0, omens: [], commits: [], played: {}, counts: {}, marks_done: false, marks_failed: false, ready: false, summary: {}, rates: {}, rate_ref: '', decor: 0,
     // The quay market (T-068): the open book, the offers this player watches (own posts and accepts), the outcome of each
     // write by the key the game gave it, and the ledger the offers' expiry is read against.
     market: { enabled: false, ledger: 0, book: [], watched: {}, results: {}, error: '' }, contract: '', player: '', error: '', start: 0, dayLen: 0,
     auth: { available: false, checked: false, mode: 'guest', step: 'idle', address: '', email: '', error: '' } };
-  let cfg = null, server = null, contract = null, market = null, keypair = null, ready = false, sending = false, refreshing = false;
-  let pollar = null, walletAddr = '', intent = false, switching = false, lastValue;
+  let cfg = null, server = null, contract = null, market = null, keypair = null, ready = false, refreshing = false;
+  let pollar = null, walletAddr = '', intent = false, switching = false;
   const watching = new Set();
 
   // The address that plays: the Pollar wallet once signed in, otherwise the guest key.
@@ -51,29 +51,45 @@
     }
   }
 
-  async function send(method, ...args) { return sendTo(contract, method, ...args); }
+  // One write at a time (they share the account's sequence number); the others wait their turn, none is dropped.
+  let turn = Promise.resolve(), busy = 0;
+  function exclusive(job) {
+    busy++;
+    const run = turn.then(job).finally(() => { busy--; });
+    turn = run.catch(() => {});
+    return run;
+  }
 
-  // Sends a write to a contract and returns the transaction hash; the value the call returned stays in `lastValue`
-  // (writes are serialised by `sending`, so nothing overwrites it before the caller reads it).
-  async function sendTo(target, method, ...args) {
+  const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const native = (v) => (v === undefined || v === null ? undefined : SDK.scValToNative(v));
+
+  // Sends a write and returns what the call returned. `onHash` learns the hash before anything leaves the page.
+  async function sendTo(target, onHash, method, ...args) {
     await fund();   // a wallet that was just created may not exist on the network yet
     const account = await server.getAccount(addr());
     let tx = new SDK.TransactionBuilder(account, { fee: '100', networkPassphrase: cfg.passphrase })
       .addOperation(target.call(method, ...args)).setTimeout(60).build();
     tx = await server.prepareTransaction(tx);
     tx = await sign(tx);
-    const sent = await server.sendTransaction(tx);
-    if (sent.status === 'ERROR') throw new Error(method + ' rejected');
-    for (let i = 0; i < 30; i++) {
-      const r = await server.getTransaction(sent.hash);
-      if (r.status === 'SUCCESS') {
-        lastValue = r.returnValue ? SDK.scValToNative(r.returnValue) : undefined;
-        return sent.hash;
-      }
-      if (r.status === 'FAILED') throw new Error(method + ' failed');
-      await new Promise((ok) => setTimeout(ok, 1500));
+    const hash = tx.hash().toString('hex'), maxTime = Number(tx.timeBounds.maxTime);
+    if (onHash) onHash(hash, maxTime);
+    let sent = null;
+    try { sent = await server.sendTransaction(tx); } catch (_) { /* it may have arrived: the chain is asked below */ }
+    if (sent && sent.status === 'ERROR') throw new Error(method + ' rejected');
+    return settle(method, hash, maxTime);
+  }
+
+  // Waits until the chain has decided. A slow or unreachable network is not a failure: the write is only called
+  // failed when the chain refused it, or when its time limit has passed and it can never be applied.
+  async function settle(method, hash, maxTime) {
+    for (;;) {
+      let r = null;
+      try { r = await server.getTransaction(hash); } catch (_) { /* ask again */ }
+      if (r && r.status === 'SUCCESS') return native(r.returnValue);
+      if (r && r.status === 'FAILED') throw new Error(method + ' failed');
+      if (r && Number(r.latestLedgerCloseTime) > maxTime + 5) throw new Error(method + ' expired');
+      await pause(1500);
     }
-    throw new Error(method + ' timed out');
   }
 
   async function fund() {
@@ -86,8 +102,24 @@
     }
   }
 
+  // What cannot change once it is on chain is read once per contract, season and player.
+  const cache = { tag: '', omen: {}, commit: {}, rate: {}, mine: {} };
+  async function once(bag, d, read) {
+    if (bag[d] !== undefined) return bag[d];
+    const v = await read();
+    if (v !== undefined && v !== null) bag[d] = v;
+    return v;
+  }
+  // Reads in parallel, a few at a time (the public RPC has a queue limit).
+  async function each(list, read) {
+    const out = [];
+    for (let i = 0; i < list.length; i += 8) out.push(...(await Promise.all(list.slice(i, i + 8).map(read))));
+    return out;
+  }
+  const upTo = (n) => Array.from({ length: n }, (_, i) => i + 1);
+
   async function refresh() {
-    if (refreshing) return;
+    if (refreshing || !keypair) return;
     refreshing = true;
     try {
       const conf = await simulate('config');
@@ -101,22 +133,23 @@
       state.day = day;
       const next = state.start + day * state.dayLen;
       state.next_in = Math.max(0, next - Math.floor(Date.now() / 1000));
-      const me = new SDK.Address(addr()).toScVal();
-      const omens = [], commits = [], counts = {}, played = {};
-      for (let d = 1; d <= days; d++) {
-        const o = await simulate('omen_of', u32(season), u32(d));
-        omens.push(o === undefined || o === null ? -1 : Number(o));
-        const c = await simulate('commitment', u32(season), u32(d));
-        commits.push(c ? hex(c) : '');
-        if (d <= day) {
-          const mine = await simulate('night_choice', u32(season), me, u32(d));
-          if (mine !== undefined && mine !== null) {
-            played[String(d)] = Number(mine);
-            const row = [];
-            for (let k = 0; k < MAX_CHOICES; k++) row.push(Number(await simulate('choice_count', u32(season), u32(d), u32(k))));
-            counts[String(d)] = row;
-          }
-        }
+      const who = addr(), me = new SDK.Address(who).toScVal();
+      const tag = [cfg.contract, season, state.start, who].join('|');
+      if (cache.tag !== tag) Object.assign(cache, { tag, omen: {}, commit: {}, rate: {}, mine: {} });
+      const omens = await each(upTo(days), async (d) => {
+        const o = await once(cache.omen, d, () => simulate('omen_of', u32(season), u32(d)));
+        return o === undefined || o === null ? -1 : Number(o);
+      });
+      const commits = await each(upTo(days), async (d) => {
+        const c = await once(cache.commit, d, () => simulate('commitment', u32(season), u32(d)));
+        return c ? hex(c) : '';
+      });
+      const counts = {}, played = {};
+      for (const d of upTo(Math.min(day, days))) {
+        const mine = await once(cache.mine, d, () => simulate('night_choice', u32(season), me, u32(d)));
+        if (mine === undefined || mine === null) continue;
+        played[String(d)] = Number(mine);
+        counts[String(d)] = (await each([0, 1, 2, 3].slice(0, MAX_CHOICES), (k) => simulate('choice_count', u32(season), u32(d), u32(k)))).map(Number);
       }
       state.omens = omens;
       state.commits = commits;
@@ -125,6 +158,7 @@
       const mk = await simulate('marks_of', u32(season), me);
       state.marks_done = mk !== undefined && mk !== null;
       if (state.marks_done) {
+        state.marks_failed = false;
         const s = await simulate('marks_summary', u32(season));
         state.summary = { players: Number(s.players), reserve_3: Number(s.reserve_3), reserve_5: Number(s.reserve_5), vault: Number(s.vault), scam: Number(s.scam) };
       }
@@ -133,10 +167,10 @@
       try {
         const ref = await simulate('rate_ref', u32(season));
         const rates = {};
-        for (let d = 1; d <= day; d++) {
-          const r = await simulate('rate_of', u32(season), u32(d));
+        await each(upTo(day), async (d) => {
+          const r = await once(cache.rate, d, () => simulate('rate_of', u32(season), u32(d)));
           if (r !== undefined && r !== null) rates[String(d)] = String(r);
-        }
+        });
         state.rate_ref = ref === undefined || ref === null ? '' : String(ref);
         state.rates = rates;
         state.decor = Number(await simulate('decor_of', u32(season), me));
@@ -180,23 +214,43 @@
     }
   }
 
-  // One write to the market: waits for a write in flight, records the outcome under the game's key.
+  // Market writes sent and not yet read by the game, kept so that a reloaded page can still say how they ended.
+  const PENDING = 'lighthouse_market_pending';
+  const stored = (name) => { try { return JSON.parse(localStorage.getItem(name)) || []; } catch (_) { return []; } };
+  const keep = (name, list) => localStorage.setItem(name, JSON.stringify(list));
+  const forget = (key) => keep(PENDING, stored(PENDING).filter((p) => p.key !== key));
+
+  const outcome = (value) => ({ ok: true, id: value === undefined ? '' : String(value) });
+  const failure = (e) => ({ ok: false, error: String(e.message || e).slice(0, 160) });
+
+  // One write to the market: waits its turn and records the outcome under the game's key.
   async function marketWrite(key, method, ...args) {
     const m = state.market;
     if (!ready || !market) { m.results[key] = { ok: false, error: 'market unavailable' }; return; }
     m.results[key] = { pending: true };
-    for (let i = 0; i < 40 && sending; i++) await new Promise((ok) => setTimeout(ok, 500));
-    if (sending) { m.results[key] = { ok: false, error: 'busy' }; return; }
-    sending = true;
-    try {
-      await sendTo(market, method, ...args);
-      m.results[key] = { ok: true, id: lastValue === undefined || lastValue === null ? '' : String(lastValue) };
-    } catch (e) {
-      m.results[key] = { ok: false, error: String(e.message || e).slice(0, 160) };
-    } finally {
-      sending = false;
-    }
+    await exclusive(async () => {
+      try {
+        const remember = (hash, maxTime) => { forget(key); keep(PENDING, [...stored(PENDING), { key, hash, maxTime, method, market: cfg.market }]); };
+        m.results[key] = outcome(await sendTo(market, remember, method, ...args));
+      } catch (e) {
+        m.results[key] = failure(e);
+      }
+    });
     await refreshMarket();
+  }
+
+  // After a reload: ask the chain about the writes that were on their way. The public RPC does not keep a
+  // transaction for ever, so an old one is left to the game, which looks at the offer itself.
+  const KEPT_SECONDS = 20 * 3600;
+  function resumeMarket() {
+    const list = stored(PENDING).filter((p) => p.market === cfg.market && Date.now() / 1000 - p.maxTime < KEPT_SECONDS);
+    keep(PENDING, list);
+    for (const p of list) {
+      state.market.results[p.key] = { pending: true };
+      // only while no newer write took the same key (a new game counts from one again)
+      const report = (r) => { if (stored(PENDING).some((x) => x.key === p.key && x.hash === p.hash)) state.market.results[p.key] = r; };
+      settle(p.method, p.hash, p.maxTime).then((v) => report(outcome(v)), (e) => report(failure(e)));
+    }
   }
 
   const meVal = () => new SDK.Address(addr()).toScVal();
@@ -221,7 +275,7 @@
       try { const u = pollar.getUserProfile && pollar.getUserProfile(); email = (u && u.mail) || ''; } catch (_) { /* optional */ }
       setAuth({ mode: 'pollar', address: walletAddr, email, error: '' });
       localStorage.setItem('lighthouse_mode', 'pollar');
-      if (ready) { await fund(); await refresh(); }
+      if (ready) { await fund(); await refresh(); flush(); }
     } catch (e) {
       setAuth({ error: String(e.code || e.message || e).slice(0, 120) });
     } finally {
@@ -265,77 +319,122 @@
     state.player = keypair.publicKey();
     setAuth({ mode: 'guest', step: 'idle', address: '', email: '', error: '' });
     localStorage.setItem('lighthouse_mode', 'guest');
-    if (ready) { await fund(); await refresh(); }
+    if (ready) { await fund(); await refresh(); flush(); }
   }
 
+  // Loads the configuration and the guest key, then gets the account funded. Each step is retried until it works.
   async function boot() {
     try {
-      cfg = await (await fetch('config.json')).json();
-      server = new SDK.rpc.Server(cfg.rpc);
-      contract = new SDK.Contract(cfg.contract);
-      state.town = cfg.thruput_works || '';
-      if (cfg.market) { market = new SDK.Contract(cfg.market); state.market.enabled = true; state.market.id = cfg.market; }
-      const saved = localStorage.getItem('lighthouse_guest');
-      keypair = saved ? SDK.Keypair.fromSecret(saved) : SDK.Keypair.random();
-      localStorage.setItem('lighthouse_guest', keypair.secret());
-      state.contract = cfg.contract;
-      state.player = keypair.publicKey();
-      try { await startPollar(); } finally { setAuth({ checked: true }); }
+      if (!cfg) {
+        const loaded = await (await fetch('config.json')).json();
+        server = new SDK.rpc.Server(loaded.rpc);
+        contract = new SDK.Contract(loaded.contract);
+        state.town = loaded.thruput_works || '';
+        if (loaded.market) { market = new SDK.Contract(loaded.market); state.market.enabled = true; state.market.id = loaded.market; }
+        const saved = localStorage.getItem('lighthouse_guest');
+        keypair = saved ? SDK.Keypair.fromSecret(saved) : SDK.Keypair.random();
+        localStorage.setItem('lighthouse_guest', keypair.secret());
+        state.contract = loaded.contract;
+        state.player = keypair.publicKey();
+        cfg = loaded;
+        if (market) resumeMarket();
+        try { await startPollar(); } finally { setAuth({ checked: true }); }
+      }
+      refresh();
       await fund();
       ready = true;
+      state.ready = true;
       await refresh();
+      flush();
     } catch (e) {
       state.error = String(e.message || e).slice(0, 160);
       setAuth({ checked: true });
-    }
-    setInterval(refresh, 8000);
-  }
-
-  async function recordMarks(packed) {
-    if (!ready || sending || state.marks_done) return;
-    sending = true;
-    try {
-      await send('record_marks', new SDK.Address(addr()).toScVal(), u32(packed));
-      state.error = '';
-      sending = false;
-      await refresh();
-    } catch (e) {
-      state.error = String(e.message || e).slice(0, 160);
-    } finally {
-      sending = false;
+      setTimeout(boot, 8000);
     }
   }
 
-  // Buys a decoration at today's price. Waits for a write in flight instead of dropping the purchase.
-  async function buyDecor(day, index, paid) {
-    for (let i = 0; i < 20 && sending; i++) await new Promise((ok) => setTimeout(ok, 1000));
-    if (!ready || sending) return;
-    sending = true;
+  // ---- what the player did and the chain does not have yet (T-093) ----
+  // Nights, decorations and the four marks are written down here first and removed only when the chain has them or
+  // can never take them, so a slow network, a closed tab or a busy moment loses nothing.
+  const OUTBOX = 'lighthouse_outbox';
+  const ORDER = { night: 0, decor: 1, marks: 2 };
+  const same = (a, b) => a.kind === b.kind && a.owner === b.owner && a.contract === b.contract && a.season === b.season && a.day === b.day && a.index === b.index;
+  const drop = (item) => keep(OUTBOX, stored(OUTBOX).filter((x) => !same(x, item)));
+
+  function queue(item) {
+    if (!keypair) return Promise.resolve();
+    const full = { ...item, owner: addr(), contract: cfg.contract, season: state.season };
+    keep(OUTBOX, [...stored(OUTBOX).filter((x) => !same(x, full)), full]);
+    return flush();
+  }
+
+  const me = () => new SDK.Address(addr()).toScVal();
+  async function deliver(item) {
+    if (item.kind === 'night') await sendTo(contract, null, 'play_night', me(), u32(item.day), u32(item.choice));
+    else if (item.kind === 'decor') await sendTo(contract, null, 'buy_decor', me(), u32(item.day), u32(item.index), u32(item.paid));
+    else await sendTo(contract, null, 'record_marks', me(), u32(item.marks));
+  }
+
+  // After a failed write: is there any point in trying again?
+  async function hopeless(item, error, nightsWaiting) {
+    const refused = /Error\(Contract/.test(String(error.message || error));
     try {
-      await send('buy_decor', new SDK.Address(addr()).toScVal(), u32(day), u32(index), u32(paid));
-      state.error = '';
-      sending = false;
-      await refresh();
-    } catch (e) {
-      state.error = String(e.message || e).slice(0, 160);
-    } finally {
-      sending = false;
+      if (item.kind === 'night') {
+        const there = await simulate('night_choice', u32(item.season), me(), u32(item.day));
+        return there !== undefined && there !== null;   // already written
+      }
+      if (item.kind === 'marks') {
+        const there = await simulate('marks_of', u32(item.season), me());
+        if (there !== undefined && there !== null) return true;
+        if (refused && !nightsWaiting) { state.marks_failed = true; return true; }
+        return false;
+      }
+    } catch (_) { return false; }
+    return refused;   // a decoration the contract refuses (another day, other price) is not accepted later either
+  }
+
+  async function deliverAll() {
+    const failed = new Set();
+    let wrote = false;
+    for (;;) {
+      const all = stored(OUTBOX);
+      const live = all.filter((x) => x.contract === cfg.contract && !(state.season && x.season && x.season < state.season));
+      if (live.length !== all.length) keep(OUTBOX, live);
+      const mine = live.filter((x) => x.owner === addr() && !failed.has(x.kind))
+        .sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || (a.day || 0) - (b.day || 0));
+      const item = mine[0];
+      if (!item || (item.kind === 'marks' && failed.has('night'))) break;
+      try {
+        await exclusive(() => deliver(item));
+        drop(item);
+        if (item.kind === 'night') state.played[String(item.day)] = item.choice;
+        state.error = '';
+        wrote = true;
+      } catch (e) {
+        state.error = String(e.message || e).slice(0, 160);
+        if (await hopeless(item, e, live.some((x) => x.kind === 'night' && x.owner === addr()))) drop(item);
+        else failed.add(item.kind);   // the rest of this kind waits for the next try
+      }
     }
+    if (wrote) await refresh();
+  }
+
+  let flushing = null;
+  function flush() {
+    if (!ready) return Promise.resolve();
+    if (!flushing) flushing = deliverAll().finally(() => { flushing = null; });
+    return flushing;
   }
 
   // Fixes the rate of a day that has none (anyone may call roll_rate). Skipped while another write is in flight;
   // an oracle without a fresh price is not an error for the player.
   async function rollRate(day) {
-    if (!ready || sending) return;
-    sending = true;
+    if (!ready || busy) return;
     try {
-      await send('roll_rate', u32(day));
-      sending = false;
+      await exclusive(() => sendTo(contract, null, 'roll_rate', u32(day)));
       await refresh();
     } catch (_) {
       /* no fresh oracle price yet: the game asks again later */
-    } finally {
-      sending = false;
     }
   }
 
@@ -343,9 +442,10 @@
     signIn,
     verifyCode,
     signOut,
-    recordMarks,
+    recordNight: (day, choice) => queue({ kind: 'night', day, choice }),
+    recordMarks: (marks) => { state.marks_failed = false; return queue({ kind: 'marks', marks }); },
     rollRate,
-    buyDecor,
+    buyDecor: (day, index, paid) => queue({ kind: 'decor', day, index, paid }),
     // key: any string the game picks to find the outcome again in snapshot().market.results
     marketPost: (key, side, good, qty, unit) => marketWrite(key, 'post', meVal(), u32(side), u32(good), u32(qty), u32(unit)),
     marketAccept: (key, id) => marketWrite(key, 'accept', meVal(), offerId(id)),
@@ -354,26 +454,13 @@
       watching.clear();
       for (const id of String(ids || '').split(',')) if (/^\d+$/.test(id)) watching.add(id);
     },
-    marketAck(key) { delete state.market.results[key]; },
+    marketAck(key) { delete state.market.results[key]; forget(key); },
     snapshot() {
       const next = state.start + state.day * state.dayLen;
       state.next_in = state.start ? Math.max(0, next - Math.floor(Date.now() / 1000)) : 0;
       return JSON.stringify(state);
     },
-    async recordNight(day, choiceIndex) {
-      if (!ready || sending) return;
-      sending = true;
-      try {
-        await send('play_night', new SDK.Address(addr()).toScVal(), u32(day), u32(choiceIndex));
-        state.played[String(day)] = choiceIndex;
-        state.error = '';
-        await refresh();
-      } catch (e) {
-        state.error = String(e.message || e).slice(0, 160);
-      } finally {
-        sending = false;
-      }
-    },
   };
+  setInterval(() => { refresh().then(flush); }, 8000);
   boot();
 })();

@@ -76,10 +76,35 @@ func reset(season_seed: int = 0) -> void:
 
 # ---------- persistence ----------
 
+## Writes the whole run. Called after every change (and when the window loses focus or closes), so there is nothing to
+## press. The new file replaces the old one in one step, and the one before is kept as a copy.
 func save_game() -> void:
-	var f := FileAccess.open(save_path, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(s))
+	var tmp := save_path + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(s))
+	f.close()
+	if _read_save(save_path) != null:
+		DirAccess.copy_absolute(save_path, save_path + ".bak")
+	DirAccess.rename_absolute(tmp, save_path)
+
+
+## The saved run in `path`, or null when there is none or it cannot be read whole.
+func _read_save(path: String):
+	if not FileAccess.file_exists(path):
+		return null
+	var json := JSON.new()
+	if json.parse(FileAccess.get_file_as_string(path)) != OK:
+		return null
+	var data = json.data
+	return data if typeof(data) == TYPE_DICTIONARY and data.has("stock") else null
+
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED]:
+		if s.has("stock"):
+			save_game()
 
 
 ## Which backend the save was played on: "local" or "testnet" (saves from before this field are local).
@@ -100,8 +125,10 @@ func has_save() -> bool:
 func load_game() -> bool:
 	if not FileAccess.file_exists(save_path):
 		return false
-	var data = JSON.parse_string(FileAccess.get_file_as_string(save_path))
-	if typeof(data) != TYPE_DICTIONARY or not data.has("stock"):
+	var data = _read_save(save_path)
+	if data == null and JSON.new().parse(FileAccess.get_file_as_string(save_path)) != OK:
+		data = _read_save(save_path + ".bak")   # the last file was cut off
+	if data == null:
 		return false
 	s = data
 	for k in ["day", "cash", "trust", "cust_idx", "season_id", "done_days", "cash_at_dawn", "trust_at_dawn"]:
@@ -204,6 +231,7 @@ func quantity_text(good: String, qty: int) -> Dictionary:
 # ---------- seasons and days ----------
 
 func start_season(rng_seed: int = 0) -> void:
+	load("res://scripts/quay_market.gd").withdraw_all()
 	Chain.new_local_season(rng_seed)
 	reset(rng_seed)
 	_begin_day(1)
@@ -212,6 +240,7 @@ func start_season(rng_seed: int = 0) -> void:
 
 
 func start_testnet_season() -> void:
+	load("res://scripts/quay_market.gd").withdraw_all()
 	reset()
 	s["chain_season"] = Chain.season()
 	s["chain_contract"] = Chain.contract_id()
@@ -271,8 +300,15 @@ func season_ended() -> bool:
 
 
 func go_title() -> void:
-	s["phase"] = "title"
+	_leave_phase()
 	_commit()
+
+
+## To the title screen, writing down (in the save) the point of the day to come back to.
+func _leave_phase() -> void:
+	if s.get("phase", "title") != "title":
+		s["resume_phase"] = str(s["phase"])
+		s["phase"] = "title"
 
 
 ## Shows the prologue before the first morning of a new season (the UI calls this after starting one).
@@ -310,21 +346,21 @@ func skip_prologue() -> void:
 		end_prologue()
 
 
-## The phase a saved game was in when the sign-in gate sent it back to the title (not saved).
-var gated_phase := ""
+## The phase a saved game was in when it was sent back to the title ("" when none).
+var gated_phase: String:
+	get:
+		return str(s.get("resume_phase", ""))
 
 
 ## A saved game opens in the phase it was left in. When a sign-in is required, park it on the title instead.
 func park_for_login() -> void:
-	if s.get("phase", "title") != "title":
-		gated_phase = str(s["phase"])
-		s["phase"] = "title"
+	_leave_phase()
 
 
 func resume() -> void:
 	if gated_phase != "":
 		s["phase"] = gated_phase
-		gated_phase = ""
+		s.erase("resume_phase")
 	elif s.get("phase", "title") == "title":
 		s["phase"] = "morning"
 	_commit()
@@ -1087,17 +1123,27 @@ func night_choices() -> Array:
 			for g in c["need"]:
 				if s["stock"][g] < c["need"][g]:
 					enabled = false
+		var fx: Dictionary = c["fx"]
+		var sealed := _needs_omen(fx) and scarce_good() == ""
+		if sealed:
+			enabled = false
 		if c.has("need_any"):
 			enabled = false
 			for g in c["need_any"]:
 				if s["stock"][g] >= c["need_any"][g]:
 					enabled = true
+		if sealed:
+			enabled = false
 		var hint := Loc.s(c["hint"], args)
-		var fx: Dictionary = c["fx"]
-		if fx.has("give_scarce") or fx.has("sell_scarce") or fx.has("sell_scarce_double"):
+		if not sealed and _needs_omen(fx):
 			hint += " " + Loc.p("Você tem %d.", "You have %d.") % s["stock"][scarce_good()]
-		out.append({"id": c["id"], "label": Loc.s(c["label"], args), "hint": hint, "enabled": enabled, "missing": "" if enabled else _missing_text(c)})
+		out.append({"id": c["id"], "label": Loc.s(c["label"], args), "hint": hint, "enabled": enabled, "missing": "" if enabled else (Loc.p("Esperando o presságio desta noite chegar.", "Waiting for tonight's omen to arrive.") if sealed else _missing_text(c))})
 	return out
+
+
+## Whether a choice moves the night's scarce good, which is unknown until the omen arrives.
+func _needs_omen(fx: Dictionary) -> bool:
+	return ["give_scarce", "sell_scarce", "sell_scarce_double", "gain_scarce"].any(func(k): return fx.has(k))
 
 
 ## What a locked night choice still lacks, with the player's own count ("Missing: 3 flasks of oil (you have 1)").
@@ -1130,6 +1176,8 @@ func choose(choice_id: String) -> void:
 	var fx: Dictionary = def["fx"]
 	if def.has("alt") and _condition_holds(def["alt"]["if"]):
 		fx = def["alt"]["fx"]
+	if _needs_omen(fx) and scarce_good() == "":
+		return
 	var extra: Array = _apply_fx(fx)
 	s["night_choice"] = choice_id
 	s["night_extra"] = extra
@@ -1499,7 +1547,8 @@ func behavior_marks() -> Dictionary:
 ## Shares the marks anonymously. Only after the player asks, only at the epilogue, only once per
 ## season, and only on the testnet backend. The on-chain write arrives with T-008 and T-009.
 func share_marks() -> bool:
-	if s["phase"] != "epilogue" or s.get("marks_shared", false) or Chain.backend != "testnet" or not Chain.has_method("record_marks"):
+	var waiting: bool = s.get("marks_shared", false) and not Chain.marks_failed()
+	if s["phase"] != "epilogue" or waiting or Chain.marks_shared_on_chain() or Chain.backend != "testnet":
 		return false
 	Chain.record_marks(behavior_marks())
 	s["marks_shared"] = true
