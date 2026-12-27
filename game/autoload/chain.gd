@@ -268,6 +268,31 @@ func marks_failed() -> bool:
 	return bool(web.get("marks_failed", false))
 
 
+# ---------- the account's saved game (T-094) ----------
+
+var cloud_sent := ""   # the last save handed to the page
+
+
+func _cloud() -> Dictionary:
+	var c = web.get("cloud", {})
+	return c if typeof(c) == TYPE_DICTIONARY else {}
+
+
+## Signed in, on the testnet, and the contract keeps saves.
+func cloud_ready() -> bool:
+	return backend == "testnet" and signed_in() and bool(_cloud().get("available", false))
+
+
+func cloud_data() -> String:
+	return str(_cloud().get("data", ""))
+
+
+func cloud_put(data: String) -> void:
+	cloud_sent = data
+	if web_ready:
+		JavaScriptBridge.eval("window.StellarWorld.putSave(%s)" % JSON.stringify(data), true)
+
+
 ## False while the page has no funded test wallet yet; what the player does is kept and sent later.
 func can_write() -> bool:
 	return bool(web.get("ready", true))
@@ -451,7 +476,9 @@ func login_gate() -> String:
 		return "checking"
 	if not bool(a.get("available", false)):
 		return ""
-	return "" if signed_in() else "login"
+	if not signed_in():
+		return "login"
+	return "" if bool(_cloud().get("checked", true)) else "checking"   # first look for the account's saved game"
 
 
 func signed_in() -> bool:

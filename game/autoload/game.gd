@@ -214,8 +214,37 @@ func load_game() -> bool:
 
 
 func _commit() -> void:
+	_note_progress()
+	load(CLOUD).push()
 	save_game()
 	changed.emit()
+
+
+const CLOUD := "res://scripts/cloud_save.gd"
+var cloud_point := ""   # the last point sent to the account (not saved)
+
+
+func _now_ms() -> int:
+	return int(Time.get_unix_time_from_system() * 1000.0)
+
+
+## When the run last moved to another day or part of the day: how two devices tell which one is further on.
+func _note_progress() -> void:
+	if s.get("phase", "title") == "title":
+		return
+	var point := "%d:%s" % [int(s.get("day", 0)), s["phase"]]
+	if point != str(s.get("point", "")):
+		s["point"] = point
+		s["progress_at"] = _now_ms()
+
+
+## The account's saved run when it should be offered here, else {}.
+func cloud_offer() -> Dictionary:
+	return load(CLOUD).offer()
+
+
+func take_cloud() -> bool:
+	return load(CLOUD).take()
 
 
 ## Saves and tells the screens; for the parts of the game that live in their own script (the quay market).
@@ -363,6 +392,8 @@ func resume() -> void:
 		s.erase("resume_phase")
 	elif s.get("phase", "title") == "title":
 		s["phase"] = "morning"
+	if s.has("point"):
+		s["progress_at"] = _now_ms()   # this device's run was chosen: it is now the latest
 	_commit()
 
 

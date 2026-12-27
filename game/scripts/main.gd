@@ -1387,8 +1387,13 @@ func _screen_title() -> void:
 			var warn := _text_backing(_label(Loc.p("Começar de novo apaga o jogo salvo.", "Starting over erases the saved game."), 16, CREAM))
 			warn.name = "NewGameWarning"
 			go.add_child(warn)
+		var cloud: Dictionary = Game.cloud_offer()
+		if not cloud.is_empty():
+			var cb := _wood_button(Loc.p("Continuar da conta (dia %d)", "Continue from account (day %d)") % int(cloud.get("day", 1)), _continue_cloud, 250, 20)
+			cb.name = "ContinueCloud"
+			go.add_child(cb)
 		if Game.has_save():
-			go.add_child(_wood_button(Loc.p("Continuar", "Continue"), _continue_saved, 250, 24))
+			go.add_child(_wood_button(Loc.p("Continuar", "Continue") if cloud.is_empty() else Loc.p("Continuar daqui", "Continue from here"), _continue_saved, 250, 24))
 		go.add_child(_wood_button(Loc.p("Detalhes", "Details"), _toggle_details, 250, 24))
 		if Chain.signed_in():
 			var so := _wood_button(Loc.p("Sair da conta", "Sign out"), _sign_out, 250, 20)
@@ -1501,6 +1506,11 @@ func _account_box(w: int) -> Control:
 	var l := _label(who, 14, INK)
 	l.name = "AccountWho"
 	box.add_child(l)
+	if Chain.cloud_ready():
+		var note := _label(Loc.p("O jogo salvo desta conta também vai para a testnet, para abrir em outro aparelho. Ele é público: moedas e estoque podem ser lidos por qualquer um.",
+			"This account's saved game also goes to the testnet, to open on another device. It is public: anyone can read its coins and stock."), 13, MUTED)
+		note.name = "CloudNote"
+		box.add_child(note)
 	box.add_child(_label(Loc.p("Suas ações no contrato são assinadas pela sua carteira Pollar, na testnet. O login é feito pelo Pollar (Google ou e-mail); o jogo não guarda seu e-mail.", "Your actions on the contract are signed by your Pollar wallet, on testnet. The login is done by Pollar (Google or e-mail); the game does not keep your e-mail."), 13, MUTED))
 	var out := _button(Loc.p("Sair", "Sign out"), Chain.sign_out)
 	out.name = "SignOut"
@@ -1569,12 +1579,19 @@ func _new_season() -> void:
 
 ## Play: over a saved game the first press only asks.
 func _play_pressed() -> void:
-	if Game.has_save() and not title_confirm_new:
+	if (Game.has_save() or not Game.cloud_offer().is_empty()) and not title_confirm_new:
 		title_confirm_new = true
 		_render()
 		return
 	title_confirm_new = false
 	_new_season()
+
+
+## Continue the account's game, saved from another device.
+func _continue_cloud() -> void:
+	title_confirm_new = false
+	use_testnet_choice = true
+	Game.take_cloud()
 
 
 ## Continue the saved game on the backend it was played on.
