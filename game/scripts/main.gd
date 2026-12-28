@@ -3056,10 +3056,11 @@ func _supplier_panel(dock := false) -> Control:
 	return sup
 
 
-## Where the cash register stands (T-097): on the counter of the selling scene (1280x720) and on the shop's counter
-## (1920x1080 design space, at its right end, clear of the shelf slots).
-const REGISTER_COUNTER := Rect2(975, 500, 180, 160)
-const REGISTER_SHOP := Rect2(1282, 560, 170, 170)
+## Where the cash register stands (T-097), inside the counter's painted top: in the selling scene (1280x720) behind
+## the price controls, to the customer's left hand; in the shop (1920x1080 design space) near the counter's right
+## end, clear of the shelf slots.
+const REGISTER_COUNTER := Rect2(828, 414, 170, 162)
+const REGISTER_SHOP := Rect2(1270, 590, 140, 140)
 
 
 ## The owned decorations, drawn in the shop at the spots they were painted for. In shelf focus they follow the zoom.
@@ -3084,7 +3085,7 @@ func _build_decor(stage: Control, focus: bool) -> void:
 			_place(pc, _fx(p["rect"], focus))
 			stage.add_child(pc)
 	if Game.has_register():
-		var till := _register_picture(REGISTER_SHOP)
+		var till := _register_picture("register_back", REGISTER_SHOP)
 		_place(till, _fx(Rect2(till.position, till.size), focus))
 		stage.add_child(till)
 	# the ceiling lantern is its own layer, above every decoration, so they hang behind it
@@ -3339,11 +3340,12 @@ func _counter_figure(vid: String, mood_i: int) -> Control:
 
 
 ## The village bonus on the counter (T-097).
-## `rect` is in the space of the node it goes on; the machine stands on the rect's bottom edge.
-func _register_picture(rect: Rect2) -> TextureRect:
+## `rect` is in the space of the node it goes on; the machine stands on the rect's bottom edge. The shopkeeper sees
+## the keys ("register"); from the shop floor the customers' side shows ("register_back").
+func _register_picture(art_id: String, rect: Rect2) -> TextureRect:
 	var tr := TextureRect.new()
 	tr.name = "CashRegister"
-	tr.texture = _tex("res://assets/objects/register.png")
+	tr.texture = _tex("res://assets/objects/%s.png" % art_id)
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	var art := tr.texture.get_size()
@@ -3372,7 +3374,7 @@ func _customer_scene() -> void:
 	who.name = "Customer"
 	scene.add_child(who)
 	if Game.has_register():
-		scene.add_child(_register_picture(REGISTER_COUNTER))
+		scene.add_child(_register_picture("register", REGISTER_COUNTER))
 	var can := Game.can_serve(c)
 	var ask: int = Game.get_ask(c["good"])
 	var key := str(Game.s["day"]) + ":" + str(Game.s["cust_idx"])

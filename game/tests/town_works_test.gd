@@ -148,6 +148,8 @@ func _initialize() -> void:
 		await process_frame
 		var till: Control = shown.find_child("CashRegister", true, false)
 		check(till != null and Rect2(0, 0, 1280, 720).encloses(Rect2(till.position, till.size)), "the register is on screen: " + view)
+		var side := "register.png" if view == "selling" else "register_back.png"
+		check(till != null and till.texture.resource_path.ends_with(side), "the side the player sees: " + view)
 	shown.queue_free()
 	await process_frame
 	chain.backend = "testnet"
