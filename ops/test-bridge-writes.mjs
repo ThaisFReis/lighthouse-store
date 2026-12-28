@@ -30,6 +30,7 @@ function world() {
       if (!dry) w.marks = a[1];
     } else if (op.method === 'put_save') {
       if (!dry) w.save = { at: w.closeTime, data: a[1] };
+      return { value: w.closeTime };
     } else if (op.method === 'post') return { value: w.offerId };
     return {};
   };
@@ -47,7 +48,7 @@ function world() {
     if (method === 'rate_of') return 101;
     if (method === 'decor_of') return w.decor;
     if (method === 'book') return [];
-    if (method === 'get_save') return w.save;
+    if (method === 'get_save') return a[0] === 'GGUEST' ? undefined : w.save;
     return undefined;
   };
   return w;
@@ -57,6 +58,7 @@ function page(w, store, account) {
   let interval = null;
   class Server {
     async simulateTransaction(tx) {
+      if (w.hold && tx.op.method === w.holdAt) await w.hold;
       if (w.oldContract && tx.op.method === 'get_save') return { error: 'HostError: Error(WasmVm, MissingValue)' };
       return { result: { retval: w.read(tx.op.method, tx.op.args) } };
     }
@@ -106,8 +108,8 @@ function page(w, store, account) {
   const cfg = { rpc: 'x', passphrase: 'p', contract: 'CWORLD', market: 'CMARKET' };
   class PollarClient {
     onConfirmationRequest(cb) { this.confirm = cb; }
-    onAuthStateChange() {}
-    getAuthState() { return { step: 'authenticated' }; }
+    onAuthStateChange(cb) { w.auth = cb; }
+    getAuthState() { return { step: w.loggedOut ? 'idle' : 'authenticated' }; }
     getWallet() { return { address: account }; }
     async signTx(x) { return { status: 'signed', signedXdr: x }; }
   }
@@ -277,6 +279,42 @@ const ready = (p) => until(() => p.snap().omens.length === 7);
   await ready(p);
   await p.beat();
   check(p.snap().cloud.available === false && p.snap().error === '', 'no account save, and no error shown');
+}
+
+// 12. a login that finishes while the background read is running must not report "this account has no save" (T-095)
+{
+  const w = world(); w.save = { at: 5, data: Buffer.from('day five') }; w.loggedOut = true;
+  const p = page(w, {}, 'GACCOUNT');
+  await ready(p);
+  let release; w.hold = new Promise((r) => (release = r)); w.holdAt = 'marks_of';
+  await p.beat();                                        // the read starts, still as the guest
+  w.loggedOut = false; w.auth({ step: 'authenticated' });
+  for (let i = 0; i < 200; i++) await tick();
+  w.hold = null; release();
+  await until(() => p.snap().cloud.checked);
+  check(p.snap().cloud.at === 5 && p.snap().cloud.data !== '', 'the first answer about the account is about the account (' + JSON.stringify(p.snap().cloud) + ')');
+}
+// 13. a save that waited while another device saved is not sent over it (T-095)
+{
+  const w = world(); const store = {};
+  const a = page(w, store, 'GACCOUNT');
+  await until(() => a.snap().cloud.available && a.snap().ready);
+  w.sendMode = 'offline';
+  a.api.putSave(btoa('old'));
+  for (let i = 0; i < 50; i++) await tick();
+  w.txs = {}; w.sendMode = 'ok'; w.closeTime += 1000;    // that try is lost and expired
+  w.save = { at: w.closeTime, data: Buffer.from('from the other device') };
+  const again = page(w, store, 'GACCOUNT');
+  await until(() => again.snap().cloud.available && again.snap().ready);
+  await again.beat();
+  check(Buffer.from(w.save.data).toString() === 'from the other device', 'the newer save stays (' + Buffer.from(w.save.data) + ')');
+  again.api.putSave(btoa('chosen after seeing it'));
+  await until(() => Buffer.from(w.save.data).toString() === 'chosen after seeing it');
+  check(Buffer.from(w.save.data).toString() === 'chosen after seeing it', 'a save made after seeing it is sent');
+  w.closeTime += 10;
+  again.api.putSave(btoa('and the next'));
+  await until(() => Buffer.from(w.save.data).toString() === 'and the next');
+  check(Buffer.from(w.save.data).toString() === 'and the next', 'and so is this device\'s next one');
 }
 
 console.log(fails ? 'bridge writes: ' + fails + ' failures' : 'bridge writes: all ok');

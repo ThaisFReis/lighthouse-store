@@ -31,7 +31,7 @@ static func donate(amount: int) -> bool:
 	var t := _st()
 	t["n"] = int(t.get("n", 0)) + 1
 	var rec := {"key": "d%d-%d" % [int(t["n"]), randi() % 1000000], "round": int(Chain.town.get("round", 0)), "amount": amount,
-		"before": int(Chain.town.get("mine", 0)), "contract": Chain.town_contract()}
+		"before": int(Chain.town.get("mine", 0)), "contract": Chain.town_contract(), "at": Game._now_ms()}
 	t["pending"] = rec
 	Game.s["cash"] -= amount
 	Game.commit()

@@ -85,11 +85,88 @@ func _initialize() -> void:
 	game.go_title()
 	check(game.cloud_offer().is_empty(), "no offer when this device is not behind")
 
-	# keeping the local game when the account has a later one
+	# keeping the local game when the account has a later one: asked first (T-095)
 	game.s["progress_at"] = 1.0
 	check(not game.cloud_offer().is_empty(), "a later game in the account is offered")
-	game.resume()
+	chain.cloud_sent = ""
+	chain.web_ready = true   # the title offers "Continue" for a testnet save only in the web page
+	main.title_confirm_here = false
+	main._continue_saved()
+	check(game.s["phase"] == "title" and main.title_confirm_here and chain.cloud_sent == "", "Continue from here asks before replacing it")
+	main._render()
+	await process_frame
+	check(_texts(main).contains("substitui o jogo da conta"), "and says what will be replaced")
+	main._continue_saved()
+	check(game.s["phase"] != "title" and chain.cloud_sent != "", "the second press keeps this one and sends it")
 	check(game.cloud_offer().is_empty(), "choosing the local one settles it")
+	chain.web_ready = false
+
+	# further on beats a later clock (T-095)
+	new_device()
+	page("GAAA")
+	game.start_testnet_season()
+	game.s["day"] = 5
+	game.s["phase"] = "night"
+	game.commit()
+	var far: String = chain.cloud_sent
+	var run_id: int = game.s["season_id"]
+	game.s["day"] = 1
+	game.s["phase"] = "morning"
+	game.s["point"] = "1:morning"
+	game.s["progress_at"] = 9.0e12   # this device's clock says it is the latest
+	game.go_title()
+	page("GAAA", far, at)
+	chain.cloud_sent = ""
+	check(int(game.cloud_offer().get("day", 0)) == 5 and game.s["season_id"] == run_id, "the same game, further on in the account, is offered")
+	game.commit()
+	check(chain.cloud_sent == "", "and is not overwritten by the earlier point")
+
+	# a different game in the account is never replaced without a choice
+	new_device()
+	page("GAAA")
+	game.start_testnet_season()
+	game.go_title()
+	game.s["progress_at"] = 9.0e12
+	page("GAAA", far, at)
+	chain.cloud_sent = ""
+	game.commit()
+	check(not game.cloud_offer().is_empty() and chain.cloud_sent == "", "another game with a later clock does not replace it")
+
+	# starting over was already confirmed by Play: the new game goes to the account
+	game.start_testnet_season()
+	check(chain.cloud_sent != "" and game.cloud_offer().is_empty(), "a new game replaces the account's")
+
+	# another account in the same browser does not get this one's game (T-095)
+	new_device()
+	page("GAAA")
+	game.start_testnet_season()
+	game.go_title()
+	chain.web_ready = true
+	check(game.has_save(), "its owner can continue")
+	page("GBBB")
+	check(not game.has_save(), "another account is not offered it")
+	main.title_confirm_new = false
+	main._play_pressed()
+	check(main.title_confirm_new and game.s["phase"] == "title", "and Play still asks before erasing it")
+	chain.web_ready = false
+
+	# a town donation still waiting: the account copy waits too (T-095)
+	new_device()
+	page("GAAA")
+	game.start_testnet_season()
+	chain.cloud_sent = ""
+	game.s["town"] = {"n": 1, "pending": {"key": "d1", "at": game._now_ms()}}
+	game.s["phase"] = "afternoon"
+	game.commit()
+	check(chain.cloud_sent == "", "nothing is sent while the donation is undecided")
+	game.s["town"].erase("pending")
+	game.commit()
+	check(chain.cloud_sent != "", "it is sent once decided")
+	chain.cloud_sent = ""
+	game.s["town"] = {"n": 2, "pending": {"key": "d2", "at": game._now_ms() - 3600000}}
+	game.s["phase"] = "night"
+	game.commit()
+	check(chain.cloud_sent != "", "a donation that never answers does not stop saving")
 
 	# what is never offered or sent
 	new_device()

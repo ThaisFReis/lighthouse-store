@@ -4,6 +4,8 @@ extends RefCounted
 ## signed into the same account is offered it. Guests keep the game on this device only: their key lives here too.
 
 const MAX_BYTES := 16384   # the contract's limit
+const DONATION_WAIT_MS := 300000   # a town donation undecided for this long no longer holds the account save back
+const ORDER := {"prologue": 0, "waiting": 1, "morning": 2, "afternoon": 3, "broker": 4, "night": 5, "summary": 6, "epilogue": 7}
 
 static var _read_data := ""
 static var _read_game: Dictionary = {}
@@ -40,17 +42,42 @@ static func _current(run: Dictionary) -> bool:
 		and str(run.get("chain_contract", "")) == Chain.contract_id()
 
 
-## The account's run, when it is one to offer on this device: there is none here, or the account's is further on.
-static func offer() -> Dictionary:
+## The account's run when it is of the season being played, else {}.
+static func account_run() -> Dictionary:
 	if not Chain.cloud_ready():
 		return {}
 	var run := _unpack(Chain.cloud_data())
-	if run.is_empty() or not _current(run):
+	return run if not run.is_empty() and _current(run) else {}
+
+
+## One state of one game, to remember that the player chose another over it.
+static func tag(run: Dictionary) -> String:
+	return "%d|%s|%d" % [int(run.get("season_id", 0)), str(run.get("point", "")), int(run.get("progress_at", 0))]
+
+
+## How far a run got: its day, then the part of the day.
+static func _rank(run: Dictionary) -> int:
+	var p := str(run.get("point", "")).split(":")
+	return int(p[0]) * 10 + int(ORDER.get(p[1], 0)) if p.size() == 2 else 0
+
+
+## The account's run, when it is one to offer on this device (T-095): there is none here; or it is another game that the
+## player has not chosen this one over; or it is this game, further on. The device's clock only breaks a tie.
+static func offer() -> Dictionary:
+	var run := account_run()
+	if run.is_empty():
 		return {}
 	var mine: bool = str(Game.s.get("owner", "")) in ["", Chain.player_address()]
-	if mine and Game.s.has("point") and _current(Game.s) and float(Game.s.get("progress_at", 0)) >= float(run.get("progress_at", 0)):
+	if not (mine and Game.s.has("point") and _current(Game.s)):
+		return run
+	if tag(run) in Game.s.get("over", []):
 		return {}
-	return run
+	if int(run.get("season_id", 0)) != int(Game.s.get("season_id", 0)):
+		return run
+	var ahead := _rank(run) - _rank(Game.s)
+	if ahead > 0 or (ahead == 0 and float(run.get("progress_at", 0)) > float(Game.s.get("progress_at", 0))):
+		return run
+	return {}
 
 
 ## Sends the run when it reached a new point. Called before each save.
@@ -61,7 +88,11 @@ static func push() -> void:
 	if not str(Game.s.get("owner", "")) in ["", me]:
 		return   # another account's game
 	if not offer().is_empty():
-		return   # the account has a later one: the player has not chosen yet
+		return   # the account has another: the player has not chosen yet
+	var town = Game.s.get("town")
+	var donation = town.get("pending") if typeof(town) == TYPE_DICTIONARY else null
+	if typeof(donation) == TYPE_DICTIONARY and Game._now_ms() - int(donation.get("at", 0)) < DONATION_WAIT_MS:
+		return   # the coins are neither spent nor returned yet, and only this device can find out
 	var point := "%s|%s|%s|%s" % [me, Game.s.get("season_id", 0), Game.s["point"], Game.s["phase"] == "title"]
 	if point == Game.cloud_point:
 		return
