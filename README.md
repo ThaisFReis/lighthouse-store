@@ -127,7 +127,12 @@ the same number at once, which is what Thruput's parallel execution is for.
 
 **In the game.** In the morning, **Town works** opens the current work. Coins you give leave your game and are held
 until the network answers; when a work is full the next one opens (the four village works in turn, 40 rounds). The
-work only counts coins, so your shop does not change. While the panel is open it is read every 1.5 s. A donation
+work only counts coins.
+
+**The village bonus.** Four works in a row make a village. A player who had a gift counted in one gets a cash register
+on the counter once its four works are done: customers then accept a tenth more (at least one coin), and prices may be
+set that much above the day's market. It is kept in the player's save; the contract knows nothing about it, and since
+anyone can record any amount there, it is a game reward with no other value. While the panel is open it is read every 1.5 s. A donation
 carries an expiry of 5 blocks (about 10 s on Futurenet): if it was not taken by then it never can be, and the coins
 come back. A refusal took 12.6 s in our test.
 
@@ -295,7 +300,7 @@ game rule.
   they never change the night's draw or a price.
 - **Art and sound**: the scenes (title, prologue, shop shelf, stock room, supplier dock, village
   works, vault, term vault, notebook desk), the character portraits and the interface pieces are
-  AI-generated images (see "Art provenance"), as are the six decorations; the rest of the interface is drawn in code. There is
+  AI-generated images (see "Art provenance"), as are the six decorations and the cash register; the rest of the interface is drawn in code. There is
   no audio in this build.
 - **Town works** run on Project Thruput, a parallel-execution preview on Futurenet. See "Town works
   on Project Thruput" below.

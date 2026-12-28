@@ -1491,6 +1491,7 @@ const NOTEBOOK_SCAM := {
 ## Pricing and haggling (DEC-016).
 const SCARCE_MARKET := 1.5
 const NEGOTIATION_TRIES := 3
+const REGISTER_MARGIN := 0.10   # the village bonus: how much more customers accept (T-097)
 const ALMOST_MARGIN := 0.2
 const TIP_MIN_RELATION := 3
 const TIP_SHARE := 0.1

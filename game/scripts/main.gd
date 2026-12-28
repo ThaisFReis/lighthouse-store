@@ -2738,7 +2738,7 @@ func _slot_panel(stage: Control, i: int) -> void:
 		func(): Game.place_on_shelf(i, g, 1), n >= Content.SHELF_CAP or free <= 0))
 	var ask := Game.get_ask(g)
 	var fl := Game.price_floor(g)
-	var ceil_p := maxi(Game.market_price(g), fl)
+	var ceil_p := Game.price_ceiling(g)
 	v.add_child(_stepper_row(Loc.p("Preço", "Price"), str(ask), _change_ask.bind(g, -1), ask <= fl, _change_ask.bind(g, 1), ask >= ceil_p))
 	var cost: float = Game.avg_cost(g) if Game.s["stock"][g] > 0 else float(Content.BUY_PRICE[g])
 	var margin := float(ask) - cost
@@ -2906,14 +2906,17 @@ func _follow_town() -> void:
 
 
 func _town_signature() -> String:
-	return JSON.stringify([Chain.town, Game.s["cash"], TownWorks.pending()])
+	return JSON.stringify([Chain.town, Game.s["cash"], TownWorks.pending(), Game.has_register(), TownWorks.waiting_register()])
 
 
 func _town_panel() -> Control:
 	var v := _vbox(8)
 	v.name = "TownPanel"
 	_town_sig = _town_signature()
-	v.add_child(_label(Loc.p("Todos os jogadores financiam a mesma obra. Ela só conta as doações: não muda a sua loja.", "Every player funds the same work. It only counts donations: your shop does not change."), 16, INK))
+	v.add_child(_label(Loc.p("Todos os jogadores financiam a mesma obra. Quatro obras fazem uma vila.", "Every player funds the same work. Four works make a village."), 16, INK))
+	var bonus := _label(Loc.p("A máquina registradora é sua: os clientes aceitam pagar um pouco mais.", "The cash register is yours: customers accept paying a little more.") if Game.has_register() else (Loc.p("Você ajudou: quando a vila ficar pronta, a máquina registradora vai para o seu balcão.", "You helped: when the village is finished, the cash register goes on your counter.") if TownWorks.waiting_register() else Loc.p("Quem ajuda a terminar uma vila ganha uma máquina registradora: os clientes aceitam pagar um pouco mais.", "Who helps finish a village gets a cash register: customers accept paying a little more.")), 16, ACCENT_DARK)
+	bonus.name = "TownBonus"
+	v.add_child(bonus)
 	var status := str(Chain.town.get("status", "loading"))
 	if status != "ready":
 		var note := _label(Loc.p("A rede do mutirão não respondeu. O resto do jogo segue normal.", "The town works network did not answer. The rest of the game goes on.") if status == "error" else Loc.p("Conectando…", "Connecting…"), 16, INK)
@@ -3070,6 +3073,13 @@ func _supplier_panel(dock := false) -> Control:
 	return sup
 
 
+## Where the cash register stands (T-097), inside the counter's painted top: in the selling scene (1280x720) behind
+## the price controls, to the customer's left hand; in the shop (1920x1080 design space) near the counter's right
+## end, clear of the shelf slots.
+const REGISTER_COUNTER := Rect2(828, 414, 170, 162)
+const REGISTER_SHOP := Rect2(1270, 590, 140, 140)
+
+
 ## The owned decorations, drawn in the shop at the spots they were painted for. In shelf focus they follow the zoom.
 func _build_decor(stage: Control, focus: bool) -> void:
 	for d in Content.DECOR:
@@ -3091,6 +3101,10 @@ func _build_decor(stage: Control, focus: bool) -> void:
 			pc.name = "Decor_" + p["id"]
 			_place(pc, _fx(p["rect"], focus))
 			stage.add_child(pc)
+	if Game.has_register():
+		var till := _register_picture("register_back", REGISTER_SHOP)
+		_place(till, _fx(Rect2(till.position, till.size), focus))
+		stage.add_child(till)
 	# the ceiling lantern is its own layer, above every decoration, so they hang behind it
 	if ShopLayers.available():
 		var lantern := TextureRect.new()
@@ -3342,6 +3356,24 @@ func _counter_figure(vid: String, mood_i: int) -> Control:
 	return who
 
 
+## The village bonus on the counter (T-097).
+## `rect` is in the space of the node it goes on; the machine stands on the rect's bottom edge. The shopkeeper sees
+## the keys ("register"); from the shop floor the customers' side shows ("register_back").
+func _register_picture(art_id: String, rect: Rect2) -> TextureRect:
+	var tr := TextureRect.new()
+	tr.name = "CashRegister"
+	tr.texture = _tex("res://assets/objects/%s.png" % art_id)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	var art := tr.texture.get_size()
+	var drawn := art * minf(rect.size.x / art.x, rect.size.y / art.y)
+	tr.position = rect.position + Vector2((rect.size.x - drawn.x) / 2.0, rect.size.y - drawn.y)
+	tr.size = drawn
+	tr.mouse_filter = Control.MOUSE_FILTER_PASS
+	tr.tooltip_text = Loc.p("Máquina registradora: os clientes aceitam pagar um pouco mais.", "Cash register: customers accept paying a little more.")
+	return tr
+
+
 func _customer_scene() -> void:
 	var c: Dictionary = Game.current_customer()
 	var vil: Dictionary = Content.person(c["v"])
@@ -3358,6 +3390,8 @@ func _customer_scene() -> void:
 	var who: Control = _counter_figure(c["v"], mood_i)
 	who.name = "Customer"
 	scene.add_child(who)
+	if Game.has_register():
+		scene.add_child(_register_picture("register", REGISTER_COUNTER))
 	var can := Game.can_serve(c)
 	var ask: int = Game.get_ask(c["good"])
 	var key := str(Game.s["day"]) + ":" + str(Game.s["cust_idx"])
@@ -3443,7 +3477,8 @@ func _customer_scene() -> void:
 	if key != offer_key:
 		offer_key = key
 		offer_unit = ask
-	offer_unit = clampi(offer_unit, fl, maxi(ask, fl))
+	var top := Game.price_ceiling(c["good"]) if Game.has_register() else maxi(ask, fl)
+	offer_unit = clampi(offer_unit, fl, top)
 	var bench := _plank(Color(0.62, 0.5, 0.42))
 	bench.name = "CounterControls"
 	bench.position = Vector2(340, 574)
@@ -3461,10 +3496,10 @@ func _customer_scene() -> void:
 	var spin := SpinBox.new()
 	spin.name = "OfferInput"
 	spin.min_value = fl
-	spin.max_value = maxi(ask, fl)
+	spin.max_value = top
 	spin.step = 1
 	spin.value = offer_unit
-	spin.editable = can and ask > fl
+	spin.editable = can and top > fl
 	spin.custom_minimum_size = Vector2(110, 44)
 	spin.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	spin.get_line_edit().add_theme_font_size_override("font_size", 24)
@@ -3478,17 +3513,17 @@ func _customer_scene() -> void:
 		total_label.text = _total_text(c))
 	spin.get_line_edit().text_submitted.connect(func(txt):
 		spin.apply()
-		offer_unit = clampi(int(spin.value), fl, maxi(ask, fl))
+		offer_unit = clampi(int(spin.value), fl, top)
 		if can:
 			_propose())
 	var minus := _wood_button("−", func(): spin.value = spin.value - 1, 52, 26)
 	minus.name = "OfferMinus"
 	minus.focus_mode = Control.FOCUS_NONE
-	minus.disabled = not (can and ask > fl)
+	minus.disabled = not (can and top > fl)
 	var plus := _wood_button("+", func(): spin.value = spin.value + 1, 52, 26)
 	plus.name = "OfferPlus"
 	plus.focus_mode = Control.FOCUS_NONE
-	plus.disabled = not (can and ask > fl)
+	plus.disabled = not (can and top > fl)
 	sl.add_child(offer_label)
 	sl.add_child(minus)
 	sl.add_child(spin)

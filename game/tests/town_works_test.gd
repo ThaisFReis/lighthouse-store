@@ -92,6 +92,68 @@ func _initialize() -> void:
 	TW.sync()
 	check(game.s["log"].size() == 1 and str(game.s["log"][0]).contains("7"), "a work finished while playing is announced once")
 
+	# the village bonus (T-097): a cash register for who helped, once the four works of that village are done
+	chain.web = {"town": "CTOWN"}
+	game.reset(5)
+	game.s["phase"] = "morning"
+	game.s["cash"] = 90
+	town(9, 40, 0)
+	TW.sync()
+	check(not game.has_register() and not TW.waiting_register(), "looking at a village is not helping it")
+	TW.donate(5)   # work 10, in the third village (works 9 to 12)
+	var k3: String = TW.pending()["key"]
+	town(9, 35, 5, {k3: {"pending": false, "ok": false}})
+	TW.sync()
+	check(not TW.waiting_register(), "a gift that was not counted is not help")
+	TW.donate(5)
+	k3 = TW.pending()["key"]
+	town(9, 35, 5, {k3: {"pending": false, "ok": true}})
+	TW.sync()
+	check(TW.waiting_register() and not game.has_register(), "helped: waiting for the village")
+	town(11, 60, 0)
+	TW.sync()
+	check(not game.has_register(), "the last work of the village is not done yet")
+	town(12, 30, 0)
+	TW.sync()
+	TW.sync()
+	check(game.has_register() and not TW.waiting_register(), "the village is done: the register is yours")
+	check(game.s["log"].filter(func(l): return str(l).contains("cash register")).size() == 1, "and it is announced once")
+	check(game.load_game() and game.has_register(), "it is saved")
+
+	# what the register does (T-097)
+	game.reset(5)
+	game.s["phase"] = "morning"
+	var market: int = game.market_price("bread")
+	check(game.accept_limit(20.0) == 20 and game.price_ceiling("bread") == maxi(market, game.price_floor("bread")), "without it, nothing changes")
+	game.set_ask("bread", market + 5)
+	check(game.get_ask("bread") == market, "and no asking above the market")
+	game.s["town"] = {"register": true}
+	check(game.accept_limit(20.0) == 22 and game.accept_limit(3.0) == 4, "customers take 10 percent more, at least one coin")
+	check(game.price_ceiling("bread") > market, "and the price may be set above the market")
+	game.set_ask("bread", market + 50)
+	check(game.get_ask("bread") == game.price_ceiling("bread"), "up to the new ceiling")
+
+	# the register is seen on the counter: selling, in the shop and arranging the shelf (T-097)
+	chain.backend = "offline"
+	var shown: Node = load("res://main.tscn").instantiate()
+	root.add_child(shown)
+	await process_frame
+	game.start_season(5)
+	game.s["town"] = {"register": true}
+	var views := {"shop": func(): shown.morning_room = "shop"; shown.shelf_focus = false, "shelf": func(): shown.shelf_focus = true,
+		"selling": func(): game.open_shop(); shown.serve_step = 1}
+	for view in views:
+		views[view].call()
+		shown._render()
+		await process_frame
+		var till: Control = shown.find_child("CashRegister", true, false)
+		check(till != null and Rect2(0, 0, 1280, 720).encloses(Rect2(till.position, till.size)), "the register is on screen: " + view)
+		var side := "register.png" if view == "selling" else "register_back.png"
+		check(till != null and till.texture.resource_path.ends_with(side), "the side the player sees: " + view)
+	shown.queue_free()
+	await process_frame
+	chain.backend = "testnet"
+
 	# the screen
 	var main = load("res://main.tscn").instantiate()
 	root.add_child(main)
