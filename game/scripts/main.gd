@@ -796,6 +796,7 @@ func _toggle_menu() -> void:
 	saves.name = "MenuAutosave"
 	mode_row.add_child(saves)
 	v.add_child(mode_row)
+	v.add_child(_sound_row(Color("ffe6b8")))
 	if Chain.signed_in():
 		var au: Dictionary = Chain.auth()
 		var who := _label(Loc.p("Conectado: ", "Signed in: ") + Chain.short_address(str(au.get("address", ""))), 15, Color("e0cfa5"), false)
@@ -1448,6 +1449,37 @@ func _screen_title() -> void:
 		_details_modal()
 
 
+## Volume: a slider and a mute box, in the menu and in the title's details.
+func _sound_row(ink: Color = INK) -> Control:
+	var row := _hbox(10)
+	row.name = "SoundRow"
+	row.add_child(_label(Loc.p("Som", "Sound"), 17, ink, false))
+	var sl := HSlider.new()
+	sl.name = "VolumeSlider"
+	sl.min_value = 0.0
+	sl.max_value = 1.0
+	sl.step = 0.05
+	sl.value = 0.0 if Sfx.muted else Sfx.volume
+	sl.custom_minimum_size = Vector2(160, 30)
+	sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sl.add_theme_stylebox_override("slider", _box(Color("8a6a45"), EDGE, 6, 2, 4))
+	sl.add_theme_stylebox_override("grabber_area", _box(Color("e0913a"), EDGE, 6, 2, 4))
+	sl.add_theme_stylebox_override("grabber_area_highlight", _box(Color("ffb04f"), EDGE, 6, 2, 4))
+	var pct := _label("", 16, ink, false)
+	pct.name = "VolumeValue"
+	pct.custom_minimum_size.x = 48
+	pct.text = "%d%%" % roundi(sl.value * 100.0)
+	sl.value_changed.connect(func(x: float) -> void:
+		if x > 0.0 and Sfx.muted:
+			Sfx.set_muted(false)
+		Sfx.set_volume(x)
+		pct.text = "%d%%" % roundi(x * 100.0))
+	row.add_child(sl)
+	row.add_child(pct)
+	return row
+
+
 ## The title's details as a window over the picture: where the season runs, the account, and the simulator notice.
 func _details_modal() -> void:
 	var vr := get_viewport_rect().size
@@ -1498,6 +1530,7 @@ func _details_modal() -> void:
 		season.add_child(il)
 	if Chain.signed_in():
 		_details_section(body, Loc.p("Sua conta", "Your account")).add_child(_account_box(width - 80))
+	_details_section(body, Loc.p("Som do jogo", "Game sound")).add_child(_sound_row())
 	body.add_child(_label(Loc.p("Simulador de lojinha: as moedas e os preços são de brincadeira e não são conselho financeiro.",
 		"A shop simulator: coins and prices are make-believe and not financial advice."), 14, MUTED))
 	var sc := ScrollContainer.new()

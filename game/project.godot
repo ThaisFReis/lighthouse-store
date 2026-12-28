@@ -20,6 +20,7 @@ Loc="*res://autoload/loc.gd"
 Content="*res://autoload/content.gd"
 Chain="*res://autoload/chain.gd"
 Game="*res://autoload/game.gd"
+Sfx="*res://autoload/sfx.gd"
 
 [display]
 
