@@ -70,9 +70,8 @@ var hud_coin_label: Label
 var hud_trust: PanelContainer
 var hud_hearts: HBoxContainer
 var hud_trust_label: Label
-var stock_strip: PanelContainer
-var stock_row: HBoxContainer
 var content: Control
+var _view_drawn := ""         # which screen the content shows, so a redraw of the same one keeps the player's place
 var wait_label: Label
 var use_testnet_choice := false
 var title_note := ""           # a short line under the title buttons (for example while the testnet answers)
@@ -184,7 +183,6 @@ func _ready() -> void:
 	scene_view.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	scene_view.offset_bottom = 230
 	_build_top_bar()
-	_build_stock_strip()
 	content = Control.new()
 	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	content.offset_top = 286
@@ -241,10 +239,6 @@ func _layout_chrome() -> void:
 		content.offset_left = 0
 	content.offset_right = 0 if full else (-12 if compact else -36)
 	content.offset_bottom = 0 if full else (-8 if compact else -16)
-	stock_strip.offset_top = 64 if _stage_mode() else (116 if compact else 238)
-	stock_strip.offset_bottom = 100 if _stage_mode() else (156 if compact else 278)
-	stock_strip.offset_left = 12 if compact else 36
-	stock_strip.offset_right = -12 if compact else -36
 	var bar: Control = top_left.get_parent()
 	bar.offset_left = 10 if compact else 24
 	bar.offset_right = -10 if compact else -24
@@ -992,20 +986,6 @@ func _refresh_hud(ph: String, phase_name: String) -> void:
 	hud_trust_label.visible = true
 
 
-func _build_stock_strip() -> void:
-	stock_strip = PanelContainer.new()
-	stock_strip.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	stock_strip.offset_left = 36
-	stock_strip.offset_right = -36
-	stock_strip.offset_top = 238
-	stock_strip.offset_bottom = 278
-	stock_strip.add_theme_stylebox_override("panel", _plate("plate_hud_clean", 12, 14, 6))
-	stock_row = HBoxContainer.new()
-	stock_row.add_theme_constant_override("separation", 22)
-	stock_strip.add_child(stock_row)
-	add_child(stock_strip)
-
-
 ## The darkened, enlarged copy of whichever room picture is showing (see `bg_fill`).
 ## Shows or hides a background. A picture is loaded the first time it is shown; hidden ones stay loaded only while they
 ## are among the last BG_WARM, so the eight big room pictures are not all in memory at once.
@@ -1090,32 +1070,6 @@ func _refresh_chrome() -> void:
 	menu_btn.visible = ph != "title"
 	if ph == "title":
 		_close_menu()
-	stock_strip.visible = ph in ["afternoon", "broker", "night", "summary"] and (not _stage_mode() or (ph == "afternoon" and not _counter_mode()))
-	_clear(stock_row)
-	if not compact:
-		stock_row.add_child(_label(Loc.p("Estoque:", "Stock:"), 16, MUTED, false))
-	for g in Game.stock_goods():
-		var item := _hbox(5)
-		if ResourceLoader.exists("res://assets/goods/%s.png" % g):
-			var ph_icon := TextureRect.new()
-			ph_icon.texture = load("res://assets/goods/%s.png" % g)
-			ph_icon.custom_minimum_size = Vector2(30, 30)
-			ph_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			ph_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			ph_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			item.add_child(ph_icon)
-		else:
-			item.add_child(GoodIcon.new(g, 30))
-		item.add_child(_hud_label(16, CREAM))
-		(item.get_child(1) as Label).text = ("×%d" % Game.s["stock"][g]) if compact else "%s ×%d" % [_cap(Content.good_name(g, 2)), Game.s["stock"][g]]
-		item.tooltip_text = _cap(Content.good_name(g, 2))
-		if Game.s["stock"][g] > 0 and not compact:
-			var ac := _hud_label(13, Color("e8c98d"), false)
-			ac.text = Loc.p("(custo médio %s)", "(avg cost %s)") % _fmt(Game.avg_cost(g))
-			item.add_child(ac)
-		stock_row.add_child(item)
-	if not compact and stock_row.get_child_count() > 0 and stock_row.get_child(0) is Label:
-		(stock_row.get_child(0) as Label).add_theme_color_override("font_color", Color("e8c98d"))
 
 
 
@@ -1131,6 +1085,10 @@ func _render() -> void:
 		shelf_sel = -1
 	_last_phase = Game.s["phase"]
 	_refresh_chrome()
+	var view := _view_id()
+	var same := view == _view_drawn
+	var scrolled := _scrolled_now() if same else {}
+	var typed := _typed_now() if same else {}
 	_clear(content)
 	wait_label = null
 	if Game.s["phase"] != "morning":
@@ -1150,6 +1108,64 @@ func _render() -> void:
 		"epilogue": _screen_epilogue()
 	if scene_open != "":
 		_scene_overlay()
+	_view_drawn = view
+	_scrolled_back(scrolled)
+	_typed_back(typed)
+
+
+# ---------- the player's place (T-098) ----------
+# Every change to the game rebuilds the content, so what the player did to a screen has to be carried over.
+
+## Which screen is showing: a different one starts fresh.
+func _view_id() -> String:
+	return str([Game.s["phase"], morning_room, morning_panel, works_help, keeper_help, works_mode, market_tab, show_details, login_email_open, shelf_focus, scene_open, compact])
+
+
+func _scrolled_now() -> Dictionary:
+	var out := {}
+	var areas := content.find_children("*", "ScrollContainer", true, false)
+	for i in areas.size():
+		var y: int = (areas[i] as ScrollContainer).scroll_vertical
+		if y > 0:
+			out[i] = y
+	return out
+
+
+func _scrolled_back(kept: Dictionary) -> void:
+	if kept.is_empty():
+		return
+	var areas := content.find_children("*", "ScrollContainer", true, false)
+	for i in kept:
+		if i < areas.size():
+			_scroll_to(areas[i], kept[i])
+
+
+## A new list has no height until it is laid out: give its bar the room now, and set it again after the layout.
+func _scroll_to(area: ScrollContainer, y: int) -> void:
+	var bar := area.get_v_scroll_bar()
+	bar.max_value = y + bar.page
+	area.scroll_vertical = y
+	await get_tree().process_frame
+	if is_instance_valid(area):
+		area.scroll_vertical = y
+
+
+func _typed_now() -> Dictionary:
+	var out := {}
+	for f: LineEdit in content.find_children("*Field", "LineEdit", true, false):
+		out[String(f.name)] = [f.text, f.caret_column, f.has_focus()]
+	return out
+
+
+func _typed_back(kept: Dictionary) -> void:
+	for f: LineEdit in content.find_children("*Field", "LineEdit", true, false):
+		if not kept.has(String(f.name)):
+			continue
+		var was: Array = kept[String(f.name)]
+		f.text = was[0]
+		if was[2]:
+			f.grab_focus()
+		f.caret_column = was[1]
 
 
 # ---------- scenes (T-048) ----------

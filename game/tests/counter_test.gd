@@ -64,7 +64,6 @@ func _initialize() -> void:
 	check(main.serve_step == 0, "the visit starts with the greeting")
 	check(main.find_child("CustomerDialogue", true, false) != null, "dialogue box with the first line")
 	check(main.find_child("Propose", true, false) == null and main.find_child("CounterControls", true, false) == null, "no price controls during the greeting")
-	check(not main.stock_strip.visible, "the stock strip is hidden at the counter")
 	var texts := _all_text(main)
 	check(not ("Cliente 1 de" in texts) and not ("Seu preço" in texts) and not ("Amizade" in texts), "no counters or price recap on screen")
 	# Space advances to the price step
@@ -147,7 +146,7 @@ func _initialize() -> void:
 	await process_frame
 	check(not main._counter_mode(), "no counter mode without customers")
 	check(main.counter_bg.visible and main.counter_bg.texture.resource_path.ends_with("day_scene.webp") and not main.scene_view.visible, "the market is set in the daytime shop")
-	check(main.stock_strip.visible, "the stock strip stays visible on the market")
+	check(not ("Estoque:" in _all_text(main)), "no stock bar over the market (T-099)")
 	# T-039: the market is a set of wooden offer cards in two columns, with a seal that judges the price
 	for nm in ["market_card", "market_seal_good", "market_seal_ok", "market_seal_bad", "market_arrow_buy", "market_arrow_sell"]:
 		check(ResourceLoader.exists("res://assets/ui/%s.png" % nm), "market art " + nm)

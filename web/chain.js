@@ -71,7 +71,7 @@
       .addOperation(target.call(method, ...args)).setTimeout(60).build();
     tx = await server.prepareTransaction(tx);
     tx = await sign(tx);
-    const hash = tx.hash().toString('hex'), maxTime = Number(tx.timeBounds.maxTime);
+    const hash = hex(tx.hash()), maxTime = Number(tx.timeBounds.maxTime);
     if (onHash) onHash(hash, maxTime);
     let sent = null;
     try { sent = await server.sendTransaction(tx); } catch (_) { /* it may have arrived: the chain is asked below */ }
@@ -265,7 +265,8 @@
   // transaction for ever, so an old one is left to the game, which looks at the offer itself.
   const KEPT_SECONDS = 20 * 3600;
   function resumeMarket() {
-    const list = stored(PENDING).filter((p) => p.market === cfg.market && Date.now() / 1000 - p.maxTime < KEPT_SECONDS);
+    // an entry written with a broken hash (T-098) can never be looked up: the game looks at the offer itself
+    const list = stored(PENDING).filter((p) => p.market === cfg.market && /^[0-9a-f]{64}$/.test(p.hash) && Date.now() / 1000 - p.maxTime < KEPT_SECONDS);
     keep(PENDING, list);
     for (const p of list) {
       state.market.results[p.key] = { pending: true };
