@@ -1,24 +1,124 @@
 # The Lighthouse Store (Armazém do Farol)
 
-A cozy shop at the foot of a lighthouse, with a dark side. By day you buy from the supplier, set
-prices, haggle with villagers and decide where your coins go. At night the whole coast faces the
-same dilemma, and the shop remembers what you chose. Built for **Stellar Hacks: Full Orbit**.
+A cosy shop game at the foot of a lighthouse, with a dark side. By day you buy from the supplier, set prices, haggle
+with villagers and decide where your coins go. At night the whole coast faces the same dilemma, sealed in advance on
+Stellar testnet, and the shop remembers what you chose. Built for **Stellar Hacks: Full Orbit**.
 
-It is a game and a simulator. Coins, prices and rates are make-believe and compressed on purpose
-(one world day stands for about a month in the text). Nothing here is financial advice, and nothing
-has real value: the chain parts run on **test networks only** (Stellar testnet and Thruput Futurenet).
+**Play it in the browser:** https://thaisfreis.github.io/lighthouse-store/ (press **Play as guest**: no account, no wallet)
 
-- **Town works: every player funds the same work**, counted by a contract on
-  [Project Thruput](https://www.thruput.network/), Stellar's parallel-execution preview. See the next section.
-- Godot 4.7 (GDScript), exported to the web. Bilingual: pt-BR and English (the game picks the
-  device language; Portuguese locales get pt-BR, everything else gets English; a button switches).
-- A Soroban contract keeps the **world clock**, the **shared night event** and an opt-in
-  **result with no name** on Stellar testnet.
-- A second Soroban contract, `market`, records **offers between players** in the quay market (testnet). The villagers
-  who also trade there are simulated, always present and labelled as such.
-- Playable offline: a local backend simulates the same clock and commit-reveal.
-- Live build (GitHub Pages): https://thaisfreis.github.io/lighthouse-store/ . The testnet mode only
-  advances while the author's season operator is running (see "Trust model").
+## Who it is for
+
+People who like small shop games and want to meet everyday money choices (a reserve before a surprise bill, compound
+interest, a promise that is too good, the margin on a sale) without risking anything. You do not need to know anything
+about crypto. It speaks pt-BR and English (it picks the device language; a button switches).
+
+It is a game and a simulator. Coins, prices and rates are make-believe and compressed on purpose (one world day stands
+for about a month in the text). Nothing here is financial advice, and nothing has real value: the chain parts run on
+**test networks only**.
+
+## What is on chain
+
+| What | Where | Network |
+| --- | --- | --- |
+| World: season clock, sealed night events, night choices, result marks, account save, decoration prices | [`CDGC7FPH…C6AD`](https://lab.stellar.org/r/testnet/contract/CDGC7FPHZYS7NAESS5QZDV7RXO2JTP5IECHKPKVFTS4VD7QD36AKC6AD), source `contracts/world` | Stellar testnet |
+| Market: offers between players (a record; coins and goods stay in the save) | [`CBEOT6S5…ZZTY`](https://lab.stellar.org/r/testnet/contract/CBEOT6S5DKEXQHAAZRAMMGY23LE2YAQLRCZVRNRKYWDSM7ZZ6OJTZZTY), source `contracts/market` | Stellar testnet |
+| Town works: one count every player adds to | `4J2rpA4ju6NQHw2hdKZMuz6GazueY5Y5FGPjcgKTXxX9`, source `thruput/works` | Project Thruput, Futurenet (not Soroban) |
+
+The full world contract ID, the first season's transaction and how the season works are in "How the chain is used".
+What is simulated or not built is listed in "What is mocked or not built".
+
+## How to run
+
+The quickest way is the live link above. To run it from a clone you need Godot 4.7 with its web export templates; no
+environment variables or secrets.
+
+```bash
+godot --headless --path game --export-release Web ../web/index.html && python3 -m http.server 8765 -d web
+# then open http://127.0.0.1:8765 and press "Play as guest"
+```
+
+Without the web export templates, `godot --path game` plays the local simulated season (no chain).
+
+## What you play
+
+The game is made with Godot 4.7 (GDScript) and exported to the web. It also plays offline: a local backend simulates the
+same clock and commit-reveal. The testnet mode only advances while the author's season operator is running (see "Trust
+model"). Every player also funds the same **town works**, counted on [Project Thruput](https://www.thruput.network/),
+Stellar's parallel-execution preview.
+
+The story runs 21 days in three chapters of seven. A day is: morning (supplier, display, prices),
+afternoon (customers and haggling), night (a choice with a cost), summary. Chapter 1 is the season played
+against the testnet contract; chapters 2 and 3 are played off chain (see Mocks). Along the way residents
+and passing visitors have short scenes, opened by how well you treat them and by the village works you finish. Around that loop sit the money ideas the game lets you live and
+write down in the "Caderno do Farol" notebook (nine of them: emergency reserve, compound interest,
+inflation, scams and easy promises, liquidity, saving together, margin and average cost, planning,
+risk and return). The game does not claim to measure learning.
+
+## How the chain is used
+
+The on-chain story is the first chapter, 7 days, and you play them at your own pace: there is no waiting between days. A season
+opens on the chain, stays open for a 30-day window, and then the operator opens the next one. Nights
+are played in order, each once, and nothing is lost by taking your time or joining late. The 30
+"rate days" of the window only price the decoration store and close the opt-in scoreboard.
+
+Each day's event ("omen": which good is scarce) is drawn ahead of time and **sealed** with a
+commitment `sha256(day u32 BE | omen u32 BE | salt 32 bytes)`. A commitment cannot be added once the
+season has opened. The operator reveals all seven omens when the season opens and the contract checks
+each against its commitment; the game shows "verified" next to the day. Because the omens are public
+from the opening, the draw of a day is no longer a surprise of the morning: the commitment shows the
+operator did not choose them after seeing the players. The preimage is identical in Rust,
+JavaScript and GDScript (golden vector test).
+
+Your night choice is recorded on-chain (`play_night`, once per player per day), and after the night
+the game shows how many players made the same choice. At the end of a season you may send four
+yes/no marks about how you played (reserve before the surprises, vault day, fell for the scam) with
+one button. Marks leave your device only then, are public and permanent, carry no name, and are tied to
+the address that plays: the account's wallet for a signed-in player, a throw-away key for a guest.
+
+Luck lives only in the shared night event, never in item drops. There is no prize pot and no
+pay-to-skip.
+
+| Piece | Where |
+| --- | --- |
+| Contract (Rust, soroban-sdk 30) | `contracts/world` |
+| Market contract (offers between players) | `contracts/market`, bridge calls in `web/chain.js`, rules in `game/scripts/quay_market.gd` |
+| Game (Godot) | `game` |
+| Browser bridge to the contract | `web/chain.js` |
+| Town works (shared by all players, Project Thruput) | `thruput/works`, `thruput/web/src/bridge.ts` built into `web/thruput.js`, rules in `game/scripts/town_works.gd` |
+| Optional sign-in on the web page (Google or e-mail, Pollar wallet on testnet), or play as guest | `web/chain.js`, `web/pollar.min.js`, `web/login-done.html` |
+| Season operator (commit / reveal / day rate / new season) | `ops/keeper.mjs` |
+| Web export | `web` |
+| Page publishing | `scripts/publish_pages.sh` |
+
+Deployed on testnet (v5 contract, continuous play, the decoration store and `upgrade`): `CDGC7FPHZYS7NAESS5QZDV7RXO2JTP5IECHKPKVFTS4VD7QD36AKC6AD`
+([view](https://lab.stellar.org/r/testnet/contract/CDGC7FPHZYS7NAESS5QZDV7RXO2JTP5IECHKPKVFTS4VD7QD36AKC6AD)),
+first season started by init transaction `f4420ff22fb664e90a34519a7e7712d225b3adb7cba023814e013a5d225818d3`
+on 2026-12-27: the season opened at 20:14:38 UTC with a 30-day window of 24-hour rate days. Earlier contracts
+(v1 to v4) are abandoned.
+Seasons roll on the same contract: when a window ends, the operator calls `new_season`.
+
+## Quay market between players
+
+In the afternoon the quay market has two tabs. **Village** holds the three offers of simulated villagers (always there,
+labelled "simulated", so the game is fully playable with nobody else online). **Players** lists the open offers other
+players posted on the `market` contract on testnet
+(`CBEOT6S5DKEXQHAAZRAMMGY23LE2YAQLRCZVRNRKYWDSM7ZZ6OJTZZTY`,
+[view](https://lab.stellar.org/r/testnet/contract/CBEOT6S5DKEXQHAAZRAMMGY23LE2YAQLRCZVRNRKYWDSM7ZZ6OJTZZTY)), each
+labelled with the poster's short address. A player can post an offer to sell or to buy (a good, 1 to 10 units, 1 to 500
+coins each, at most three open at a time) and withdraw it; a taken offer cannot be taken again, and an offer lapses after
+about a day.
+
+The six store decorations are traded the same way, one per offer. A piece leaves the shop, with its bonus, while it is
+on offer. The store sells each piece only once per season, so a piece that was sold comes back only from another player,
+and the `world` contract's record of decorations (`decor_of`) lists store purchases, not trades. The season-1 pack is
+not tradable. Decorations are not NFTs.
+
+The contract records who offered what and who took it. It holds no coins and no goods, so the game keeps the books:
+goods or coins are **held** in the save while an offer is open and are credited only when the chain shows the offer
+filled; a cancelled, expired or refused offer gives them back, and each offer is settled once. Trading is asynchronous:
+the poster is paid the next time they open the game. The market works only in the testnet mode (see "Run it"); in local
+mode the Players tab says so and the villagers remain.
+`node ops/test-market.mjs --live` trades between two throw-away keys on testnet and checks the refusals.
 
 ## Built on Project Thruput: the town works
 
@@ -102,82 +202,6 @@ npm run build:stress && node dist/stress.mjs <contract> 100 give 100 1000
 `thruput/load/README.md` explains how to deploy the bench contract. An earlier, larger prototype (group pot, term
 vault; `thruput/village`) is not used by the game; its notes are in `thruput/README.md`.
 
-## What you play
-
-The story runs 21 days in three chapters of seven. A day is: morning (supplier, display, prices),
-afternoon (customers and haggling), night (a choice with a cost), summary. Chapter 1 is the season played
-against the testnet contract; chapters 2 and 3 are played off chain (see Mocks). Along the way residents
-and passing visitors have short scenes, opened by how well you treat them and by the village works you finish. Around that loop sit the money ideas the game lets you live and
-write down in the "Caderno do Farol" notebook (nine of them: emergency reserve, compound interest,
-inflation, scams and easy promises, liquidity, saving together, margin and average cost, planning,
-risk and return). The game does not claim to measure learning.
-
-## How the chain is used
-
-The on-chain story is the first chapter, 7 days, and you play them at your own pace: there is no waiting between days. A season
-opens on the chain, stays open for a 30-day window, and then the operator opens the next one. Nights
-are played in order, each once, and nothing is lost by taking your time or joining late. The 30
-"rate days" of the window only price the decoration store and close the opt-in scoreboard.
-
-Each day's event ("omen": which good is scarce) is drawn ahead of time and **sealed** with a
-commitment `sha256(day u32 BE | omen u32 BE | salt 32 bytes)`. A commitment cannot be added once the
-season has opened. The operator reveals all seven omens when the season opens and the contract checks
-each against its commitment; the game shows "verified" next to the day. Because the omens are public
-from the opening, the draw of a day is no longer a surprise of the morning: the commitment shows the
-operator did not choose them after seeing the players. The preimage is identical in Rust,
-JavaScript and GDScript (golden vector test).
-
-Your night choice is recorded on-chain (`play_night`, once per player per day), and after the night
-the game shows how many players made the same choice. At the end of a season you may send four
-yes/no marks about how you played (reserve before the surprises, vault day, fell for the scam) with
-one button. Marks leave your device only then, are public and permanent, carry no name, and are tied to
-the address that plays: the account's wallet for a signed-in player, a throw-away key for a guest.
-
-Luck lives only in the shared night event, never in item drops. There is no prize pot and no
-pay-to-skip.
-
-| Piece | Where |
-| --- | --- |
-| Contract (Rust, soroban-sdk 30) | `contracts/world` |
-| Market contract (offers between players) | `contracts/market`, bridge calls in `web/chain.js`, rules in `game/scripts/quay_market.gd` |
-| Game (Godot) | `game` |
-| Browser bridge to the contract | `web/chain.js` |
-| Town works (shared by all players, Project Thruput) | `thruput/works`, `thruput/web/src/bridge.ts` built into `web/thruput.js`, rules in `game/scripts/town_works.gd` |
-| Sign-in required on the web page (Google or e-mail, Pollar wallet on testnet) | `web/chain.js`, `web/pollar.min.js`, `web/login-done.html` |
-| Season operator (commit / reveal / day rate / new season) | `ops/keeper.mjs` |
-| Web export | `web` |
-| Page publishing | `scripts/publish_pages.sh` |
-
-Deployed on testnet (v5 contract, continuous play, the decoration store and `upgrade`): `CDGC7FPHZYS7NAESS5QZDV7RXO2JTP5IECHKPKVFTS4VD7QD36AKC6AD`
-([view](https://lab.stellar.org/r/testnet/contract/CDGC7FPHZYS7NAESS5QZDV7RXO2JTP5IECHKPKVFTS4VD7QD36AKC6AD)),
-first season started by init transaction `f4420ff22fb664e90a34519a7e7712d225b3adb7cba023814e013a5d225818d3`
-on 2026-12-27: the season opened at 20:14:38 UTC with a 30-day window of 24-hour rate days. Earlier contracts
-(v1 to v4) are abandoned.
-Seasons roll on the same contract: when a window ends, the operator calls `new_season`.
-
-## Quay market between players
-
-In the afternoon the quay market has two tabs. **Village** holds the three offers of simulated villagers (always there,
-labelled "simulated", so the game is fully playable with nobody else online). **Players** lists the open offers other
-players posted on the `market` contract on testnet
-(`CBEOT6S5DKEXQHAAZRAMMGY23LE2YAQLRCZVRNRKYWDSM7ZZ6OJTZZTY`,
-[view](https://lab.stellar.org/r/testnet/contract/CBEOT6S5DKEXQHAAZRAMMGY23LE2YAQLRCZVRNRKYWDSM7ZZ6OJTZZTY)), each
-labelled with the poster's short address. A player can post an offer to sell or to buy (a good, 1 to 10 units, 1 to 500
-coins each, at most three open at a time) and withdraw it; a taken offer cannot be taken again, and an offer lapses after
-about a day.
-
-The six store decorations are traded the same way, one per offer. A piece leaves the shop, with its bonus, while it is
-on offer. The store sells each piece only once per season, so a piece that was sold comes back only from another player,
-and the `world` contract's record of decorations (`decor_of`) lists store purchases, not trades. The season-1 pack is
-not tradable. Decorations are not NFTs.
-
-The contract records who offered what and who took it. It holds no coins and no goods, so the game keeps the books:
-goods or coins are **held** in the save while an offer is open and are credited only when the chain shows the offer
-filled; a cancelled, expired or refused offer gives them back, and each offer is settled once. Trading is asynchronous:
-the poster is paid the next time they open the game. The market works only in the testnet mode (see "Run it"); in local
-mode the Players tab says so and the villagers remain.
-`node ops/test-market.mjs --live` trades between two throw-away keys on testnet and checks the refusals.
-
 ## Trust model
 
 - **One operator.** A single admin key draws every omen, knows it before the day starts, seals it
@@ -189,34 +213,11 @@ mode the Players tab says so and the villagers remain.
   the data. The town works contract
   cannot be upgraded at all: Project Thruput contracts are immutable, so a new version is a new address.
 - **Anyone can read the chain.** Counts per choice and the marks summary are public.
-- **Accounts.** On the published page the player signs in and Pollar creates a testnet wallet (see "Sign-in"); a guest
-  key (throw-away, funded by friendbot) is only the fallback where signing in is impossible. There are no passkeys or
-  fee relayer.
+- **Accounts.** A player signs in (Pollar creates a testnet wallet, see "Sign-in") or plays as a guest with a
+  throw-away key funded by friendbot. There are no passkeys or fee relayer.
 - **Market.** Anyone can take an offer, including a throw-away key made for a test: there is no identity check, and balances
   stay in each player's own save, so a trade is a record both sides apply, not a settlement. Nothing of value moves.
 - **Testnet.** Coins in the game are not tokens. Nothing of value moves.
-
-## Run it
-
-Needs Godot 4.7 with web export templates.
-
-```bash
-godot --path game                 # play locally (local backend)
-godot --headless --path game --script res://tests/smoke_test.gd   # 40 simulated seasons
-cd contracts/world && cargo test  # contract tests
-scripts/check.sh                  # every gate (needs stellar-cli 30 on PATH or STELLAR_CLI)
-```
-
-Web build with the testnet option:
-
-```bash
-godot --headless --path game --export-release Web ../web/index.html
-cd web && python3 -m http.server 8765    # open http://127.0.0.1:8765
-```
-
-On the web, "Play" starts the season against the testnet contract; "Details" lets you pick the local simulated season
-instead, and the game falls back to it if the contract does not answer. On the published page the game opens on the
-sign-in; a page served from another address plays with a guest key in `localStorage`.
 
 ## Run your own season
 
@@ -301,10 +302,11 @@ game rule.
 
 ## Sign-in
 
-In the web build the game opens on a sign-in and nothing starts until the player is signed in, with Google or an e-mail
-code. Pollar then creates an embedded **testnet** wallet; on testnet Pollar manages that wallet's keys, and the game
-never sees a secret key. The login goes through Pollar, so Pollar (not this game) receives the e-mail or Google identity;
-the game keeps neither. The game saves by itself in the browser.
+The web game opens on three choices: **Play as guest**, Google, or an e-mail code. With a sign-in, Pollar creates an
+embedded **testnet** wallet; on testnet Pollar manages that wallet's keys, and the game never sees a secret key. The login
+goes through Pollar, so Pollar (not this game) receives the e-mail or Google identity; the game keeps neither. A guest
+plays with a throw-away key kept in the browser, and "Sign in" stays on the title screen. The game saves by itself in the
+browser.
 
 For a signed-in player, a copy of the save (compressed, at most 16 KiB) is also written to the `world` contract
 (`put_save`) when the day or part of the day changes and on "Back to the start", so another device on the same account
@@ -313,10 +315,21 @@ address. It takes a contract that has `put_save`; on one without it the save sta
 the game's own writes are confirmed by the page, including retries of something the player did earlier; any other
 signature request is rejected.
 
-Where signing in is not possible, the game plays with a throw-away key kept in the browser (a "guest"): a desktop build,
-a page served from an address the Pollar app does not allow (it allows only the Pages address and `localhost:8765`),
-or a build without the Pollar bundle or the key in `web/config.json`. This lets anyone who clones the repository run
-the game; it is a fallback, not a mode a player can choose on the published page.
+A guest's game stays in that browser only, and a guest is not offered a game that belongs to an account. Where signing
+in is not possible (a desktop build, a page served from an address the Pollar app does not allow, which allows only the
+Pages address and `localhost:8765`, or a build without the Pollar bundle or the key in `web/config.json`) the guest key
+plays without asking.
+
+## Tests
+
+```bash
+scripts/check.sh                                                   # every gate (needs stellar-cli 30 on PATH or STELLAR_CLI)
+cd contracts/world && cargo test                                   # contract tests only
+godot --headless --path game --script res://tests/smoke_test.gd    # 40 simulated seasons
+```
+
+On the web, "Play" starts the season against the testnet contract; "Details" lets you pick the local simulated season
+instead, and the game falls back to it if the contract does not answer.
 
 ## What the checks are
 

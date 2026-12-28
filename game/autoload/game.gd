@@ -122,9 +122,10 @@ func has_save() -> bool:
 	return Chain.has_season()
 
 
-## The save on this browser was played by an account other than the one signed in (T-095).
+## The save on this browser belongs to an account other than the one signed in (T-095), or to any account while the
+## player chose to play as a guest (T-096).
 func other_account_save() -> bool:
-	return Chain.signed_in() and not str(s.get("owner", "")) in ["", Chain.player_address()] and FileAccess.file_exists(save_path)
+	return (Chain.signed_in() or Chain.guest_chosen) and not str(s.get("owner", "")) in ["", Chain.player_address()] and FileAccess.file_exists(save_path)
 
 
 func load_game() -> bool:
