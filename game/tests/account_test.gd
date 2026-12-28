@@ -1,5 +1,6 @@
 extends SceneTree
-## T-066 / T-074: sign-in is required to play when the page offers it (Pollar); without a way to sign in the guest key plays.
+## T-066 / T-074 / T-096: when the page offers a sign-in (Pollar) the player signs in or chooses to play as a guest;
+## without a way to sign in the guest key plays.
 ## Run: godot --headless --path game --script res://tests/account_test.gd
 var failures := 0
 var checks := 0
@@ -53,6 +54,7 @@ func _initialize() -> void:
 	chain.web_ready = true
 	for lang in ["pt", "en"]:
 		loc.set_lang(lang)
+		chain.guest_chosen = false
 		var play_words := ["Jogar", "Continuar"] if lang == "pt" else ["Play", "Continue"]
 		# still checking: neither the login nor Play
 		chain.web = {"auth": {"available": false, "checked": false, "mode": "guest", "step": "idle"}}
@@ -76,6 +78,28 @@ func _initialize() -> void:
 		check(main.find_child("CodeField", true, false) == null, "no code field before the code was sent (%s)" % lang)
 		main._new_season()
 		check(game.s["phase"] == "title", "starting is refused while signed out (%s)" % lang)
+		# T-096: playing without an account is a choice on the sign-in, and it can be undone
+		var guest = main.find_child("PlayGuest", true, false)
+		check(guest != null, "the sign-in offers Play as guest (%s)" % lang)
+		if guest != null:
+			guest.pressed.emit()
+			await process_frame
+			check(chain.login_gate() == "", "a guest passes the gate (%s)" % lang)
+			check(main.find_child("LoginPanel", true, false) == null and _has_button(main, [play_words[0]]), "a guest is offered Play (%s)" % lang)
+			# a game that belongs to an account is not the guest's to continue
+			game.s["owner"] = "GCGEJ5QPXOMMAMGYPVXEPTCUH73ANJLQI5AAE5OPKDXAYBSHPGQW4R4D"
+			game.save_game()
+			main._render()
+			await process_frame
+			check(game.other_account_save() and not game.has_save() and not _has_button(main, [play_words[1]]), "a guest does not continue an account's game (%s)" % lang)
+			game.s.erase("owner")
+			game.save_game()
+			var back = main.find_child("SignInTitle", true, false)
+			check(back != null, "a guest can go to the sign-in (%s)" % lang)
+			if back != null:
+				back.pressed.emit()
+				await process_frame
+				check(chain.login_gate() == "login" and main.find_child("LoginPanel", true, false) != null, "back on the sign-in (%s)" % lang)
 		# a saved game left mid-day is parked on the title, then resumes where it was
 		game.s["phase"] = "afternoon"
 		main._render()
@@ -115,11 +139,13 @@ func _initialize() -> void:
 		main._render()
 		await process_frame
 		check(main.find_child("SignOutTitle", true, false) != null, "the title offers Sign out without opening Details (%s)" % lang)
+		chain.guest_chosen = true
 		main._toggle_menu()
 		await process_frame
 		check(main.find_child("MenuSignOut", true, false) != null and main.find_child("MenuAccount", true, false) != null, "the menu shows the account and Sign out (%s)" % lang)
 		main.find_child("MenuSignOut", true, false).pressed.emit()
 		await process_frame
+		check(not chain.guest_chosen, "signing out goes back to the sign-in, not to guest play (%s)" % lang)
 		check(game.s["phase"] == "title" and (main.menu_layer == null or not is_instance_valid(main.menu_layer) or main.menu_layer.is_queued_for_deletion()), "Sign out closes the menu and goes to the title (%s)" % lang)
 		# no way to sign in here (Pollar did not start): the guest key plays
 		chain.web = {"auth": {"available": false, "checked": true, "mode": "guest", "step": "idle"}}

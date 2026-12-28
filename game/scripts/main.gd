@@ -1407,6 +1407,10 @@ func _screen_title() -> void:
 			var so := _wood_button(Loc.p("Sair da conta", "Sign out"), _sign_out, 250, 20)
 			so.name = "SignOutTitle"
 			go.add_child(so)
+		elif Chain.guest_chosen and not Chain.signed_in():
+			var si := _wood_button(Loc.p("Entrar na conta", "Sign in"), _set_guest.bind(false), 250, 20)
+			si.name = "SignInTitle"
+			go.add_child(si)
 	if gate == "checking":
 		col.add_child(_text_backing(_label(Loc.p("Verificando sua sessão…", "Checking your session…"), 18, CREAM)))
 	elif gate == "login":
@@ -1414,6 +1418,9 @@ func _screen_title() -> void:
 		var lp := _vbox(2)
 		lp.name = "LoginPanel"
 		lp.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		var guest := _wood_button(Loc.p("Jogar sem conta", "Play as guest"), _set_guest.bind(true), 250, 24)
+		guest.name = "PlayGuest"
+		lp.add_child(guest)
 		_login_block(lp)
 		col.add_child(lp)
 	col.add_child(go)
@@ -1488,6 +1495,16 @@ func _login_block(box: VBoxContainer) -> void:
 		box.add_child(_text_backing(_label(Loc.p("Aguardando o login…", "Waiting for the login…"), 15, CREAM)))
 	if str(au.get("error", "")) != "":
 		box.add_child(_text_backing(_label(str(au.get("error", "")), 14, Color("ffb4a0"))))
+
+
+## Playing without an account, or going back to the sign-in (T-096).
+func _set_guest(on: bool) -> void:
+	Chain.guest_chosen = on
+	login_email_open = false
+	title_confirm_new = false
+	title_confirm_here = false
+	show_details = false
+	_render()
 
 
 func _set_login_email(on: bool) -> void:
