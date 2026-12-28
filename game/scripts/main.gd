@@ -95,6 +95,7 @@ var _last_vr := Vector2.ZERO
 const NIGHT_CARD_H := 196.0         # tall enough for a two-line title, three lines of hint and a "missing" line
 var login_email_open := false     # the e-mail field of the sign-in is open
 var title_confirm_new := false    # Play was pressed once over a saved game: the next press replaces it
+var title_confirm_here := false   # "Continue from here" was pressed once while the account has another game
 var bg_fill: TextureRect          # fills the bars beside a 16:9 room picture in wider or taller windows
 var _tex_cache := {}          # path -> Texture2D (or null): the same few pictures are asked for on every redraw
 
@@ -1393,9 +1394,16 @@ func _screen_title() -> void:
 			cb.name = "ContinueCloud"
 			go.add_child(cb)
 		if Game.has_save():
-			go.add_child(_wood_button(Loc.p("Continuar", "Continue") if cloud.is_empty() else Loc.p("Continuar daqui", "Continue from here"), _continue_saved, 250, 24))
+			var here := Loc.p("Continuar", "Continue") if cloud.is_empty() else Loc.p("Continuar daqui", "Continue from here")
+			if title_confirm_here and not cloud.is_empty():
+				here = Loc.p("Substituir o da conta", "Replace the account's")
+			go.add_child(_wood_button(here, _continue_saved, 250, 24))
+			if title_confirm_here and not cloud.is_empty():
+				var over := _text_backing(_label(Loc.p("Isso substitui o jogo da conta (dia %d) por este.", "This replaces the account's game (day %d) with this one.") % int(cloud.get("day", 1)), 16, CREAM))
+				over.name = "ReplaceCloudWarning"
+				go.add_child(over)
 		go.add_child(_wood_button(Loc.p("Detalhes", "Details"), _toggle_details, 250, 24))
-		if Chain.signed_in():
+		if Chain.signed_in() and Game.cloud_offer().is_empty():   # with two games to pick from it stays in Details, so all fits
 			var so := _wood_button(Loc.p("Sair da conta", "Sign out"), _sign_out, 250, 20)
 			so.name = "SignOutTitle"
 			go.add_child(so)
@@ -1490,6 +1498,7 @@ func _set_login_email(on: bool) -> void:
 ## The account block in the title screen's details: who is signed in, and how to sign out.
 ## Signs out of the account and goes back to the sign-in; the save stays in this browser.
 func _sign_out() -> void:
+	title_confirm_here = false
 	_close_menu()
 	Chain.sign_out()
 	Game.go_title()
@@ -1579,7 +1588,8 @@ func _new_season() -> void:
 
 ## Play: over a saved game the first press only asks.
 func _play_pressed() -> void:
-	if (Game.has_save() or not Game.cloud_offer().is_empty()) and not title_confirm_new:
+	title_confirm_here = false
+	if (Game.has_save() or Game.other_account_save() or not Game.cloud_offer().is_empty()) and not title_confirm_new:
 		title_confirm_new = true
 		_render()
 		return
@@ -1590,6 +1600,7 @@ func _play_pressed() -> void:
 ## Continue the account's game, saved from another device.
 func _continue_cloud() -> void:
 	title_confirm_new = false
+	title_confirm_here = false
 	use_testnet_choice = true
 	Game.take_cloud()
 
@@ -1597,6 +1608,13 @@ func _continue_cloud() -> void:
 ## Continue the saved game on the backend it was played on.
 func _continue_saved() -> void:
 	title_confirm_new = false
+	if not Game.cloud_offer().is_empty():
+		if not title_confirm_here:
+			title_confirm_here = true
+			_render()
+			return
+		Game.keep_local()
+	title_confirm_here = false
 	if Game.saved_backend() == "testnet":
 		use_testnet_choice = Chain.backend == "testnet" or Chain.use_testnet()
 	else:

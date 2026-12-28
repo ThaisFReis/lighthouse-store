@@ -308,7 +308,7 @@ the game keeps neither. The game saves by itself in the browser.
 
 For a signed-in player, a copy of the save (compressed, at most 16 KiB) is also written to the `world` contract
 (`put_save`) when the day or part of the day changes and on "Back to the start", so another device on the same account
-can continue it. **That copy is public and not encrypted**: anyone can read a player's coins, stock and progress by
+can continue it. When the two differ, the game offers the account's and replaces it only after a second press. **That copy is public and not encrypted**: anyone can read a player's coins, stock and progress by
 address. It takes a contract that has `put_save`; on one without it the save stays in the browser only. Signatures for
 the game's own writes are confirmed by the page, including retries of something the player did earlier; any other
 signature request is rejected.

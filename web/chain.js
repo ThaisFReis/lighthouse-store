@@ -16,7 +16,7 @@
     // write by the key the game gave it, and the ledger the offers' expiry is read against.
     market: { enabled: false, ledger: 0, book: [], watched: {}, results: {}, error: '' }, contract: '', player: '', error: '', start: 0, dayLen: 0,
     auth: { available: false, checked: false, mode: 'guest', step: 'idle', address: '', email: '', error: '' } };
-  let cfg = null, server = null, contract = null, market = null, keypair = null, ready = false, refreshing = false;
+  let cfg = null, server = null, contract = null, market = null, keypair = null, ready = false, refreshing = null;
   let pollar = null, walletAddr = '', intent = false, switching = false;
   const watching = new Set();
 
@@ -118,9 +118,18 @@
   }
   const upTo = (n) => Array.from({ length: n }, (_, i) => i + 1);
 
-  async function refresh() {
-    if (refreshing || !keypair) return;
-    refreshing = true;
+  // One read at a time. If the playing address changed while it ran (a login that just finished), what it read is
+  // about someone else: it reads again before anyone is told (T-095).
+  function refresh() {
+    if (!keypair) return Promise.resolve();
+    if (!refreshing) refreshing = (async () => {
+      let who;
+      do { who = addr(); await readAll(who); } while (who !== addr());
+    })().finally(() => { refreshing = null; });
+    return refreshing;
+  }
+
+  async function readAll(who) {
     try {
       const conf = await simulate('config');
       const day = Number(await simulate('current_day'));
@@ -133,7 +142,7 @@
       state.day = day;
       const next = state.start + day * state.dayLen;
       state.next_in = Math.max(0, next - Math.floor(Date.now() / 1000));
-      const who = addr(), me = new SDK.Address(who).toScVal();
+      const me = new SDK.Address(who).toScVal();
       const tag = [cfg.contract, season, state.start, who].join('|');
       if (cache.tag !== tag) Object.assign(cache, { tag, omen: {}, commit: {}, rate: {}, mine: {} });
       const omens = await each(upTo(days), async (d) => {
@@ -179,26 +188,25 @@
         state.rates = {};
         state.decor = 0;
       }
-      await refreshSave(me);
+      await refreshSave(who, me);
       state.error = '';
       await refreshMarket();
     } catch (e) {
       state.error = String(e.message || e).slice(0, 160);
-      if (walletAddr) state.cloud.checked = true;   // never keep the player waiting on a failing network
-    } finally {
-      refreshing = false;
+      if (who === walletAddr) state.cloud.checked = true;   // never keep the player waiting on a failing network
     }
   }
 
   // The account's saved game (T-094). Only for a signed-in account: a guest key lives in this browser, so a copy under
   // it could never be read anywhere else. A contract without the functions simply has no account save.
-  async function refreshSave(me) {
-    if (!walletAddr) return;
+  async function refreshSave(who, me) {
+    if (who !== walletAddr) return;   // a guest has none, and another address's save says nothing about this one
     try {
       const s = await simulate('get_save', me);
+      if (who !== walletAddr) return;
       state.cloud = { checked: true, available: true, at: s ? Number(s.at) : 0, data: s ? btoa(String.fromCharCode(...s.data)) : '' };
     } catch (_) {
-      state.cloud.checked = true;   // no such function on this contract, or a busy network: keep what was read before
+      if (who === walletAddr) state.cloud.checked = true;   // no such function on this contract, or a busy network: keep what was read before
     }
   }
 
@@ -389,10 +397,20 @@
     if (item.kind === 'night') await sendTo(contract, null, 'play_night', me(), u32(item.day), u32(item.choice));
     else if (item.kind === 'decor') await sendTo(contract, null, 'buy_decor', me(), u32(item.day), u32(item.index), u32(item.paid));
     else if (item.kind === 'marks') await sendTo(contract, null, 'record_marks', me(), u32(item.marks));
-    else {
-      const bytes = Uint8Array.from(atob(item.data), (c) => c.charCodeAt(0));
-      await sendTo(contract, null, 'put_save', me(), SDK.nativeToScVal(bytes, { type: 'bytes' }));
-    }
+    else await deliverSave(item);
+  }
+
+  // A save is only written over the one the game knew about when it made it, or over this device's own last one.
+  // If another device saved meanwhile it is dropped, and the game offers that one instead (T-095).
+  const SENT = 'lighthouse_save_sent';
+  async function deliverSave(item) {
+    const slot = item.contract + '|' + item.owner;
+    const sent = () => { try { return JSON.parse(localStorage.getItem(SENT)) || {}; } catch (_) { return {}; } };
+    const there = await simulate('get_save', me());
+    if (there && Number(there.at) !== item.base && Number(there.at) !== sent()[slot]) return;
+    const bytes = Uint8Array.from(atob(item.data), (c) => c.charCodeAt(0));
+    const at = await sendTo(contract, null, 'put_save', me(), SDK.nativeToScVal(bytes, { type: 'bytes' }));
+    localStorage.setItem(SENT, JSON.stringify({ ...sent(), [slot]: Number(at) }));
   }
 
   // After a failed write: is there any point in trying again?
@@ -466,7 +484,7 @@
     recordMarks: (marks) => { state.marks_failed = false; return queue({ kind: 'marks', marks }); },
     rollRate,
     // data: the game's save, compressed, in base64. Only the newest one waits to be sent.
-    putSave: (data) => (walletAddr ? queue({ kind: 'save', data, at: Date.now() + Math.random() }) : Promise.resolve()),
+    putSave: (data) => (walletAddr ? queue({ kind: 'save', data, base: state.cloud.at, at: Date.now() + Math.random() }) : Promise.resolve()),
     buyDecor: (day, index, paid) => queue({ kind: 'decor', day, index, paid }),
     // key: any string the game picks to find the outcome again in snapshot().market.results
     marketPost: (key, side, good, qty, unit) => marketWrite(key, 'post', meVal(), u32(side), u32(good), u32(qty), u32(unit)),

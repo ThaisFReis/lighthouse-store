@@ -115,11 +115,16 @@ func saved_backend() -> String:
 ## A save the player can continue: a local one needs its local season; a testnet one needs the page and a season of the
 ## contract that has not ended.
 func has_save() -> bool:
-	if not FileAccess.file_exists(save_path):
+	if not FileAccess.file_exists(save_path) or other_account_save():
 		return false
 	if saved_backend() == "testnet":
 		return int(s.get("chain_season", 0)) > 0 and Chain.web_ready and not season_ended()
 	return Chain.has_season()
+
+
+## The save on this browser was played by an account other than the one signed in (T-095).
+func other_account_save() -> bool:
+	return Chain.signed_in() and not str(s.get("owner", "")) in ["", Chain.player_address()] and FileAccess.file_exists(save_path)
 
 
 func load_game() -> bool:
@@ -243,6 +248,13 @@ func cloud_offer() -> Dictionary:
 	return load(CLOUD).offer()
 
 
+## The player chose this device's run over the account's: it may now replace it (T-095).
+func keep_local() -> void:
+	var run: Dictionary = load(CLOUD).account_run()
+	if not run.is_empty():
+		s["over"] = [load(CLOUD).tag(run)]
+
+
 func take_cloud() -> bool:
 	return load(CLOUD).take()
 
@@ -270,7 +282,12 @@ func start_season(rng_seed: int = 0) -> void:
 
 func start_testnet_season() -> void:
 	load("res://scripts/quay_market.gd").withdraw_all()
+	var replaced: Dictionary = load(CLOUD).account_run()   # Play asked before replacing it
 	reset()
+	if Chain.signed_in():
+		s["owner"] = Chain.player_address()
+	if not replaced.is_empty():
+		s["over"] = [load(CLOUD).tag(replaced)]
 	s["chain_season"] = Chain.season()
 	s["chain_contract"] = Chain.contract_id()
 	s["backend"] = "testnet"
@@ -392,8 +409,6 @@ func resume() -> void:
 		s.erase("resume_phase")
 	elif s.get("phase", "title") == "title":
 		s["phase"] = "morning"
-	if s.has("point"):
-		s["progress_at"] = _now_ms()   # this device's run was chosen: it is now the latest
 	_commit()
 
 
