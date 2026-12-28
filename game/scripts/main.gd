@@ -3056,6 +3056,12 @@ func _supplier_panel(dock := false) -> Control:
 	return sup
 
 
+## Where the cash register stands (T-097): on the counter of the selling scene (1280x720) and on the shop's counter
+## (1920x1080 design space, at its right end, clear of the shelf slots).
+const REGISTER_COUNTER := Rect2(975, 500, 180, 160)
+const REGISTER_SHOP := Rect2(1282, 560, 170, 170)
+
+
 ## The owned decorations, drawn in the shop at the spots they were painted for. In shelf focus they follow the zoom.
 func _build_decor(stage: Control, focus: bool) -> void:
 	for d in Content.DECOR:
@@ -3077,6 +3083,10 @@ func _build_decor(stage: Control, focus: bool) -> void:
 			pc.name = "Decor_" + p["id"]
 			_place(pc, _fx(p["rect"], focus))
 			stage.add_child(pc)
+	if Game.has_register():
+		var till := _register_picture(REGISTER_SHOP)
+		_place(till, _fx(Rect2(till.position, till.size), focus))
+		stage.add_child(till)
 	# the ceiling lantern is its own layer, above every decoration, so they hang behind it
 	if ShopLayers.available():
 		var lantern := TextureRect.new()
@@ -3329,14 +3339,17 @@ func _counter_figure(vid: String, mood_i: int) -> Control:
 
 
 ## The village bonus on the counter (T-097).
-func _register_picture() -> TextureRect:
+## `rect` is in the space of the node it goes on; the machine stands on the rect's bottom edge.
+func _register_picture(rect: Rect2) -> TextureRect:
 	var tr := TextureRect.new()
 	tr.name = "CashRegister"
 	tr.texture = _tex("res://assets/objects/register.png")
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	tr.position = Vector2(104, 466)
-	tr.size = Vector2(190, 190)
+	var art := tr.texture.get_size()
+	var drawn := art * minf(rect.size.x / art.x, rect.size.y / art.y)
+	tr.position = rect.position + Vector2((rect.size.x - drawn.x) / 2.0, rect.size.y - drawn.y)
+	tr.size = drawn
 	tr.mouse_filter = Control.MOUSE_FILTER_PASS
 	tr.tooltip_text = Loc.p("Máquina registradora: os clientes aceitam pagar um pouco mais.", "Cash register: customers accept paying a little more.")
 	return tr
@@ -3359,7 +3372,7 @@ func _customer_scene() -> void:
 	who.name = "Customer"
 	scene.add_child(who)
 	if Game.has_register():
-		scene.add_child(_register_picture())
+		scene.add_child(_register_picture(REGISTER_COUNTER))
 	var can := Game.can_serve(c)
 	var ask: int = Game.get_ask(c["good"])
 	var key := str(Game.s["day"]) + ":" + str(Game.s["cust_idx"])

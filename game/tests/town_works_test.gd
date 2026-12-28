@@ -133,6 +133,25 @@ func _initialize() -> void:
 	game.set_ask("bread", market + 50)
 	check(game.get_ask("bread") == game.price_ceiling("bread"), "up to the new ceiling")
 
+	# the register is seen on the counter: selling, in the shop and arranging the shelf (T-097)
+	chain.backend = "offline"
+	var shown: Node = load("res://main.tscn").instantiate()
+	root.add_child(shown)
+	await process_frame
+	game.start_season(5)
+	game.s["town"] = {"register": true}
+	var views := {"shop": func(): shown.morning_room = "shop"; shown.shelf_focus = false, "shelf": func(): shown.shelf_focus = true,
+		"selling": func(): game.open_shop(); shown.serve_step = 1}
+	for view in views:
+		views[view].call()
+		shown._render()
+		await process_frame
+		var till: Control = shown.find_child("CashRegister", true, false)
+		check(till != null and Rect2(0, 0, 1280, 720).encloses(Rect2(till.position, till.size)), "the register is on screen: " + view)
+	shown.queue_free()
+	await process_frame
+	chain.backend = "testnet"
+
 	# the screen
 	var main = load("res://main.tscn").instantiate()
 	root.add_child(main)
