@@ -82,6 +82,7 @@ step "G6aq Layout fit, all screens" "$GODOT" --headless --path game --script res
 step "G6ao Quay market rules"  "$GODOT" --headless --path game --script res://tests/quay_market_test.gd
 step "G6ap Quay market screen" "$GODOT" --headless --path game --script res://tests/quay_market_ui_test.gd
 step "G6zk redraw keeps place" "$GODOT" --headless --path game --script res://tests/redraw_keeps_place_test.gd
+step "G6zl audio" "$GODOT" --headless --path game --script res://tests/audio_test.gd
 step "G6aw Town works"       "$GODOT" --headless --path game --script res://tests/town_works_test.gd
 step "G6an Account block"  "$GODOT" --headless --path game --script res://tests/account_test.gd
 step "G6am Epilogue choices ledger" "$GODOT" --headless --path game --script res://tests/ledger_test.gd

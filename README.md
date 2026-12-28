@@ -300,8 +300,10 @@ game rule.
   they never change the night's draw or a price.
 - **Art and sound**: the scenes (title, prologue, shop shelf, stock room, supplier dock, village
   works, vault, term vault, notebook desk), the character portraits and the interface pieces are
-  AI-generated images (see "Art provenance"), as are the six decorations and the cash register; the rest of the interface is drawn in code. There is
-  no audio in this build.
+  AI-generated images (see "Art provenance"), as are the six decorations and the cash register; the rest of the interface is drawn in code. The sound
+  is synthesised by `scripts/make_audio.py` (short cues, a day and a night music loop, the sea and gulls), with no
+  third-party recording; it has not been mixed by a sound designer. The volume is in the menu and in the title's
+  details, and **M** mutes.
 - **Town works** run on Project Thruput, a parallel-execution preview on Futurenet. See "Town works
   on Project Thruput" below.
 
