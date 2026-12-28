@@ -467,7 +467,10 @@ func auth_available() -> bool:
 
 ## Whether the title screen must wait for a sign-in before the player can start or continue.
 ## "checking": the page is still looking for a saved session. "login": Pollar is there and nobody is signed in.
-## "": no gate (signed in, or no login is possible here: a desktop build, or Pollar could not start), so the guest key plays.
+## "": no gate (signed in, the player chose to play as a guest, or no login is possible here: a desktop build, or Pollar
+## could not start), so the guest key plays.
+var guest_chosen := false   # "Play as guest" on the sign-in (T-096, DEC-055); not stored
+
 func login_gate() -> String:
 	if not web_ready:
 		return ""
@@ -477,7 +480,7 @@ func login_gate() -> String:
 	if not bool(a.get("available", false)):
 		return ""
 	if not signed_in():
-		return "login"
+		return "" if guest_chosen else "login"
 	return "" if bool(_cloud().get("checked", true)) else "checking"   # first look for the account's saved game"
 
 
@@ -486,6 +489,7 @@ func signed_in() -> bool:
 
 
 func sign_in(provider: String, email: String = "") -> void:
+	guest_chosen = false
 	if web_ready:
 		JavaScriptBridge.eval("window.StellarWorld.signIn(%s, %s)" % [JSON.stringify(provider), JSON.stringify(email)], true)
 
@@ -496,6 +500,7 @@ func verify_code(code: String) -> void:
 
 
 func sign_out() -> void:
+	guest_chosen = false
 	if web_ready:
 		JavaScriptBridge.eval("window.StellarWorld.signOut()", true)
 		_poll = 0.5   # read the page's new state soon, so the title shows the sign-in without a long wait
