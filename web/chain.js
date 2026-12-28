@@ -9,6 +9,17 @@
 //    never sees a secret key. window.Pollar (web/pollar.min.js) and `pollar_key` in config.json must both be present,
 //    otherwise only guest play exists. Passkey smart accounts and a fee relayer are not built.
 (function () {
+  // Sound (T-101): Godot's web samples are not looped by the browser; they are started again after they end, which
+  // leaves a hole in the sea every half minute. The beds are the only sounds this long: let the browser repeat them.
+  // This script runs before the engine, so every sound goes through here.
+  if (window.AudioBufferSourceNode) {
+    const start = window.AudioBufferSourceNode.prototype.start;
+    window.AudioBufferSourceNode.prototype.start = function (...args) {
+      if (this.buffer && this.buffer.duration >= 20) this.loop = true;
+      return start.apply(this, args);
+    };
+  }
+
   const SDK = window.StellarSdk;
   const MAX_CHOICES = 4;
   const state = { day: 0, season: 0, days: 7, next_in: 0, omens: [], commits: [], played: {}, counts: {}, marks_done: false, marks_failed: false, ready: false, cloud: { checked: false, available: false, at: 0, data: '' }, summary: {}, rates: {}, rate_ref: '', decor: 0,

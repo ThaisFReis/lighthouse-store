@@ -7,7 +7,7 @@ extends Node
 const DIR := "res://assets/audio/"
 const CUES := ["click", "coin", "buy", "error", "chime", "swish", "night", "heart", "gull"]
 const BEDS := {"day": ["music_day", "amb_sea"], "night": ["music_night", "amb_night"]}
-const CUE_DB := {"click": -5.0, "coin": -3.0, "buy": -4.0, "error": -5.0, "chime": -4.0, "swish": -9.0, "night": -3.0, "heart": -5.0, "gull": -10.0}
+const CUE_DB := {"click": -15.0, "coin": -3.0, "buy": -4.0, "error": -5.0, "chime": -4.0, "swish": -9.0, "night": -3.0, "heart": -5.0, "gull": -10.0}
 const MUSIC_DB := -14.0
 const AMBIENCE_DB := -9.0
 const SILENT_DB := -60.0

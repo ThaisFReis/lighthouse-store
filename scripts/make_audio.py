@@ -141,12 +141,15 @@ def quantise_freq(f, loop_seconds):
 
 # ---------------------------------------------------------------- sound effects (mono)
 def sfx_click(rng):
-    n = int(0.06 * SR)
-    noise = bandpass(rng.standard_normal(n), 1800, 4200)
-    tick = noise * decay_env(n, 0.001, 0.008)
+    """A soft wooden tap: a low knock with a rounded start and only a breath of noise."""
+    n = int(0.09 * SR)
     t = np.arange(n) / SR
-    thump = np.sin(2 * np.pi * 190 * t) * np.exp(-t / 0.018)
-    return 0.7 * tick / max(np.max(np.abs(tick)), 1e-9) + 0.5 * thump
+    knock = np.sin(2 * np.pi * 240 * t) * np.exp(-t / 0.022) + 0.35 * np.sin(2 * np.pi * 520 * t) * np.exp(-t / 0.012)
+    breath = lowpass(rng.standard_normal(n), 1600) * decay_env(n, 0.004, 0.01)
+    out = knock + 0.25 * breath / max(np.max(np.abs(breath)), 1e-9)
+    a = int(0.006 * SR)
+    out[:a] *= np.linspace(0, 1, a)
+    return out
 
 
 def sfx_coin(rng):
