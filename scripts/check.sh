@@ -99,7 +99,7 @@ step "G6zf decor overlap"    "$GODOT" --headless --path game --script res://test
 step "G6zg boot splash"       "$GODOT" --headless --path game --script res://tests/boot_splash_test.gd
 step "G6zh morning room"      "$GODOT" --headless --path game --script res://tests/morning_room_test.gd
 step "G7 web export"       bash -c "d=\$(mktemp -d) && $GODOT --headless --path game --export-release Web \$d/index.html >/dev/null 2>&1 && test -f \$d/index.wasm"
-step "G8 ops and bridge"   bash -c 'cd ops && npm ci --ignore-scripts >/dev/null 2>&1 && node --check keeper.mjs && node --check season.mjs && node --check test-bridge.mjs && node --check ../web/chain.js && node --check ../web/thruput.js && node --check test-account.mjs && node test-vector.mjs && node test-decor.mjs && node test-season.mjs && node test-account.mjs && node test-market.mjs && node test-bridge-writes.mjs'
+step "G8 ops and bridge"   bash -c 'cd ops && npm ci --ignore-scripts >/dev/null 2>&1 && node --check keeper.mjs && node --check season.mjs && node --check test-bridge.mjs && node --check ../web/chain.js && node --check ../web/thruput.js && node --check test-account.mjs && node test-vector.mjs && node test-audio-loop.mjs && node test-decor.mjs && node test-season.mjs && node test-account.mjs && node test-market.mjs && node test-bridge-writes.mjs'
 step "G11 repo guards"     scripts/check_repo.sh
 
 printf '\n'
