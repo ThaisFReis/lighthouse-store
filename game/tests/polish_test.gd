@@ -64,16 +64,6 @@ func _initialize() -> void:
 	await process_frame
 	check(is_equal_approx(main.hud_day.size.x, w_day_pt) and is_equal_approx(main.hud_coin.size.x, w_coin_pt) and is_equal_approx(main.hud_trust.size.x, w_trust_pt), "HUD plaques keep their width in pt and en")
 	check(main.hud_day.size.x >= 240 and main.hud_coin.size.x >= 100, "HUD plaques have room for their text")
-	# the stock strip shows full names or only counts, never fragments like 'Loav'
-	var ls: Array = []
-	_labels(main.stock_row, ls)
-	var bad := false
-	var rx := RegEx.new()
-	rx.compile("^[A-Za-zÀ-ÿ]{2,4} ×")
-	for l in ls:
-		if rx.search(l.text) != null:
-			bad = true
-	check(not bad, "no truncated names in the stock strip")
 	loc.set_lang("pt")
 	# counter notebook: the active tab is lit, not disabled; the dim is dark enough to hide what is behind
 	for g in content.GOODS:

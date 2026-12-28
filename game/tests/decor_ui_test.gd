@@ -127,13 +127,22 @@ func _initialize() -> void:
 	check(painting.texture != null and painting.texture.resource_path.ends_with("decor/painting.png"), "the painting uses its art")
 	check(painting.mouse_filter == Control.MOUSE_FILTER_IGNORE, "decorations do not eat clicks")
 	check(painting.position.distance_to(pr.position * (2.0 / 3.0)) < 0.5 and painting.size.distance_to(pr.size * (2.0 / 3.0)) < 0.5, "the painting sits on its spot")
-	# the hint line sits above the string lights, never over them
+	# a shelf with goods speaks for itself: no card over the counter; an empty one still says what to do
+	check(main.find_child("ShopGuide", true, false) == null, "no card over the counter once the shelf is ready")
+	var shelf_was: Variant = game.s["shelf"].duplicate(true)
+	for slot in game.s["shelf"].size():
+		game.s["shelf"][slot] = {"good": "", "qty": 0}
+	main._render()
+	await process_frame
 	var hint: Label = null
 	for l in main.find_children("*", "Label", true, false):
 		if l.text == main._shop_hint() and l.text != "":
 			hint = l
 	var lr: Rect2 = content.DECOR_RECTS["lights"]
-	check(hint != null and hint.position.y + hint.size.y <= lr.position.y * (2.0 / 3.0) + 0.5, "the hint does not overlap the string lights")
+	check(game.shelf_goods().is_empty() and hint != null and hint.position.y + hint.size.y <= lr.position.y * (2.0 / 3.0) + 0.5, "the empty-shelf hint does not overlap the string lights")
+	game.s["shelf"] = shelf_was
+	main._render()
+	await process_frame
 	# the shelf still works under the decorations, and the shop is the only room that shows them
 	main._set_shelf_focus(true)
 	await process_frame

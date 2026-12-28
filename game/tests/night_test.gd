@@ -45,7 +45,7 @@ func _initialize() -> void:
 	game.s["day"] = 1
 	main._refresh_chrome()
 	check(game.night_def()["id"] == "storm" and main.counter_bg.texture.resource_path.ends_with("night_storm_scene.webp"), "the storm night uses the storm scene")
-	check(not main.scene_view.visible and not main.stock_strip.visible, "no sea strip or stock strip at night")
+	check(not main.scene_view.visible, "no sea strip at night")
 	for k in ["coin", "give", "lock", "lantern", "listen", "work"]:
 		check(ResourceLoader.exists("res://assets/ui/night_%s.png" % k), "icon " + k)
 	check(main.find_child("NightStory", true, false) != null, "story plank")
@@ -108,7 +108,6 @@ func _initialize() -> void:
 		check(not (loc.s(e) in stxt), "log line hidden at first: " + loc.s(e).substr(0, 20))
 	check(not ("sem multa" in stxt) and not ("Poder de compra" in stxt), "no vault or purchasing power on the first view")
 	check(main.find_child("SummaryTabVault", true, false) == null and main.find_child("SummaryTabNote", true, false) == null, "vault and notebook live in the stock room, not here")
-	check(not main.stock_strip.visible, "no stock strip on the summary")
 	check(main.find_child("SummaryTabLog", true, false) == null and not ("Detalhes" in stxt), "no details button")
 	check(main.find_child("SummaryDetail", true, false) == null, "no detail panel")
 	# the text of every night's cards fits inside the card, in both languages, with and without stock

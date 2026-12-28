@@ -72,11 +72,13 @@ function page(w, store, account) {
     }
     async sendTransaction(tx) {
       w.sent.push(tx.op.method);
-      w.txs[tx.hash()] = { tx, mode: w.sendMode };
+      w.txs[Buffer.from(tx.hash()).toString('hex')] = { tx, mode: w.sendMode };
       if (w.sendMode === 'drop-answer') throw new Error('network');
       return { status: 'PENDING', hash: tx.hash() };
     }
     async getTransaction(hash) {
+      // as the real RPC does: anything but 64 hex digits is refused, for ever (T-098)
+      if (!/^[0-9a-f]{64}$/.test(hash)) throw new Error('unexpected hash length (' + hash.length + ')');
       const t = w.txs[hash];
       if (w.sendMode === 'offline') throw new Error('network');
       if (!t || w.sendMode === 'slow') return { status: 'NOT_FOUND', latestLedgerCloseTime: w.closeTime };
@@ -91,8 +93,9 @@ function page(w, store, account) {
     addOperation(op) { this.op = op; return this; }
     setTimeout() { return this; }
     build() {
-      const hash = 'h' + (++n) + '-' + Math.random().toString(16).slice(2);
-      const built = { op: this.op, timeBounds: { maxTime: String(w.closeTime + 60) }, sign() {}, hash: () => ({ toString: () => hash }) };
+      // a plain Uint8Array, as the bundled SDK returns it: its toString ignores the 'hex' argument
+      const hash = new Uint8Array(32).map(() => Math.floor(Math.random() * 256));
+      const built = { op: this.op, timeBounds: { maxTime: String(w.closeTime + 60) }, sign() {}, hash: () => hash };
       built.toXDR = () => built;
       return built;
     }

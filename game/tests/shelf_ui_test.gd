@@ -250,5 +250,23 @@ func _initialize() -> void:
 
 	DirAccess.remove_absolute(game.save_path)
 	DirAccess.remove_absolute(game.profile_path)
+	# T-100: goods beyond the four staples are listed, picked and placed like any other
+	game.reset(11)
+	game.s["phase"] = "morning"
+	for slot in game.s["shelf"].size():
+		game.s["shelf"][slot] = {"good": "", "qty": 0}
+	for g in ["salt", "matches"]:
+		game.s["stock"][g] = 3
+	loc.set_lang("pt")
+	main._go_room("shop")
+	main._set_shelf_focus(true)
+	await process_frame
+	var seen := ""
+	for l in main.find_children("*", "Label", true, false):
+		seen += l.text + "\n"
+	check(seen.contains("Sal grosso") and seen.contains("Caixas de fósforos"), "the drawer names salt and matches")
+	main._pick_good("salt")
+	await process_frame
+	check(main._shop_hint().contains("sal grosso"), "the hint names the picked good")
 	print("shelf ui: checks %d, failures %d" % [checks, failures])
 	quit(1 if failures > 0 else 0)
