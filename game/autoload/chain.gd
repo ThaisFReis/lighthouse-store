@@ -443,7 +443,7 @@ func _refresh_town() -> void:
 	if not town_enabled():
 		return
 	var works = load("res://scripts/town_works.gd")
-	if not works.pending().is_empty():
+	if not works.pending().is_empty() or works.waiting_register():
 		town_open()
 	var raw = JavaScriptBridge.eval("window.LighthouseTown?window.LighthouseTown.snapshot():(window.__town==='error'?'{\"status\":\"error\"}':'')", true)
 	var data = JSON.parse_string(raw) if typeof(raw) == TYPE_STRING and raw != "" else null

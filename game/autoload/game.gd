@@ -917,14 +917,11 @@ func price_floor(good: String) -> int:
 
 
 func get_ask(good: String) -> int:
-	var fl := price_floor(good)
-	var ceil_p := maxi(market_price(good), fl)
-	return clampi(int(s["ask"].get(good, market_price(good))), fl, ceil_p)
+	return clampi(int(s["ask"].get(good, market_price(good))), price_floor(good), price_ceiling(good))
 
 
 func set_ask(good: String, price: int) -> void:
-	var fl := price_floor(good)
-	s["ask"][good] = clampi(price, fl, maxi(market_price(good), fl))
+	s["ask"][good] = clampi(price, price_floor(good), price_ceiling(good))
 	_commit()
 
 
@@ -941,6 +938,24 @@ func _finish_customer(c: Dictionary, outcome: String) -> void:
 	_commit()
 
 
+## The village bonus (T-097, DEC-056): a cash register on the counter, for who helped build a town-works village.
+func has_register() -> bool:
+	var t = s.get("town")
+	return typeof(t) == TYPE_DICTIONARY and bool(t.get("register", false))
+
+
+## The most a customer pays in all for what they value at `ref_total`. With the register: a tenth more, at least a coin.
+func accept_limit(ref_total: float) -> int:
+	var base := int(round(ref_total))
+	return maxi(base + 1, int(round(ref_total * (1.0 + Content.REGISTER_MARGIN)))) if has_register() else base
+
+
+## The highest price the player may ask for one unit: the day's market, or a little above it with the register.
+func price_ceiling(good: String) -> int:
+	var top := maxi(market_price(good), price_floor(good))
+	return maxi(top + 1, int(round(top * (1.0 + Content.REGISTER_MARGIN)))) if has_register() else top
+
+
 ## The player offers a price per unit. Returns "accepted", "almost", "no" or "left".
 func propose(unit: int) -> String:
 	var c: Dictionary = current_customer()
@@ -952,7 +967,7 @@ func propose(unit: int) -> String:
 	unit = maxi(unit, price_floor(c["good"]))
 	var total: int = unit * c["qty"]
 	var ref_total: float = float(c["ref"]) * c["qty"]
-	if float(total) <= round(ref_total) + 0.0001:
+	if total <= accept_limit(ref_total):
 		var first: bool = c["tries"] == Content.NEGOTIATION_TRIES
 		var was_friend: bool = int(s["rel"].get(vid, 0)) >= Content.TIP_MIN_RELATION
 		s["cash"] += total
