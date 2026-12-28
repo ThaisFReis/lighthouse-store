@@ -1,0 +1,11 @@
+{
+  "network": "testnet",
+  "rpc": "https://soroban-testnet.stellar.org",
+  "passphrase": "Test SDF Network ; September 2015",
+  "contract": "CDGC7FPHZYS7NAESS5QZDV7RXO2JTP5IECHKPKVFTS4VD7QD36AKC6AD",
+  "explorer": "https://lab.stellar.org/r/testnet/contract/CDGC7FPHZYS7NAESS5QZDV7RXO2JTP5IECHKPKVFTS4VD7QD36AKC6AD",
+  "pollar_key": "pub_testnet_67a939b9a5f1c76450c3e025e1d97129",
+  "thruput_works": "4J2rpA4ju6NQHw2hdKZMuz6GazueY5Y5FGPjcgKTXxX9",
+  "market": "CBEOT6S5DKEXQHAAZRAMMGY23LE2YAQLRCZVRNRKYWDSM7ZZ6OJTZZTY",
+  "market_explorer": "https://lab.stellar.org/r/testnet/contract/CBEOT6S5DKEXQHAAZRAMMGY23LE2YAQLRCZVRNRKYWDSM7ZZ6OJTZZTY"
+}
